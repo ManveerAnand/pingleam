@@ -11,6 +11,30 @@ use windows::{
 
 const SIZE: i32 = 32;
 
+pub fn png_for_exe(exe: &str) -> Option<Vec<u8>> {
+    if exe.trim().is_empty() {
+        return None;
+    }
+    unsafe {
+        let mut info = SHFILEINFOW::default();
+        if SHGetFileInfoW(
+            &HSTRING::from(exe),
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            Some(&mut info),
+            size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        ) != 0
+        {
+            let bytes = draw(info.hIcon);
+            let _ = DestroyIcon(info.hIcon);
+            if bytes.is_some() {
+                return bytes;
+            }
+        }
+    }
+    None
+}
+
 pub fn png(saved: &Original) -> Vec<u8> {
     let h = handle(saved.hwnd);
     let mut raw = 0usize;
@@ -33,21 +57,9 @@ pub fn png(saved: &Original) -> Vec<u8> {
         {
             return bytes;
         }
-        let mut info = SHFILEINFOW::default();
-        if SHGetFileInfoW(
-            &HSTRING::from(&saved.exe),
-            FILE_FLAGS_AND_ATTRIBUTES(0),
-            Some(&mut info),
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON,
-        ) != 0
-        {
-            let bytes = draw(info.hIcon);
-            let _ = DestroyIcon(info.hIcon);
-            if let Some(bytes) = bytes {
-                return bytes;
-            }
-        }
+    }
+    if let Some(bytes) = png_for_exe(&saved.exe) {
+        return bytes;
     }
     include_bytes!("../icons/icon.png").to_vec()
 }

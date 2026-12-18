@@ -71,6 +71,10 @@ Things to know:
 - If you share a single window or browser tab instead of the whole screen, nothing floating on top is in the share in the first place.
 - Off-record covers capture done by Windows. A phone pointed at the screen, a camera, and anything that captures outside Windows still see it.
 
+### Remember per app
+
+Click the bookmark icon on a pinned card to save that app's opacity, click-through and Off-record state; PinGleam auto-pins its main windows when the app opens, and shows closed remembered apps as dimmed rows you can un-bookmark in one click.
+
 ### Unpin all, and crash-safe restore
 
 `Ctrl+Alt+Shift+Backspace` unpins everything, and it works even when a window is click-through. Before PinGleam changes a window it saves the window's original styles to disk. Unpinning, quitting, or reopening PinGleam after a crash puts each window back exactly as it was.
@@ -105,7 +109,7 @@ What they do well:
 - **OnTopReplica** crops a window to just the region you need.
 - **DeskPins** is 104 KiB, simple, and can pin automatically by window title or class.
 
-PinGleam is for a narrower job: notes or a reference on top while you record or present, with the click and the capture handled. It doesn't crop, and it has no auto-pin rules yet. Source for the comparison: [docs/research/features.md](docs/research/features.md) (researched 2026-12-18).
+PinGleam is for a narrower job: notes or a reference on top while you record or present, with the click and the capture handled. It doesn't crop. Source for the comparison: [docs/research/features.md](docs/research/features.md) (researched 2026-12-18).
 
 ## Install
 

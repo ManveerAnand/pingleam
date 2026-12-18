@@ -7,6 +7,7 @@ All notable changes to PinGleam are listed here. The format follows [Keep a Chan
 ### Added
 
 - **Peek** (`Ctrl+Alt+Shift+Space`, hold): temporarily fades every pinned window and Off-record mirror to ~10% opacity and click-through while held, then restores each pin's exact previous opacity and click-through state on release.
+- **Remember per app:** bookmark toggle on each pinned card saves `{ exe, opacity, clickThrough, offRecord }` to `settings.json` and auto-pins the app's main windows at startup and when opened (out-of-context `SetWinEventHook`, no DLL injection); closed remembered apps appear as compact dimmed rows so they can be forgotten in one click.
 
 ## [0.1.0] - date set when the lead tags the release
 

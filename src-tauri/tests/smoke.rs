@@ -1237,6 +1237,215 @@ fn hidden_desktop_peek_and_crash_recovery() {
     clean_directory(dir);
 }
 
+#[test]
+#[ignore = "runs on hidden Win32 desktop; skips if PinGleam or hotkeys are already active"]
+fn hidden_desktop_remember_auto_pin() {
+    let _guard = TRAY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(reason) = safety_guard_skip_reason() {
+        println!("SKIPPED hidden_desktop_remember_auto_pin: {reason}");
+        return;
+    }
+    let dir = test_directory();
+    let dir_for_thread = dir.clone();
+    HiddenDesktop::create("remember").run(move |desktop_path| {
+        unsafe {
+            let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
+        // Pre-populate settings.json with a Remember rule matching this test fixture executable.
+        let settings = serde_json::json!({
+            "defaultOpacity": 80,
+            "minOpacity": 15,
+            "maxOpacity": 100,
+            "step": 5,
+            "hotkeys": {
+                "pin": "Ctrl+Alt+Shift+P",
+                "unpin": "Ctrl+Alt+Shift+U",
+                "increase": "Ctrl+Alt+Shift+ArrowUp",
+                "decrease": "Ctrl+Alt+Shift+ArrowDown",
+                "toggle": "Ctrl+Alt+Shift+T",
+                "unpinAll": "Ctrl+Alt+Shift+Backspace",
+                "picker": "Ctrl+Alt+Shift+W"
+            },
+            "remembered": [{
+                "exe": std::env::current_exe().unwrap().to_string_lossy(),
+                "opacity": 65,
+                "clickThrough": true,
+                "offRecord": false
+            }]
+        });
+        fs::write(
+            dir_for_thread.join("settings.json"),
+            serde_json::to_vec_pretty(&settings).unwrap(),
+        )
+        .unwrap();
+
+        // Already-open main window before PinGleam starts -> pinned on startup scan.
+        let startup_win = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("STATIC"),
+                w!("PinGleam remembered startup fixture"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE | WINDOW_STYLE(0x100),
+                60,
+                60,
+                360,
+                240,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let startup_orig = style(startup_win.0);
+        let expected_startup =
+            startup_orig | WS_EX_TOPMOST.0 | WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
+
+        let mut app = DesktopApp::start(&dir_for_thread, desktop_path);
+        wait("startup remembered window auto-pinned", || {
+            style(startup_win.0) == expected_startup && alpha(startup_win.0) == Some(166)
+        });
+
+        // Create a new main window and non-main popups AFTER PinGleam is running.
+        let later_win = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("STATIC"),
+                w!("PinGleam remembered later fixture"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE | WINDOW_STYLE(0x100),
+                440,
+                60,
+                360,
+                240,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let later_orig = style(later_win.0);
+        let expected_later = later_orig | WS_EX_TOPMOST.0 | WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
+
+        let owned_popup = Fixture(unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                w!("PinGleam owned popup"),
+                WS_POPUP | WS_VISIBLE,
+                480,
+                100,
+                200,
+                120,
+                Some(later_win.0),
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let splash_popup = Fixture(unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                w!("PinGleam splash popup"),
+                WS_POPUP | WS_VISIBLE,
+                500,
+                120,
+                200,
+                120,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let tool_win = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("PinGleam tool window"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                520,
+                140,
+                220,
+                120,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let untitled = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("STATIC"),
+                w!(""),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                540,
+                160,
+                220,
+                120,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let non_main = [
+            ("owned_popup", owned_popup.0, style(owned_popup.0)),
+            ("splash_popup", splash_popup.0, style(splash_popup.0)),
+            ("tool_win", tool_win.0, style(tool_win.0)),
+            ("untitled", untitled.0, style(untitled.0)),
+        ];
+
+        wait("post-launch remembered window auto-pinned via WinEventHook", || {
+            style(later_win.0) == expected_later && alpha(later_win.0) == Some(166)
+        });
+
+        // Give debounce extra time and confirm none of the popups/tools/untitled windows were pinned.
+        for _ in 0..25 {
+            pump();
+        }
+        for (name, h, orig) in non_main {
+            assert_eq!(style(h), orig, "{name} must remain unpinned");
+            assert_eq!(alpha(h), None, "{name} must have no layered alpha");
+        }
+        assert_eq!(journal(&dir_for_thread).len(), 2);
+
+        // Unpin all and re-show later_win -> dedupe must not re-pin it twice.
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+Backspace", VK_BACK);
+        wait("unpin-all restored remembered windows", || {
+            style(startup_win.0) == startup_orig
+                && style(later_win.0) == later_orig
+                && journal(&dir_for_thread).is_empty()
+        });
+        unsafe {
+            let _ = ShowWindow(later_win.0, SW_HIDE);
+            let _ = ShowWindow(later_win.0, SW_SHOW);
+        }
+        for _ in 0..25 {
+            pump();
+        }
+        assert_eq!(
+            style(later_win.0),
+            later_orig,
+            "unpinned window must not be auto-pinned twice"
+        );
+
+        app.stop();
+        assert_eq!(style(startup_win.0), startup_orig);
+        assert_eq!(style(later_win.0), later_orig);
+        println!(
+            "hidden desktop Remember auto-pin (startup + WinEventHook at 65% click-through, popups skipped, dedupe verified), clean exit"
+        );
+    });
+    clean_directory(dir);
+}
+
 // --- Opt-in visible-desktop interactive smoke test (requires WINDOW_PIN_VISIBLE_SMOKE=1) ---
 
 struct VisibleApp {

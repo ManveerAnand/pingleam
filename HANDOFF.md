@@ -1314,3 +1314,44 @@ Branch `ManveerAnand/peek`.
 **Gotchas**
 - `global-hotkey` 0.8.0's Windows `WM_HOTKEY` handler spawns a poller calling `GetAsyncKeyState`, which always returns `0` on a non-active hidden desktop and immediately emits `ShortcutState::Released`; the debug-only `WINDOW_PIN_TEST_DIR/peek-hold` file gates both `win::key_down` and `ShortcutState::Released` so hidden-desktop smoke tests can hold a `WM_HOTKEY`-triggered peek deterministically without `SendInput`.
 - Because `ui/` tests run with Playwright/axe installed in `%LOCALAPPDATA%\Temp\pg-uitest\node_modules` (which may differ from an overridden session `$env:TEMP`), point `NODE_PATH` there when running `ui/tests/*.cjs`.
+
+## Remember per app · 2026-12-18
+
+Branch `ManveerAnand/remember`.
+
+**What changed**
+- **Rules & persistence (`src-tauri/src/core.rs`, `src-tauri/src/store.rs`, `src-tauri/src/mirror.rs`, `src-tauri/src/icon.rs`):** Added `RememberRule { exe, opacity, clickThrough, offRecord }` and `#[serde(default)] remembered: Vec<RememberRule>` to `Settings` so existing `settings.json` files load unchanged. Added case-insensitive path/filename matching (`exe_matches`), one-rule-per-exe deduplication (`upsert_rule`, `remove_rule`), atomic `Store::save_settings` with rollback on write failure, `Board::pin_remembered` (applies clamped opacity + click-through, and calls the existing `set_off_record` path only when `off_record` is true), `Board::set_remember`, `Board::forget_app`, and live rule syncing on opacity, click-through, and Off-record changes (never overwriting during `Touch`). Added `icon::png_for_exe` for remembered-app icons.
+- **Out-of-context WinEvent watcher & main-window filter (`src-tauri/src/remember.rs`, `src-tauri/src/win.rs`):** Added `Watcher` using `SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, ..., 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)` on its own Win32 message-pump thread (no DLL injection; cleanly unhooked via `PostThreadMessageW(WM_QUIT)` on exit). Added strictly read-only `win::executable_path` (`PROCESS_QUERY_LIMITED_INFORMATION` + `QueryFullProcessImageNameW`, without triggering admin errors on unrelated elevated apps) and `probe_window`/`is_main_window` filtering (accepts only visible, unminimized, uncloaked, unowned root windows with non-empty title and positive size; rejects shell/desktop/own windows, tool windows, `WS_EX_NOACTIVATE`, `WS_EX_TRANSPARENT`, `#32770` dialogs / `WS_EX_DLGMODALFRAME`, borderless `WS_POPUP` splash/popups, and child windows). Added `Tracker` with 180 ms debounce and `(hwnd, pid, class)` deduplication so transient windows are skipped and an already-pinned or manually unpinned window is never pinned twice.
+- **Shell wiring (`src-tauri/src/shell.rs`, `src-tauri/src/main.rs`):** Exposed `list_remembered`, `set_remember`, and `forget_app` commands, added `remembered: bool` to `Row`, emitted `remembered-changed` alongside `pins-changed`, wired startup scan of already-open windows after crash recovery, and integrated `Watcher` wakeups into the background loop.
+- **UI (`ui/app.js`, `ui/app.css`, `ui/dev-mock.js`):** Added a wordless bookmark switch (`.remember-btn`, `role="switch"`, filled `--accent-ink` when on, tooltip `"Remember · Auto-pin when it opens"` / `"Remembered · Click to forget"`) to every pinned row in both board and flyout, and rendered remembered apps that are not currently pinned as compact dimmed rows (`.remembered-card`, icon + app name + saved opacity + active bookmark switch, supporting `Delete` to forget) with full keyboard focus, polite live-region announcements, forced-colors, reduced-motion, and 150% text-scaling support.
+- **Docs (`README.md`, `site/index.html`, `CHANGELOG.md`):** Added one short line to `README.md` and `site/index.html` JSON-LD `featureList` (preserving LF endings and CSP hashes) and added an `Unreleased` entry in `CHANGELOG.md`.
+
+**Verified**
+- `cargo fmt --check` — passed.
+- `cargo clippy --locked --all-targets -- -D warnings` (default and `--features store`) — passed (0 warnings).
+- `cargo test --locked` — passed: 55 bin tests + 4 smoke helpers + 1 updater test = 60 passed, 0 failed, 7 ignored (and `--features store --bin pingleam`: 49 passed, 0 failed, 1 ignored). Includes new unit tests for legacy `settings.json` loading, rule save/sync/dedupe/remove/rollback, `exe_matches`, main-window vs popup/tool/owned/cloaked/empty-title filter, debounce/dedupe tracker, and a live hidden-desktop (`CreateDesktopW`, no `DESKTOP_SWITCHDESKTOP`) multi-process test `remember::tests::hidden_desktop_watcher_pins_remembered_main_window_and_skips_popups` verifying real `SetWinEventHook(EVENT_OBJECT_SHOW)` auto-pinning at 65% + click-through (`alpha == 166`) while skipping owned popup, splash popup, tool window, and untitled window, plus dedupe on unpin + re-show.
+- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled `hidden_desktop_remember_auto_pin` cleanly and passed with the safety guard skipping child-process smoke tests because `C:\Users\anand\AppData\Local\PinGleamTest\PinGleam.exe` (pid 29724) was running.
+- UI checks (`node --check` on `ui/app.js` and `ui/dev-mock.js`; headless Playwright + axe-core via `%TEMP%\pg-uitest`): `ui/tests/panels.cjs`, `ui/tests/a11y.cjs`, `ui/tests/update-card.cjs`, and `ui/tests/remember.cjs` all passed with **0 axe violations** across dark, light, forced-colors, reduced-motion, and 150% text scaling. Reviewed dark/light board and flyout screenshots in [ui/shots/remember/](ui/shots/remember/).
+
+**Built but not verified**
+- Child-process hidden-desktop smoke test `hidden_desktop_remember_auto_pin` in `src-tauri/tests/smoke.rs` (`cargo test --locked --test smoke -- --ignored --nocapture`) — compiled and skipped cleanly while the owner's `PinGleam.exe` (pid 29724) is active; run after closing `PinGleam.exe`.
+- Live visible-desktop verification with real apps (e.g., Notepad, Obsidian, UWP `ApplicationFrameWindow`, and Off-record Remember rules on launch) — held while the owner is recording.
+
+**Gotchas**
+- `WINEVENT_SKIPOWNPROCESS` omits events from the hooking process itself, so hidden-desktop tests must create target windows in a separate process (the in-process test spawns itself on the hidden desktop; `smoke.rs` runs `pingleam.exe` as a child process).
+- UWP apps live under `ApplicationFrameHost.exe` (`ApplicationFrameWindow`), matching manual pinning's `Original.exe` identity; remembering a UWP app matches `ApplicationFrameHost.exe`.
+- `announceRowDiff` in `ui/app.js` checks `prevInactive.length > nextInactive.length` directly rather than gating on `state.lastAction` because `shell::refresh` emits `pins-changed` before `remembered-changed`.
+
+## Merge: main + Remember + Peek (`ManveerAnand/peek`) · 2026-12-18
+
+Merged `origin/main` (`50c0a8d`, site v3 second pass) and `ManveerAnand/remember` (`44f2b13`) into `ManveerAnand/peek`, keeping both Peek and Remember per app working together:
+- `mirror.rs`: Off-record mirrors enabled mid-peek start at `PEEK_EFFECT` while still syncing the pin's real `effect` to any Remember rule (`sync_remembered`).
+- `core/tests.rs`: Added `peek_and_remember_interact_without_leaking_peek_values` verifying that Peek fades auto-pinned remembered windows, remembered rules never store peek opacity/click-through, and a window auto-pinned mid-peek starts faded and restores to its saved remembered state on `end_peek`.
+- `site/index.html`: Preserved `?v=4` (no site CSS/JS changes), 10-question FAQ, Buy Me a Coffee CTA, `Hold to peek` hotkey row (8 total), and added both Peek and Remember per app to JSON-LD `featureList`.
+
+**Verified**
+- `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` (default and `--features store`) — passed (0 warnings).
+- `cargo test --locked` — **69 passed, 0 failed, 8 ignored** (64 bin + 4 smoke helpers + 1 updater, including in-process hidden-desktop tests for Peek, Off-record resize/minimize, and Remember `SetWinEventHook`).
+- `cargo test --locked --features store` — **63 passed, 0 failed, 8 ignored** (58 bin + 4 smoke helpers + 1 updater).
+- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled all 6 smoke tests cleanly and skipped safely while `PinGleam.exe` (pid 29724) is running.
+- UI & site checks (`NODE_PATH=$env:LOCALAPPDATA\Temp\pg-uitest\node_modules`): `node --check ui/app.js ui/dev-mock.js`, `ui/tests/panels.cjs`, `ui/tests/a11y.cjs`, `ui/tests/update-card.cjs`, `ui/tests/remember.cjs`, and Playwright + axe on `site/index.html` (dark/light × 1440/390, 0 axe violations, 0 overflow, 8 hotkeys, 10 FAQs, Peek + Remember in JSON-LD).

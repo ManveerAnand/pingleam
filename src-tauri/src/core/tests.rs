@@ -65,7 +65,9 @@ impl FakeWindow {
 struct Shared {
     windows: HashMap<Hwnd, FakeWindow>,
     journal: Vec<Original>,
+    saved_settings: Vec<Settings>,
     fail_save: Option<String>,
+    fail_save_settings: Option<String>,
     log: Vec<String>,
 }
 
@@ -169,6 +171,17 @@ impl Journal for FakeJournal {
             return Err(err.clone());
         }
         s.journal = entries.iter().map(|e| (*e).clone()).collect();
+        Ok(())
+    }
+
+    fn save_settings(&self, settings: &Settings) -> Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.log
+            .push(format!("save_settings:{}", settings.remembered.len()));
+        if let Some(err) = &s.fail_save_settings {
+            return Err(err.clone());
+        }
+        s.saved_settings.push(settings.clone());
         Ok(())
     }
 }
@@ -761,4 +774,206 @@ fn settings_validation_rejects_bad_ranges() {
     ] {
         assert!(bad.validate().is_err());
     }
+}
+
+#[test]
+fn remember_rules_save_sync_dedupe_remove_and_rollback_on_save_error() {
+    // Legacy settings.json without "remembered" deserializes cleanly.
+    let mut json = serde_json::to_value(Settings::default()).unwrap();
+    json.as_object_mut().unwrap().remove("remembered");
+    let loaded: Settings = serde_json::from_value(json).unwrap();
+    assert!(loaded.remembered.is_empty());
+
+    // exe_matches supports full path (case-insensitive) and bare filename rules.
+    assert!(exe_matches(
+        r"C:\Windows\System32\Notepad.exe",
+        r"c:\windows\system32\notepad.exe"
+    ));
+    assert!(exe_matches(
+        "notepad.exe",
+        r"C:\Windows\System32\Notepad.exe"
+    ));
+    assert!(!exe_matches(r"C:\AppA\tool.exe", r"C:\AppB\tool.exe"));
+    assert!(!exe_matches("", r"C:\Windows\notepad.exe"));
+    assert_eq!(exe_display_name(r"C:\Apps\SumatraPDF.exe"), "SumatraPDF");
+
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared.borrow_mut().windows.insert(
+        801,
+        FakeWindow::plain(10, r"C:\Windows\System32\notepad.exe", "Notepad", 0x100),
+    );
+    shared.borrow_mut().windows.insert(
+        802,
+        FakeWindow::plain(11, r"c:\windows\system32\NOTEPAD.EXE", "Notepad", 0x100),
+    );
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(801).unwrap();
+    board.opacity(801, 65).unwrap();
+    board.toggle(801).unwrap();
+    board.set_remember(801, true).unwrap();
+
+    assert_eq!(board.settings.remembered.len(), 1);
+    assert_eq!(
+        board.settings.remembered[0],
+        RememberRule {
+            exe: r"C:\Windows\System32\notepad.exe".into(),
+            opacity: 65,
+            click_through: true,
+            off_record: false,
+        }
+    );
+
+    // Changing opacity/click-through on a remembered app syncs the single rule in place.
+    board.opacity(801, 72).unwrap();
+    assert_eq!(board.settings.remembered.len(), 1);
+    assert_eq!(board.settings.remembered[0].opacity, 72);
+
+    // Remembering a second window of the same exe replaces in place (one rule per exe).
+    board.pin(802).unwrap();
+    board.opacity(802, 55).unwrap();
+    board.set_remember(802, true).unwrap();
+    assert_eq!(board.settings.remembered.len(), 1);
+    assert_eq!(board.settings.remembered[0].opacity, 55);
+    assert!(!board.settings.remembered[0].click_through);
+
+    // Failed settings save rolls back in-memory rules.
+    shared.borrow_mut().fail_save_settings = Some("disk full".into());
+    assert_eq!(board.set_remember(802, false).unwrap_err(), "disk full");
+    assert_eq!(board.settings.remembered.len(), 1);
+    shared.borrow_mut().fail_save_settings = None;
+
+    // Turning Remember off removes the rule and persists.
+    board.set_remember(801, false).unwrap();
+    assert!(board.settings.remembered.is_empty());
+
+    // Re-add and remove via forget_app (used by dimmed rows when closed).
+    board.set_remember(801, true).unwrap();
+    assert_eq!(board.settings.remembered.len(), 1);
+    board.forget_app("notepad.exe").unwrap();
+    assert!(board.settings.remembered.is_empty());
+}
+
+#[test]
+fn pin_remembered_applies_saved_effect_and_never_pins_twice() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared.borrow_mut().windows.insert(
+        901,
+        FakeWindow::plain(55, r"C:\Apps\Obsidian.exe", "Chrome_WidgetWin_1", 0x100),
+    );
+    let rule = RememberRule {
+        exe: r"C:\Apps\Obsidian.exe".into(),
+        opacity: 60,
+        click_through: true,
+        off_record: false,
+    };
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin_remembered(901, &rule).unwrap();
+    {
+        let s = shared.borrow();
+        let w = &s.windows[&901];
+        assert!(w.topmost);
+        assert_eq!(w.ex_style, 0x100 | EX_TOPMOST | EX_LAYERED | EX_TRANSPARENT);
+        assert_eq!(w.alpha, Some(153));
+        assert_eq!(s.journal.len(), 1);
+    }
+
+    // Calling pin_remembered a second time for the same HWND is a no-op.
+    let log_len = shared.borrow().log.len();
+    board.pin_remembered(901, &rule).unwrap();
+    assert_eq!(board.pins().len(), 1);
+    assert_eq!(shared.borrow().log.len(), log_len);
+
+    board.unpin(901).unwrap();
+    assert_eq!(shared.borrow().windows[&901].ex_style, 0x100);
+    assert_eq!(shared.borrow().windows[&901].alpha, None);
+}
+
+#[test]
+fn peek_and_remember_interact_without_leaking_peek_values() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared.borrow_mut().windows.insert(
+        951,
+        FakeWindow::plain(10, r"C:\Apps\Notes.exe", "Notes", 0x100),
+    );
+    shared.borrow_mut().windows.insert(
+        952,
+        FakeWindow::plain(20, r"C:\Apps\Editor.exe", "Editor", 0x200),
+    );
+    shared.borrow_mut().windows.insert(
+        953,
+        FakeWindow::plain(30, r"C:\Apps\Calc.exe", "Calc", 0x300),
+    );
+
+    let notes_rule = RememberRule {
+        exe: r"C:\Apps\Notes.exe".into(),
+        opacity: 65,
+        click_through: false,
+        off_record: false,
+    };
+    let calc_rule = RememberRule {
+        exe: r"C:\Apps\Calc.exe".into(),
+        opacity: 55,
+        click_through: true,
+        off_record: false,
+    };
+    let settings = Settings {
+        remembered: vec![notes_rule.clone(), calc_rule.clone()],
+        ..Default::default()
+    };
+
+    let mut board = make_board(&shared, settings, vec![]);
+    // Auto-pin a remembered window before Peek and manually pin another.
+    board.pin_remembered(951, &notes_rule).unwrap();
+    board.pin(952).unwrap();
+    board.opacity(952, 70).unwrap();
+    shared.borrow_mut().log.clear();
+
+    // Start Peek: auto-pinned remembered window also fades to ~10% + click-through,
+    // and remembered rules are NOT overwritten or persisted with peek values.
+    assert!(board.start_peek().unwrap());
+    assert_eq!(shared.borrow().windows[&951].alpha, Some(26));
+    assert_ne!(shared.borrow().windows[&951].ex_style & EX_TRANSPARENT, 0);
+    assert_eq!(shared.borrow().windows[&952].alpha, Some(26));
+    assert_ne!(shared.borrow().windows[&952].ex_style & EX_TRANSPARENT, 0);
+    assert!(!shared.borrow().log.iter().any(|l| l == "save_settings"));
+    assert_eq!(board.settings.rule_for(&notes_rule.exe), Some(&notes_rule));
+
+    // Remembering a window mid-peek saves its real effect (70% / false), never peek values.
+    board.set_remember(952, true).unwrap();
+    assert_eq!(
+        board.settings.rule_for(r"C:\Apps\Editor.exe"),
+        Some(&RememberRule {
+            exe: r"C:\Apps\Editor.exe".into(),
+            opacity: 70,
+            click_through: false,
+            off_record: false,
+        })
+    );
+
+    // Auto-pinning a newly opened remembered window mid-peek applies peek visually
+    // while keeping its saved remembered effect for when Peek ends.
+    board.pin_remembered(953, &calc_rule).unwrap();
+    assert_eq!(shared.borrow().windows[&953].alpha, Some(26));
+    assert_ne!(shared.borrow().windows[&953].ex_style & EX_TRANSPARENT, 0);
+    assert_eq!(board.settings.rule_for(&calc_rule.exe), Some(&calc_rule));
+
+    // End Peek: every window (including the one auto-pinned mid-peek) returns to its saved state.
+    assert!(board.end_peek().unwrap());
+    let s = shared.borrow();
+    assert_eq!(s.windows[&951].alpha, Some(166)); // 65%
+    assert_eq!(s.windows[&951].ex_style & EX_TRANSPARENT, 0);
+    assert_eq!(s.windows[&952].alpha, Some(179)); // 70%
+    assert_eq!(s.windows[&952].ex_style & EX_TRANSPARENT, 0);
+    assert_eq!(s.windows[&953].alpha, Some(140)); // 55%
+    assert_ne!(s.windows[&953].ex_style & EX_TRANSPARENT, 0);
+    // Double-check no rule ever stored peek opacity.
+    assert!(
+        board
+            .settings
+            .remembered
+            .iter()
+            .all(|r| r.opacity != PEEK_OPACITY)
+    );
 }

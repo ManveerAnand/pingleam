@@ -96,6 +96,38 @@ async function checkHostControls(page) {
   ]);
 }
 
+async function checkRememberControls(page, width) {
+  const row = page.locator('.pinned-card').first();
+  const remember = row.locator('.remember-btn');
+  const activate = button => button.evaluate(el => el.click());
+  assert.equal(await remember.getAttribute('role'), 'switch');
+  assert.equal(await remember.getAttribute('aria-checked'), 'false');
+  assert.equal(await remember.getAttribute('data-tooltip'), 'Remember · Auto-pin when it opens');
+
+  await activate(remember);
+  assert.equal(await remember.getAttribute('aria-checked'), 'true');
+  assert.equal(await remember.getAttribute('data-tooltip'), 'Remembered · Click to forget');
+
+  // Unpinning a remembered app leaves a compact dimmed row with the toggle on.
+  await activate(row.locator('.unpin-btn'));
+  assert.equal(await page.locator('.pinned-card').count(), 0);
+  const dimmed = page.locator('.remembered-card');
+  assert.equal(await dimmed.count(), 1);
+  assert.equal(await dimmed.locator('.remember-btn').getAttribute('aria-checked'), 'true');
+  assert.equal(await dimmed.locator('.remembered-meta').textContent(), '57%');
+  const heightWithDimmed = await page.evaluate(() => window.__PINGLEAM_MOCK__.height);
+  await page.setViewportSize({ width, height: Math.min(560, heightWithDimmed) });
+  const overflow = await page.evaluate(() => {
+    const panel = document.querySelector('.panel:not([hidden])');
+    return panel.scrollWidth > innerWidth || panel.scrollHeight > innerHeight;
+  });
+  assert.equal(overflow, false);
+
+  // Turning off the dimmed row forgets the rule and returns to the empty state.
+  await activate(dimmed.locator('.remember-btn'));
+  assert.equal(await page.locator('.remembered-card').count(), 0);
+}
+
 async function check(page, { label, width }, theme) {
   await page.setViewportSize({ width, height: 300 });
   const url = pathToFileURL(path.resolve(__dirname, '../index.html'));
@@ -151,6 +183,7 @@ async function check(page, { label, width }, theme) {
     });
     assert(visible, await anchor.getAttribute('data-tooltip'));
   }
+  await checkRememberControls(page, width);
   assert.equal(await size(0), empty);
   console.log(label, theme, { empty, single, triple });
 }
