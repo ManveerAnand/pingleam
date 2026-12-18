@@ -230,6 +230,35 @@ h1 span { color: var(--accent); }
 .opacity-slider::-moz-range-thumb { width: 22px; height: 14px; border-radius: 14px; background: var(--thumb-bg); border: 1px solid var(--thumb-border); }
 #status { position: absolute; top: calc(100% + 12px); left: 9%; width: min(88%, 365px); text-align: center; font-size: 14px; }
 
+.clip { position: relative; margin: 0; }
+.clip video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000 / 625;
+  border-radius: 16px;
+  border: 1px solid var(--card-border);
+  background: var(--bar);
+  box-shadow: 0 22px 55px -15px var(--shadow), 0 3px 10px var(--shadow);
+}
+.toggle {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  font-size: .85rem;
+  font-weight: 650;
+  color: var(--ink-primary);
+  background: var(--bar);
+  border: 1px solid var(--card-border);
+}
+.clip figcaption { margin-top: 12px; color: var(--ink-muted); font-size: .85rem; }
+#off-record .clip + p { margin-top: 26px; }
+.reference > :first-child { padding-right: 2rem; }
+#try .demo { margin-top: 0; }
 .reference, footer { border-top: 1px solid var(--divider); }
 .reference { display: grid; grid-template-columns: 37% 63%; padding-block: clamp(58px, 6vw, 84px); }
 h2 { font-size: clamp(2rem, 3.2vw, 2.75rem); font-weight: 650; line-height: 1.14; letter-spacing: -.045em; }
@@ -269,6 +298,7 @@ footer span { margin-left: auto; font-weight: 500; }
   h1 { font-size: min(9.1vw, 58px); }
   .copy p { margin: 18px auto 24px; max-width: 100%; }
   .reference { padding-block: 48px; gap: 30px; }
+  .reference > :first-child { padding-right: 0; }
   nav { gap: 18px; }
   .reference p { margin-top: 16px; }
 }
@@ -277,7 +307,7 @@ footer span { margin-left: auto; font-weight: 500; }
   .brand { font-size: 1.12rem; gap: 5px; }
   .brand img { width: 32px; height: 32px; }
   nav { gap: 16px; font-size: .84rem; }
-  .github { display: none; }
+  .github, nav a[href="#off-record"] { display: none; }
   .hero { padding-top: 40px; gap: 44px; }
   h1 { font-size: 9.2vw; line-height: 1.1; }
   .copy p { width: 90%; }

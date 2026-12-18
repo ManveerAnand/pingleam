@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest something PinGleam could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: Describe the situation, not the feature. For example "I read a script above my webcam and click Record through it".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: Your idea, and any other tool that already does this.
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Does it need anything from other apps' windows beyond their style and stacking order?
+      options:
+        - No
+        - Yes, or I'm not sure
+      default: 0
+  - type: markdown
+    attributes:
+      value: PinGleam doesn't read other apps' content, inject code into them, or try to defeat monitoring software, so requests that need those won't be accepted.

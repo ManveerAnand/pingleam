@@ -83,4 +83,26 @@
     find('#count').textContent = '0' + (current + 1) + ' / 03';
     announce('');
   });
+
+  // Clips play only while visible, never with reduced motion. Without JS or with
+  // reduced motion the poster and the native controls remain.
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll('.clip').forEach(clip => {
+    const video = clip.querySelector('video');
+    const toggle = clip.querySelector('.toggle');
+    let paused = still.matches;
+    if (paused) return;
+    video.controls = false;
+    toggle.hidden = false;
+    // Start after load so decoding never competes with the first paint.
+    addEventListener('load', () => new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && !paused) video.play().catch(() => {});
+      else video.pause();
+    }).observe(video));
+    toggle.addEventListener('click', () => {
+      paused = !paused;
+      if (paused) video.pause(); else video.play().catch(() => {});
+      toggle.textContent = paused ? 'Play' : 'Pause';
+    });
+  });
 })();

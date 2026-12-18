@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PinGleam – Always on Top for Windows</title>
-  <meta name="description" content="Keep notes, PDFs or a browser window on top with PinGleam for Windows. Adjust opacity and click through to your slides or recording controls.">
+  <meta name="description" content="Pin any window on top, fade it, click through it, and keep it out of screen shares. PinGleam is a free tray app for Windows 11.">
   <meta name="theme-color" content="#1B0B2B" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#FAF2FF" media="(prefers-color-scheme: light)">
   <link rel="canonical" href="https://pingleam.manveer.live/">
@@ -48,6 +48,7 @@
       "Click-to-pick window overlay",
       "Adjustable window opacity",
       "Click-through mode",
+      "Off-record: Windows leaves a window out of screen shares and recordings",
       "System tray flyout and global hotkeys",
       "Restores windows on quit or on the next launch after a crash"
     ]
@@ -84,6 +85,14 @@
       },
       {
         "@type": "Question",
+        "name": "Does Off-record hide a window from everyone?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Windows leaves it out of screen shares and recordings. Cameras and phones still see it."
+        }
+      },
+      {
+        "@type": "Question",
         "name": "Do my notes leave my computer?",
         "acceptedAnswer": {
           "@type": "Answer",
@@ -115,6 +124,7 @@
   <header>
     <a class="brand" href="#top"><img src="icon.svg" alt="" width="40" height="40">PinGleam</a>
     <nav aria-label="Main">
+      <a href="#off-record">Off-record</a>
       <a href="#hotkeys">Hotkeys</a>
       <a href="#faq">FAQ</a>
       <a class="github" href="https://github.com/ManveerAnand/pingleam">GitHub
@@ -131,13 +141,43 @@
     <section class="hero" aria-labelledby="tagline">
       <div class="copy">
         <h1 id="tagline">Read the next line.<br>Click right through<span>.</span></h1>
-        <p>Pin your notes above your slides or recording controls.</p>
+        <p>Pin any window on top, fade it, click through it, and keep it out of screen shares.</p>
         <a class="download" href="https://github.com/ManveerAnand/pingleam/releases/latest">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor" stroke="none"><path d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>
           Download for Windows 11
         </a>
       </div>
 
+      <figure class="clip">
+        <video muted loop playsinline controls preload="none" width="1000" height="625" poster="media/hero-poster.webp" aria-label="PinGleam pins a notes window, fades it, clicks through it and turns on Off-record">
+          <source src="media/hero.mp4" type="video/mp4">
+        </video>
+        <button class="toggle" type="button" hidden>Pause</button>
+      </figure>
+    </section>
+
+    <section id="off-record" class="reference" aria-labelledby="off">
+      <div>
+        <h2 id="off">Off-record</h2>
+        <p>Windows leaves this out of screen shares and recordings. Cameras and phones still see it.</p>
+      </div>
+      <div>
+        <figure class="clip">
+          <video muted loop playsinline controls preload="none" width="1000" height="625" poster="media/off-record-meeting-poster.webp" aria-label="Side by side: notes visible on your screen, absent from what the meeting receives">
+            <source src="media/off-record-meeting.mp4" type="video/mp4">
+          </video>
+          <button class="toggle" type="button" hidden>Pause</button>
+          <figcaption>Left, your screen. Right, what the meeting receives.</figcaption>
+        </figure>
+        <p>PinGleam shows a live copy of your window in its own window, which Windows excludes from capture. The real window waits off-screen. To type in your notes, press Touch. The real window comes back, and shares show it until you turn Off-record on again.</p>
+      </div>
+    </section>
+
+    <section id="try" class="reference" aria-labelledby="try-it">
+      <div>
+        <h2 id="try-it">Try it</h2>
+        <p>Drag the slider. Click the notes, turn on click-through, then click again.</p>
+      </div>
       <div class="demo" role="group" aria-label="Try PinGleam with speaker notes and slides">
         <button class="slides">
           <span class="sr-only">Next slide</span>
@@ -221,6 +261,7 @@
         <div><dt>Is it free?</dt><dd>Yes. PinGleam is free for Windows 11.</dd></div>
         <div><dt>Mac or Linux?</dt><dd>Windows only for now.</dd></div>
         <div><dt>What if I quit or the app crashes?</dt><dd>Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows.</dd></div>
+        <div><dt>Does Off-record hide a window from everyone?</dt><dd>No. Windows leaves it out of screen shares and recordings. Cameras and phones still see it.</dd></div>
         <div><dt>Do my notes leave my computer?</dt><dd>No. PinGleam runs locally and only contacts GitHub to check for and download updates.</dd></div>
       </dl>
     </section>

@@ -6,10 +6,13 @@ Serve this directory directly. From the repository root, run
 python -m http.server 8080 --bind 127.0.0.1 --directory site
 ```
 
-Open [the local preview](http://127.0.0.1:8080/). No build or package install is needed. Keep `output/`, `dist/`, `.playwright-cli/` and the verification captures in `shots/` out of the public site.
+Open [the local preview](http://127.0.0.1:8080/). No build or package install is needed.
+
+The hero and Off-record clips live in `site/media/` and come from the shared `media/` folder. Once `media/hero.mp4` and `media/off-record-meeting.mp4` exist, run `pwsh site/sync-media.ps1` (needs ffmpeg). It copies both clips and cuts a poster for each, then commit `site/media/`. Without them the page shows empty video frames. Keep `output/`, `dist/`, `.playwright-cli/` and the verification captures in `shots/` out of the public site.
 
 ## Try the demo
 
+- The video clips autoplay muted and loop only while on screen, after the page has loaded. With reduced motion they stay on the poster with native controls. Otherwise a Pause button stops them.
 - Select **Pin** or press **P** with focus in the demo to replay the picker outline. In the Windows app, the pin shortcut includes Ctrl, Alt and Shift.
 - Drag the opacity slider or use the arrow keys. Only the notes fade, from 100% down to 15%.
 - Click the notes, turn on **Click-through**, then click the same spot. The slide and speaker line advance together. Keyboard users can press Enter or Space on the slide button.

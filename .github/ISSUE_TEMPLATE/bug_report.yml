@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in PinGleam doesn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For a security problem, don't file it here. See SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Pin Notepad with the picker
+        2. Turn on Off-record
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: The window you pinned
+      description: App and version, for example Obsidian 1.9 or Edge. Say if it runs as administrator.
+  - type: input
+    id: version
+    attributes:
+      label: PinGleam version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and displays
+      placeholder: "Windows 11 24H2, two monitors at 100% and 150%"
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots or a short recording help. If Off-record is involved, say which app recorded or shared the screen.

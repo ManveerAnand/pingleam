@@ -878,3 +878,28 @@ Run by the lead with no PinGleam instance running and the owner's permission to 
 - `cargo test --locked mirror_capture -- --ignored --nocapture`: passed, 3.36 s (Off-record fixture absent from the
   desktop capture with Off-record on, present with it off).
 Still not verified: a real Google Meet / Zoom share with a remote viewer, mixed-DPI monitors, Snap of Off-record hosts.
+
+## Public README, release notes and site media · 2026-12-18
+
+Rewrote `README.md` as the public product page, added `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`,
+`docs/release-notes/v0.1.0.md` (GitHub release body; absolute raw.githubusercontent.com media URLs on `main`),
+bug and feature issue templates in `.github/ISSUE_TEMPLATE/`, and refreshed `site/`. The page now opens on the
+muted looping `media/hero.mp4` and has an Off-record section with `media/off-record-meeting.mp4`. The interactive
+slide demo moved to a "Try it" section. Reduced motion keeps the poster plus native controls, others get a Pause
+button, and clips start after load and only while visible. The comparison table cites `docs/research/features.md`.
+
+**Verified.** Headless Chrome with temporary placeholder clips (removed afterwards): axe 0 violations at 1440 and
+390 px in both themes and with reduced motion, no console or network errors, no horizontal overflow. Lighthouse
+desktop 99-100 / 100 / 100 / 100, mobile 98 / 100 / 100 / 100. Relative links in all my files resolve except the
+media below.
+
+**Not verified / open.**
+- **Media does not exist yet.** README needs `media/{hero,pick,opacity,click-through,off-record-recording,off-record-meeting,unpin-all}.gif` and
+  `media/app-{dark,light}.png`. The site needs `site/media/{hero,off-record-meeting}.mp4` and `-poster.webp`: run
+  `pwsh site/sync-media.ps1` once `media/*.mp4` exist, then commit `site/media/`. Re-run Lighthouse with the real clips.
+- **Off-record claims are written as working** (README, site, release notes) but the desktop capture test, Meet/Zoom/Teams
+  check and drag/Touch behavior are still unverified above. Do not publish before the media captures or those tests pass.
+- **License is "to be decided"** in the README badge and footer (owner has not chosen). WinGet manifest needs it too.
+- Release-note checksum is a placeholder (`SHA256: filled by the lead`); CHANGELOG date is unset until tagging.
+- Repo, releases, site domain and raw media URLs are not live yet, so badges and absolute links will 404 until publication.
+- SECURITY.md assumes GitHub private vulnerability reporting is enabled on the repo (Settings > Security).
