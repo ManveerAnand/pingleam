@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Orchid Prism</title>
+  <defs>
+    <radialGradient id="apricot" cx=".34" cy=".28" r=".74">
+      <stop stop-color="#fff9c4"/>
+      <stop offset=".41" stop-color="#ffd56e"/>
+      <stop offset=".75" stop-color="#ff982e"/>
+      <stop offset=".95" stop-color="#ed5c26"/>
+      <stop offset="1" stop-color="#ff9740"/>
+    </radialGradient>
+    <linearGradient id="edge" x2=".34" y2="1">
+      <stop stop-color="#e5a9ff"/>
+      <stop offset=".29" stop-color="#8b34cb"/>
+      <stop offset=".48" stop-color="#d786ff"/>
+      <stop offset=".7" stop-color="#7223ab"/>
+      <stop offset=".93" stop-color="#52107d"/>
+      <stop offset="1" stop-color="#b054de"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".04" y1=".08" x2=".77" y2=".95">
+      <stop stop-color="#e9c5ff"/>
+      <stop offset=".33" stop-color="#a759df" stop-opacity=".93"/>
+      <stop offset=".73" stop-color="#ce83f3" stop-opacity=".91"/>
+      <stop offset="1" stop-color="#f2bbff"/>
+    </linearGradient>
+    <radialGradient id="refraction" cx=".32" cy=".26" r=".8">
+      <stop stop-color="#fff1bc"/>
+      <stop offset=".38" stop-color="#ffae81"/>
+      <stop offset=".8" stop-color="#df649b"/>
+      <stop offset="1" stop-color="#ffb1ce"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".63" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".34" stop-color="#fceaff"/>
+      <stop offset=".65" stop-color="#eeb0ff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#fff1ff" stop-opacity=".84"/>
+    </linearGradient>
+    <linearGradient id="sheen" x2=".3" y2="1">
+      <stop stop-color="white" stop-opacity=".54"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="17"/>
+    </filter>
+    <circle id="sphere" cx="678" cy="678" r="263"/>
+    <path id="face" d="M89 350Q89 237 201 214L642 95Q773 65 773 201V625Q773 740 661 754L212 817Q89 834 89 710Z"/>
+    <clipPath id="inside"><use href="#face"/></clipPath>
+    <clipPath id="onBall"><use href="#sphere"/></clipPath>
+  </defs>
+  <use href="#sphere" fill="url(#apricot)"/>
+  <g clip-path="url(#onBall)">
+    <use href="#face" transform="translate(59 56)" fill="#982849" opacity=".55" filter="url(#blur)"/>
+  </g>
+  <path fill="url(#edge)" stroke="#7723a4" stroke-width="7"
+        d="M681 93Q829 93 829 232V650Q829 770 696 792L247 856Q121 871 92 754L167 340Z"/>
+  <path d="M805 212V627Q805 751 688 769L235 835" fill="none" stroke="#e29bff" stroke-width="6" stroke-linecap="round" opacity=".59"/>
+  <use href="#face" fill="url(#glass)"/>
+  <g clip-path="url(#inside)">
+    <circle cx="686" cy="682" r="254" fill="url(#refraction)" stroke="#ffc7ec" stroke-width="10"/>
+    <path fill="#671998" opacity=".28" d="M81 194L786 43V265L81 407Z"/>
+    <path d="M92 405L776 266" stroke="url(#rim)" stroke-width="7"/>
+    <path d="M80 690V80H660Z" fill="url(#sheen)"/>
+    <path d="M112 357Q112 248 207 234L627 123Q547 160 226 261Q130 286 112 357Z" fill="url(#sheen)"/>
+  </g>
+  <use href="#face" fill="none" stroke="#9343ca" stroke-width="13"/>
+  <path fill="none" stroke="url(#rim)" stroke-width="12"
+        d="M105 350Q105 251 205 229L646 111Q757 86 757 201V625Q757 726 659 738L210 801Q105 816 105 710Z"/>
+  <g fill="white">
+    <circle cx="201" cy="311" r="30"/>
+    <circle cx="292" cy="290" r="30"/>
+  </g>
+</svg>

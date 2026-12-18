@@ -264,6 +264,39 @@ fn hotkeys(app: &AppHandle, settings: &Settings) -> Result<()> {
     Ok(())
 }
 
+fn tray_icon() -> tauri::Result<Image<'static>> {
+    use windows::{
+        Win32::UI::{
+            Shell::SHRegGetBoolUSValueW,
+            WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON},
+        },
+        core::w,
+    };
+
+    // Windows lets the taskbar use a different theme from application windows.
+    let light = unsafe {
+        SHRegGetBoolUSValueW(
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("SystemUsesLightTheme"),
+            false,
+            false,
+        )
+        .as_bool()
+    };
+    let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
+    let png: &[u8] = match (light, size) {
+        (true, ..=16) => include_bytes!("../icons/tray-light-16.png"),
+        (true, 17..=20) => include_bytes!("../icons/tray-light-20.png"),
+        (true, 21..=24) => include_bytes!("../icons/tray-light-24.png"),
+        (true, _) => include_bytes!("../icons/tray-light-32.png"),
+        (false, ..=16) => include_bytes!("../icons/tray-dark-16.png"),
+        (false, 17..=20) => include_bytes!("../icons/tray-dark-20.png"),
+        (false, 21..=24) => include_bytes!("../icons/tray-dark-24.png"),
+        (false, _) => include_bytes!("../icons/tray-dark-32.png"),
+    };
+    Image::from_bytes(png)
+}
+
 pub fn setup(app: &AppHandle) -> Result<()> {
     let mut directory = app.path().app_config_dir().map_err(|e| e.to_string())?;
     if cfg!(debug_assertions)
@@ -293,7 +326,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     }
     let initial = menu(app, &lock(app).rows()).map_err(|e| e.to_string())?;
     TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().unwrap().clone())
+        .icon(tray_icon().map_err(|e| e.to_string())?)
         .tooltip(name)
         .menu(&initial)
         .on_menu_event(|app, event| {

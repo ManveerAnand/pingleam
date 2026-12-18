@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16">
+  <title>Orchid Prism</title>
+  <defs>
+    <linearGradient id="pane" x2=".45" y2="1">
+      <stop stop-color="#eecaff"/>
+      <stop offset="1" stop-color="#b560e7"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".3" cy=".26" r=".77">
+      <stop stop-color="#ffe296"/>
+      <stop offset=".78" stop-color="#ff9f32"/>
+      <stop offset="1" stop-color="#ed6225"/>
+    </radialGradient>
+  </defs>
+  <circle cx="10.5" cy="10.5" r="4.5" fill="url(#sun)"/>
+  <path d="M1.5 5.5Q1.5 4 3 3.6L10 1.7Q12.5 1 12.5 3.5V9Q12.5 11 10.5 11.5L3.5 13Q1.5 13.4 1.5 11.5Z"
+        fill="url(#pane)" stroke="#8033b6"/>
+  <path d="M6.7 11.7A4 4 0 0 1 12 6.8V9Q12 10.6 10.4 11Z" fill="#ffac95"/>
+  <path d="M4 5.3 6.6 4.6" stroke="white" stroke-width="1.4" stroke-linecap="round"/>
+</svg>

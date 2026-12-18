@@ -319,3 +319,17 @@ cargo test --locked --test smoke -- --ignored --nocapture
   background test runners need an input tap (`VK_MENU`) before `SetForegroundWindow` can claim focus.
 - `app.package_info().name` returns the Cargo package name (`window-pinner`), not `tauri.conf.json`'s `productName`
   (`Pinner`). Always use `shell::app_name(app)` for user-facing strings.
+
+### 07 Orchid Prism · 2026-12-18
+
+The app and site use the artwork in `brand/final/`. Run `node export.mjs` there to regenerate the Windows
+assets, favicon and [native-size preview](brand/final/preview.png). The script lists the required packages.
+At startup, the app chooses a monochrome tray icon for the Windows taskbar theme and small-icon size.
+Restart the app after changing the theme or display scale.
+
+`cargo build` and `cargo test --locked` passed (9 unit tests, 1 interactive test ignored). The app launched
+with `cargo run --locked` and quit cleanly using the isolated test profile.
+
+**Owner check pending.** The tray icon is built but visually unverified in Windows. Open the hidden-icons
+flyout and check that the pane and circle look distinct, with white ink on dark or dark ink on light.
+The auto-hidden taskbar required foreground mouse control, so the live screenshot was skipped.
