@@ -243,6 +243,12 @@ read via `shell::app_name()` (`app.config().product_name`). No mirror/capture-hi
 
 ### Tauri commands & events (Phase 2 UI contract)
 
+The frameless `main` window loads `index.html`. The frameless `flyout` loads
+`index.html?view=flyout`. Mark draggable areas with `data-tauri-drag-region`. Use
+`window.__TAURI__.window.getCurrentWindow().hide()` to dismiss main. The flyout hides on blur
+and Escape. The picker lives separately in `ui/picker/`. The additions below are the agreed
+interface for the concurrent UI port, with implementation and verification pending.
+
 Commands (`window.__TAURI__.core.invoke` / `@tauri-apps/api/core`):
 
 | Command | Arguments | Returns | Notes |
@@ -254,6 +260,10 @@ Commands (`window.__TAURI__.core.invoke` / `@tauri-apps/api/core`):
 | `unpin_all` | none | `void` | Always works regardless of click-through state |
 | `pin_foreground` | none | `void` | Pins foreground window, or last targetable window if focus is on tray/own window |
 | `product_name` | none | `string` | Reads `productName` from `tauri.conf.json` |
+| `start_picker` | none | `void` | Dismisses flyout and opens the click-to-pin overlay |
+| `get_hotkeys` | none | `{ pin, unpin, opacityUp, opacityDown, clickThrough, unpinAll, picker }` | Each value is a display string such as `Ctrl+Alt+Shift+P`. Picker defaults to `Ctrl+Alt+Shift+W`. |
+| `hide_flyout` | none | `void` | Hides the flyout |
+| `open_main` | none | `void` | Hides the flyout and brings the board to the front |
 
 Events (`window.__TAURI__.event.listen` / `@tauri-apps/api/event`):
 
