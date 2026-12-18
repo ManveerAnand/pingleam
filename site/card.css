@@ -1,0 +1,7 @@
+body { padding-inline: 64px }
+body::before { height: 740px }
+header { position: absolute; top: 28px }
+.brand { font-size: 1.75rem }
+.hero { height: 630px; padding: 0 }
+.hero > div { margin-top: 50px }
+nav, .action, #uses, .guide, footer { display: none }

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{NAME} – Always on Top for Windows</title>
+  <meta name="description" content="Keep notes or a browser window on top with {NAME} for Windows. Adjust opacity and click through to your slides or recording controls.">
+  <link rel="canonical" href="https://{DOMAIN}/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{NAME}">
+  <meta property="og:url" content="https://{DOMAIN}/">
+  <meta property="og:title" content="{NAME} – Keep your notes on top">
+  <meta property="og:description" content="Turn an open window into a floating teleprompter for Windows. Read your notes and click through to the app underneath.">
+  <meta property="og:image" content="https://{DOMAIN}/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{NAME} – A pinned script and the opacity controls for three windows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{NAME} – Always on Top for Windows">
+  <meta name="twitter:description" content="Pin your notes above the recording preview. Adjust opacity and click through to the controls underneath.">
+  <meta name="twitter:image" content="https://{DOMAIN}/og.png">
+  <meta name="twitter:image:alt" content="{NAME} – A pinned script and the opacity controls for three windows.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "{NAME}",
+    "url": "https://{DOMAIN}/",
+    "image": "https://{DOMAIN}/og.png",
+    "operatingSystem": "Windows",
+    "applicationCategory": "UtilitiesApplication",
+    "description": "{NAME} keeps a window on top with adjustable opacity and optional click-through for recording, presenting and reference work.",
+    "featureList": ["Always on top", "Adjustable window opacity", "Click-through", "System tray controls"]
+  }
+  </script>
+  <script type="application/ld+json">{FAQ}</script>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preload" href="jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="#top"><img src="favicon.svg" alt="" width="38" height="38">{NAME}</a>
+    <nav aria-label="Main">
+      <a href="#uses">Use cases</a>
+      <a href="#hotkeys">Hotkeys</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="tagline">
+      <div>
+        <p class="platform">
+          <svg aria-hidden="true" viewBox="0 0 20 20"><path fill="currentColor" d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>
+          Always on top for Windows
+        </p>
+        <h1 id="tagline">Read the next line. <span>Click right through.</span></h1>
+        <p class="intro">Pin your notes on top. Adjust opacity and click through to your slides or recording controls.</p>
+        <div class="action">
+          <a href="#download" aria-describedby="download">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+            Download
+          </a>
+          <span id="download" tabindex="-1">Coming soon</span>
+        </div>
+      </div>
+      <!-- Two crops of the same design capture. Keep its original pixels and aspect ratio. -->
+      <figure aria-label="Product preview">
+        <div class="script">
+          <img src="flyout-light.png" width="1280" height="800" fetchpriority="high" alt="Keynote script pinned in Obsidian with cues for the opening slide.">
+        </div>
+        <div class="flyout">
+          <img src="flyout-light.png" width="1280" height="800" fetchpriority="high" alt="{NAME} tray controls with separate opacity sliders for three pinned windows and click-through enabled on the second.">
+        </div>
+      </figure>
+    </section>
+
+    <section id="uses" aria-label="Use cases">
+      <article>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/><circle cx="6.5" cy="9.5" r="1" fill="currentColor"/></svg>
+        <h2>Record yourself</h2>
+        <p>Keep your next line just below the camera.</p>
+      </article>
+      <article>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20M4 3v13h16V3M12 16v3l-4 3m4-3 4 3M8 12l3-3 2 2 3-4"/></svg>
+        <h2>Present</h2>
+        <p>Read speaker notes as you advance your slides.</p>
+      </article>
+      <article>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9m9-9a6.4 6.4 0 0 1 0 9M4.5 4.5a10.6 10.6 0 0 0 0 15m15-15a10.6 10.6 0 0 1 0 15"/></svg>
+        <h2>Stream</h2>
+        <p>Keep your running order in sight between scenes.</p>
+      </article>
+      <article>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>
+        <h2>Keep a reference</h2>
+        <p>Follow a tutorial in Edge while you code.</p>
+      </article>
+    </section>
+
+    <div class="guide">
+      <section id="hotkeys">
+        <h2>Hotkeys</h2>
+        <p>Hold <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> and press</p>
+        <dl>
+          <div><dt>Pin active window</dt><dd><kbd>P</kbd></dd></div>
+          <div><dt>Unpin window</dt><dd><kbd>U</kbd></dd></div>
+          <div><dt>Increase opacity</dt><dd><kbd aria-label="Up arrow">↑</kbd></dd></div>
+          <div><dt>Decrease opacity</dt><dd><kbd aria-label="Down arrow">↓</kbd></dd></div>
+          <div><dt>Toggle click-through</dt><dd><kbd>T</kbd></dd></div>
+          <div><dt>Unpin all</dt><dd><kbd>Backspace</kbd></dd></div>
+        </dl>
+      </section>
+      <section id="faq">
+        <h2>FAQ</h2>
+        <details>
+          <summary>How do I pin a window on top?</summary>
+          <p>Bring your notes to the front and press Ctrl + Alt + Shift + P. They stay on top when you switch to another app.</p>
+        </details>
+        <details>
+          <summary>Can I use my notes as a teleprompter?</summary>
+          <p>Yes. Pin your script near the webcam and scroll it manually in your notes app with click-through turned off.</p>
+        </details>
+        <details>
+          <summary>How do I click through a transparent window?</summary>
+          <p>Opacity changes what you see. Press Ctrl + Alt + Shift + T to send clicks to the window underneath.</p>
+        </details>
+        <details>
+          <summary>How do I edit my notes again?</summary>
+          <p>Turn off click-through for your notes in the system tray. You can then click and edit the original window.</p>
+        </details>
+        <details>
+          <summary>Can I unpin everything at once?</summary>
+          <p>Press Ctrl + Alt + Shift + Backspace to unpin all windows, even when click-through is on.</p>
+        </details>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <span>© {NAME}</span>
+    <a href="#top">Back to top ↑</a>
+  </footer>
+</body>
+</html>
