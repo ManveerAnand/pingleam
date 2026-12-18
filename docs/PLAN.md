@@ -58,8 +58,11 @@ with the SEO metadata and JSON-LD from `brand/`.
 ## Phase 4: Ship
 
 Tauri installer (NSIS/MSI), auto-updater, start with Windows, GitHub Releases, winget, Microsoft Store.
-Owner decisions: free or paid (Alter's offline licence keys can be ported if paid), and code-signing certificate
-(unsigned installers trigger SmartScreen warnings).
+Decided 2026-12-18 (owner delegated): **free**, no licence keys. **No paid code-signing certificate for now**: the
+Microsoft Store signs Store packages, so the Store is the warning-free channel; GitHub Releases and winget ship
+unsigned (SmartScreen warns) until Azure Artifact Signing or a cert is worth it. Site lives at
+`pingleam.manveer.live` (owner's domain, DNS on Cloudflare) until a pingleam domain is bought. Repo:
+github.com/ManveerAnand/pingleam (private; updater and public downloads need it or its releases public).
 
 ## Phase 5: Private mirror mode (only if spike step 4 passed)
 
