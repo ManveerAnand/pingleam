@@ -4,6 +4,10 @@ All notable changes to PinGleam are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- **Remember per app:** bookmark toggle on each pinned card saves `{ exe, opacity, clickThrough, offRecord }` to `settings.json` and auto-pins the app's main windows at startup and when opened (out-of-context `SetWinEventHook`, no DLL injection); closed remembered apps appear as compact dimmed rows so they can be forgotten in one click.
+
 ## [0.1.0] - date set when the lead tags the release
 
 First release. Windows 11, per-user installer, about 4 MB.

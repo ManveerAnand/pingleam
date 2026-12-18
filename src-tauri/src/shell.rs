@@ -1,6 +1,6 @@
 use crate::{
-    core::{Board, Hwnd, Result, Settings},
-    icon, picker,
+    core::{Board, Hwnd, Result, Settings, exe_display_name},
+    icon, picker, remember,
     store::Store,
     win::{self, Desktop},
 };
@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::{Mutex, MutexGuard},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition,
@@ -35,6 +35,8 @@ type State = Mutex<Session>;
 pub struct Session {
     board: Pins,
     icons: HashMap<Hwnd, Vec<u8>>,
+    exe_icons: HashMap<String, Option<Vec<u8>>>,
+    watcher: Option<remember::Watcher>,
     previous: Option<Hwnd>,
 }
 
@@ -44,6 +46,18 @@ pub struct Row {
     hwnd: Hwnd,
     title: String,
     exe: String,
+    icon: String,
+    opacity: u8,
+    click_through: bool,
+    off_record: bool,
+    remembered: bool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RememberedRow {
+    exe: String,
+    name: String,
     icon: String,
     opacity: u8,
     click_through: bool,
@@ -60,12 +74,14 @@ fn row_reports_click_through_and_off_record_independently() {
         opacity: 80,
         click_through: true,
         off_record: true,
+        remembered: true,
     };
     for enabled in [true, false] {
         row.off_record = enabled;
         let json = serde_json::to_value(&row).unwrap();
         assert_eq!(json["offRecord"], enabled);
         assert_eq!(json["clickThrough"], true);
+        assert_eq!(json["remembered"], true);
     }
 }
 
@@ -74,6 +90,7 @@ impl Session {
         let pins = self.board.pins();
         self.icons
             .retain(|id, _| pins.iter().any(|p| p.saved.hwnd == *id));
+        let settings = &self.board.settings;
         pins.iter()
             .map(|pin| {
                 let s = &pin.saved;
@@ -86,6 +103,34 @@ impl Session {
                     opacity: pin.effect.opacity,
                     click_through: pin.effect.click_through,
                     off_record: pin.off_record(),
+                    remembered: settings.is_remembered(&s.exe),
+                }
+            })
+            .collect()
+    }
+
+    fn remembered_rows(&mut self) -> Vec<RememberedRow> {
+        let rules = self.board.settings.remembered.clone();
+        self.exe_icons
+            .retain(|exe, _| rules.iter().any(|r| r.exe.eq_ignore_ascii_case(exe)));
+        rules
+            .into_iter()
+            .map(|rule| {
+                let key = rule.exe.to_ascii_lowercase();
+                let icon = self
+                    .exe_icons
+                    .entry(key)
+                    .or_insert_with(|| icon::png_for_exe(&rule.exe))
+                    .as_ref()
+                    .map(|png| format!("data:image/png;base64,{}", STANDARD.encode(png)))
+                    .unwrap_or_default();
+                RememberedRow {
+                    name: exe_display_name(&rule.exe),
+                    exe: rule.exe,
+                    icon,
+                    opacity: rule.opacity,
+                    click_through: rule.click_through,
+                    off_record: rule.off_record,
                 }
             })
             .collect()
@@ -156,6 +201,11 @@ pub fn list_pinned(app: AppHandle) -> Vec<Row> {
 }
 
 #[tauri::command]
+pub fn list_remembered(app: AppHandle) -> Vec<RememberedRow> {
+    lock(&app).remembered_rows()
+}
+
+#[tauri::command]
 pub fn set_opacity(app: AppHandle, hwnd: Hwnd, opacity: u8) -> Result<()> {
     change(&app, |b| b.opacity(hwnd, opacity))
 }
@@ -170,6 +220,14 @@ pub fn set_off_record(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
 #[tauri::command]
 pub fn touch_source(app: AppHandle, hwnd: Hwnd) -> Result<()> {
     change(&app, |b| b.touch_source(hwnd))
+}
+#[tauri::command]
+pub fn set_remember(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
+    change(&app, |b| b.set_remember(hwnd, on))
+}
+#[tauri::command]
+pub fn forget_app(app: AppHandle, exe: String) -> Result<()> {
+    change(&app, |b| b.forget_app(&exe))
 }
 #[tauri::command]
 pub fn unpin(app: AppHandle, hwnd: Hwnd) -> Result<()> {
@@ -268,8 +326,12 @@ fn menu(app: &AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn refresh(app: &AppHandle) {
-    let rows = lock(app).rows();
+    let (rows, remembered) = {
+        let mut session = lock(app);
+        (session.rows(), session.remembered_rows())
+    };
     let _ = app.emit("pins-changed", &rows);
+    let _ = app.emit("remembered-changed", &remembered);
     if let Some(tray) = app.tray_by_id("main")
         && let Err(e) = menu(app, &rows).and_then(|m| tray.set_menu(Some(m)))
     {
@@ -472,13 +534,16 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         warn(app, &e);
     }
     board.settings = settings?;
-    // Coalesce drag completions. The regular tick also checkpoints long moves.
+    // Coalesce drag completions and window-show wakeups.
     let (move_wake, moved) = std::sync::mpsc::sync_channel(1);
-    board.move_wake = Some(move_wake);
+    board.move_wake = Some(move_wake.clone());
+    let (watcher, watch_rx) = remember::Watcher::start(Some(move_wake))?;
     let settings = board.settings.clone();
     app.manage(Mutex::new(Session {
         board,
         icons: HashMap::new(),
+        exe_icons: HashMap::new(),
+        watcher: Some(watcher),
         previous: None,
     }));
     let name = app_name(app);
@@ -540,19 +605,32 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     let app = app.clone();
     std::thread::spawn(move || {
         let smoke = is_smoke_mode();
+        let mut tracker = remember::Tracker::new(remember::DEFAULT_DEBOUNCE);
+        scan_open_remembered(&app, &mut tracker);
         if smoke {
             let _ = std::fs::write(directory.join("ready"), flyout_id.to_string());
         }
         loop {
-            if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) =
-                moved.recv_timeout(Duration::from_millis(350))
-            {
+            let wait = tracker.next_timeout(Instant::now(), Duration::from_millis(350));
+            if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = moved.recv_timeout(wait) {
                 break;
             }
             if smoke && directory.join("quit").exists() {
                 app.exit(0);
                 break;
             }
+            let now = Instant::now();
+            for hwnd in watch_rx.try_iter() {
+                tracker.note_show(hwnd, now);
+            }
+            mark_pinned_seen(&app, &mut tracker);
+            for hwnd in tracker.take_ready(now) {
+                try_auto_pin(&app, &mut tracker, hwnd);
+            }
+            tracker.retain_seen(|hwnd, pid, class| {
+                let (live_pid, live_class) = win::window_identity(hwnd);
+                live_pid == pid && live_class == class
+            });
             #[cfg(not(feature = "store"))]
             updates::check(&app, false);
             // WebView2 can miss a blur when focus moves directly between native
@@ -631,11 +709,57 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+fn mark_pinned_seen(app: &AppHandle, tracker: &mut remember::Tracker) {
+    let session = lock(app);
+    for pin in session.board.pins() {
+        tracker.mark_seen(pin.saved.hwnd, pin.saved.pid, pin.saved.class_name.clone());
+    }
+}
+
+fn scan_open_remembered(app: &AppHandle, tracker: &mut remember::Tracker) {
+    if lock(app).board.settings.remembered.is_empty() {
+        return;
+    }
+    for hwnd in remember::enumerate_top_level() {
+        try_auto_pin(app, tracker, hwnd);
+    }
+}
+
+fn try_auto_pin(app: &AppHandle, tracker: &mut remember::Tracker, hwnd: Hwnd) {
+    {
+        let session = lock(app);
+        if session.board.settings.remembered.is_empty()
+            || session.board.pins().iter().any(|p| p.saved.hwnd == hwnd)
+        {
+            return;
+        }
+    }
+    let Some(cand) = remember::probe_window(hwnd) else {
+        return;
+    };
+    if !remember::is_main_window(&cand) || tracker.is_seen(cand.hwnd, cand.pid, &cand.class_name) {
+        return;
+    }
+    let Some(exe) = win::executable_path(cand.pid) else {
+        return;
+    };
+    let rule = lock(app).board.settings.rule_for(&exe).cloned();
+    let Some(rule) = rule else {
+        return;
+    };
+    tracker.mark_seen(cand.hwnd, cand.pid, cand.class_name);
+    if let Err(e) = change(app, |b| b.pin_remembered(cand.hwnd, &rule)) {
+        warn(app, &e);
+    }
+}
+
 pub fn exit(app: &AppHandle) {
     let _ = app.global_shortcut().unregister_all();
-    if app.try_state::<State>().is_some()
-        && let Err(e) = lock(app).board.unpin_all()
-    {
-        report_fatal(app, &e);
+    if app.try_state::<State>().is_some() {
+        let watcher = lock(app).watcher.take();
+        drop(watcher);
+        if let Err(e) = lock(app).board.unpin_all() {
+            report_fatal(app, &e);
+        }
     }
 }

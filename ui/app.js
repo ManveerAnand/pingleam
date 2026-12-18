@@ -34,6 +34,8 @@
 
   const state = {
     rows: [],
+    remembered: [],
+    inactiveRemembered: [],
     hasLoaded: false,
     lastAction: null,
     hotkeys: null,
@@ -277,6 +279,31 @@
     return (row && row.title && row.title.trim()) ? row.title.trim() : ((row && row.exe) || 'Window');
   }
 
+  function exeFileName(exe) {
+    const trimmed = String(exe || '').trim();
+    const parts = trimmed.split(/[\\/]/);
+    return parts[parts.length - 1] || trimmed;
+  }
+
+  function exeMatches(ruleExe, windowExe) {
+    const rule = String(ruleExe || '').trim().replaceAll('/', '\\').toLowerCase();
+    const target = String(windowExe || '').trim().replaceAll('/', '\\').toLowerCase();
+    if (!rule || !target) return false;
+    if (rule.includes('\\')) return rule === target;
+    return rule === exeFileName(target);
+  }
+
+  function ruleName(rule) {
+    if (rule && rule.name && rule.name.trim()) return rule.name.trim();
+    const file = exeFileName(rule && rule.exe);
+    return file.replace(/\.[^.]+$/, '') || file || 'App';
+  }
+
+  function getInactiveRemembered(rows, remembered) {
+    if (!Array.isArray(remembered) || remembered.length === 0) return [];
+    return remembered.filter(rule => !rows.some(row => exeMatches(rule.exe, row.exe)));
+  }
+
   function sliderValueText(opacity) {
     return `Opacity ${opacity} percent`;
   }
@@ -307,6 +334,12 @@
       svg.appendChild(node);
     }
     return svg;
+  }
+
+  function makeRememberIcon() {
+    return createSvg(15, 15, '0 0 24 24', [
+      { tag: 'path', attrs: { d: 'M6 4h12a1 1 0 0 1 1 1v15.5l-7-4.2-7 4.2V5a1 1 0 0 1 1-1Z' } }
+    ], { strokeWidth: 1.85 });
   }
 
   function makeGhostIcon() {
@@ -450,6 +483,13 @@
     const actions = document.createElement('div');
     actions.className = 'card-actions';
 
+    const rememberBtn = document.createElement('button');
+    rememberBtn.type = 'button';
+    rememberBtn.className = 'icon-btn remember-btn';
+    rememberBtn.setAttribute('role', 'switch');
+    rememberBtn.setAttribute('aria-checked', 'false');
+    rememberBtn.appendChild(makeRememberIcon());
+
     const ghostBtn = document.createElement('button');
     ghostBtn.type = 'button';
     ghostBtn.className = 'icon-btn ghost-btn';
@@ -463,7 +503,7 @@
     unpinBtn.appendChild(makeUnpinIcon());
 
     const touchBtn = makeTouchButton();
-    actions.append(touchBtn, ghostBtn, unpinBtn);
+    actions.append(touchBtn, rememberBtn, ghostBtn, unpinBtn);
     top.append(badge, titleWrap, actions);
 
     const sliderRow = document.createElement('div');
@@ -484,7 +524,7 @@
     const offRecordBtn = makeOffRecordSwitch();
     card.append(top, sliderRow, offRecordBtn);
 
-    card._refs = { badge, titleEl, ghostBtn, unpinBtn, slider, readout, offRecordBtn, touchBtn };
+    card._refs = { badge, titleEl, rememberBtn, ghostBtn, unpinBtn, slider, readout, offRecordBtn, touchBtn };
 
     // Only a confirmed row may indicate exclusion. Both actions can change
     // the host, so serialize them without disabling click-through or opacity.
@@ -502,6 +542,10 @@
     });
     touchBtn.addEventListener('click', () => {
       if (card._row.offRecord) changeHost('touch_source', { hwnd });
+    });
+
+    rememberBtn.addEventListener('click', () => {
+      invokeCommand('set_remember', { hwnd, on: !card._row.remembered });
     });
 
     ghostBtn.addEventListener('click', () => {
@@ -572,7 +616,8 @@
     const clickThrough = Boolean(row.clickThrough);
 
     const offRecord = row.offRecord === true;
-    card._row = { hwnd, title, clickThrough, opacity, offRecord };
+    const remembered = row.remembered === true;
+    card._row = { hwnd, title, clickThrough, opacity, offRecord, remembered };
 
     setAppBadgeIcon(refs.badge, row.icon);
 
@@ -580,6 +625,12 @@
     refs.titleEl.title = row.exe && row.title && row.title !== row.exe
       ? `${row.title} (${row.exe})`
       : title;
+
+    refs.rememberBtn.setAttribute('aria-checked', String(remembered));
+    refs.rememberBtn.setAttribute('aria-label', `Remember ${title}`);
+    refs.rememberBtn.dataset.tooltip = remembered
+      ? 'Remembered · Click to forget'
+      : 'Remember · Auto-pin when it opens';
 
     refs.ghostBtn.setAttribute('aria-checked', String(clickThrough));
     refs.offRecordBtn.setAttribute('aria-label', `Off-record for ${title}`);
@@ -632,7 +683,90 @@
     }
   }
 
-  function announceRowDiff(prevRows, nextRows) {
+  let rememberedCardSeq = 0;
+  function buildRememberedCard(rule) {
+    const titleId = `${isFlyout ? 'flyout' : 'board'}-remembered-title-${++rememberedCardSeq}`;
+
+    const card = document.createElement('div');
+    card.className = 'remembered-card';
+    card.setAttribute('role', 'listitem');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-labelledby', titleId);
+    card.setAttribute('aria-keyshortcuts', 'Delete');
+    card.dataset.exe = String(rule.exe || '');
+
+    const top = document.createElement('div');
+    top.className = 'card-top';
+
+    const badge = document.createElement('span');
+    badge.className = 'app-badge';
+    badge.setAttribute('aria-hidden', 'true');
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'card-title-wrap';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'card-title';
+    titleEl.id = titleId;
+    titleWrap.appendChild(titleEl);
+
+    const meta = document.createElement('span');
+    meta.className = 'remembered-meta';
+    meta.setAttribute('aria-hidden', 'true');
+
+    const actions = document.createElement('div');
+    actions.className = 'card-actions';
+
+    const rememberBtn = document.createElement('button');
+    rememberBtn.type = 'button';
+    rememberBtn.className = 'icon-btn remember-btn';
+    rememberBtn.setAttribute('role', 'switch');
+    rememberBtn.setAttribute('aria-checked', 'true');
+    rememberBtn.dataset.tooltip = 'Remembered · Click to forget';
+    rememberBtn.appendChild(makeRememberIcon());
+
+    actions.appendChild(rememberBtn);
+    top.append(badge, titleWrap, meta, actions);
+    card.appendChild(top);
+
+    card._refs = { badge, titleEl, meta, rememberBtn };
+
+    const forget = () => {
+      state.lastAction = 'forget';
+      invokeCommand('forget_app', { exe: card._rule.exe });
+    };
+    rememberBtn.addEventListener('click', forget);
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Delete') {
+        e.preventDefault();
+        forget();
+      }
+    });
+
+    updateRememberedCard(card, rule);
+    return card;
+  }
+
+  function updateRememberedCard(card, rule) {
+    const refs = card._refs;
+    const name = ruleName(rule);
+    const opacity = clampOpacity(rule.opacity);
+    card._rule = {
+      exe: String(rule.exe || ''),
+      name,
+      opacity,
+      clickThrough: Boolean(rule.clickThrough),
+      offRecord: Boolean(rule.offRecord)
+    };
+    card.dataset.exe = card._rule.exe;
+    setAppBadgeIcon(refs.badge, rule.icon);
+    refs.titleEl.textContent = name;
+    refs.titleEl.title = card._rule.exe || name;
+    refs.meta.textContent = `${opacity}%`;
+    refs.rememberBtn.setAttribute('aria-checked', 'true');
+    refs.rememberBtn.setAttribute('aria-label', `Remember ${name}`);
+  }
+
+  function announceRowDiff(prevRows, nextRows, prevInactive, nextInactive) {
     if (!state.hasLoaded) return;
     const action = state.lastAction;
     state.lastAction = null;
@@ -659,6 +793,10 @@
     for (const next of nextRows) {
       const prev = prevByHwnd.get(Number(next.hwnd));
       if (!prev) continue;
+      if (Boolean(prev.remembered) !== Boolean(next.remembered)) {
+        announce(next.remembered ? 'Remember on' : 'Remember off');
+        return;
+      }
       if (Boolean(prev.offRecord) !== Boolean(next.offRecord)) {
         announce(next.offRecord ? 'Off-record on' : 'Off-record off');
         return;
@@ -668,50 +806,83 @@
         return;
       }
     }
+    if (prevInactive.length > nextInactive.length) {
+      announce('Remember off');
+    }
   }
 
-  function reconcileCardList(listEl, rows, animate) {
-    const existing = new Map();
+  function reconcileCardList(listEl, rows, inactive, animate) {
+    const existingPinned = new Map();
+    const existingRemembered = new Map();
     for (const child of Array.from(listEl.children)) {
       if (child.dataset && child.dataset.hwnd) {
-        existing.set(child.dataset.hwnd, child);
+        existingPinned.set(child.dataset.hwnd, child);
+      } else if (child.dataset && child.dataset.exe) {
+        existingRemembered.set(child.dataset.exe.toLowerCase(), child);
       } else {
         child.remove();
       }
     }
 
-    const activeKeys = new Set();
-    rows.forEach((row, index) => {
+    const activePinnedKeys = new Set();
+    let position = 0;
+    rows.forEach(row => {
       const key = String(row.hwnd);
-      activeKeys.add(key);
-      let card = existing.get(key);
+      activePinnedKeys.add(key);
+      let card = existingPinned.get(key);
       if (card) {
         updateCard(card, row);
       } else {
         card = buildCard(row);
       }
-      const currentAtIndex = listEl.children[index];
+      const currentAtIndex = listEl.children[position];
       if (currentAtIndex !== card) {
         listEl.insertBefore(card, currentAtIndex || null);
-        if (animate && !existing.has(key)) {
+        if (animate && !existingPinned.has(key)) {
           card.animate([{ opacity: 0 }, { opacity: 1 }], 140);
         }
       }
+      position += 1;
     });
 
-    for (const [key, card] of existing.entries()) {
-      if (!activeKeys.has(key)) {
+    const activeRememberedKeys = new Set();
+    inactive.forEach(rule => {
+      const key = String(rule.exe || '').toLowerCase();
+      activeRememberedKeys.add(key);
+      let card = existingRemembered.get(key);
+      if (card) {
+        updateRememberedCard(card, rule);
+      } else {
+        card = buildRememberedCard(rule);
+      }
+      const currentAtIndex = listEl.children[position];
+      if (currentAtIndex !== card) {
+        listEl.insertBefore(card, currentAtIndex || null);
+      }
+      position += 1;
+    });
+
+    for (const [key, card] of existingPinned.entries()) {
+      if (!activePinnedKeys.has(key)) {
+        card.remove();
+      }
+    }
+    for (const [key, card] of existingRemembered.entries()) {
+      if (!activeRememberedKeys.has(key)) {
         card.remove();
       }
     }
   }
 
   let renderVersion = 0;
-  async function renderRows(rows) {
+  async function renderState(rowsInput, rememberedInput) {
     const version = ++renderVersion;
-    const list = Array.isArray(rows) ? rows : [];
+    const list = Array.isArray(rowsInput) ? rowsInput : state.rows;
+    const remembered = Array.isArray(rememberedInput) ? rememberedInput : state.remembered;
+    const inactive = getInactiveRemembered(list, remembered);
     const count = list.length;
     const isEmpty = count === 0;
+    const listEmpty = isEmpty && inactive.length === 0;
 
     const panel = isFlyout ? els.viewFlyout : els.viewBoard;
     const label = isFlyout ? els.flyoutCountLabel : els.boardCount;
@@ -720,20 +891,30 @@
     const animate = version > 1 && !reducedMotion.matches && document.hasFocus() && !panel.hidden;
     if (animate && count < state.rows.length) {
       const kept = new Set(list.map(row => String(row.hwnd)));
-      const removed = Array.from(cards.children).filter(card => !kept.has(card.dataset.hwnd));
+      const removed = Array.from(cards.children).filter(
+        card => card.dataset.hwnd && !kept.has(card.dataset.hwnd)
+      );
       hideTooltip();
       await Promise.all(removed.map(card => card.animate([{ opacity: 1 }, { opacity: 0 }], 140).finished));
       // A newer pin event owns the list if it arrived during the fade.
       if (version !== renderVersion) return;
     }
     const prevRows = state.rows;
-    const focusedCard = document.activeElement && document.activeElement.closest('.pinned-card');
+    const prevInactive = state.inactiveRemembered;
+    const focusedCard = document.activeElement && document.activeElement.closest('.pinned-card, .remembered-card');
     const focusedIndex = focusedCard && focusedCard.parentElement === cards
       ? Array.from(cards.children).indexOf(focusedCard)
       : -1;
-    const focusedHwnd = focusedCard ? focusedCard.dataset.hwnd : null;
-    const resized = prevRows.length !== count || lastHeight === 0 || version === 1;
+    const focusedHwnd = focusedCard ? focusedCard.dataset.hwnd || null : null;
+    const focusedExe = focusedCard ? (focusedCard.dataset.exe || '').toLowerCase() || null : null;
+    const resized =
+      prevRows.length !== count ||
+      prevInactive.length !== inactive.length ||
+      lastHeight === 0 ||
+      version === 1;
     state.rows = list;
+    state.remembered = remembered;
+    state.inactiveRemembered = inactive;
     panel.classList.toggle('empty', isEmpty);
     if (isEmpty) {
       label.textContent = '';
@@ -745,9 +926,11 @@
     els.hint.hidden = !isEmpty || !els.hint.textContent;
     unpin.hidden = isEmpty;
     if (!isFlyout) unpin.parentElement.hidden = isEmpty;
-    cards.hidden = isEmpty;
-    reconcileCardList(cards, list, animate);
-    if (focusedHwnd && !list.some(r => String(r.hwnd) === focusedHwnd)) {
+    cards.hidden = listEmpty;
+    reconcileCardList(cards, list, inactive, animate);
+    const lostPinnedFocus = focusedHwnd && !list.some(r => String(r.hwnd) === focusedHwnd);
+    const lostRememberedFocus = focusedExe && !inactive.some(r => String(r.exe || '').toLowerCase() === focusedExe);
+    if (lostPinnedFocus || lostRememberedFocus) {
       if (cards.children.length > 0) {
         const target = cards.children[Math.min(focusedIndex, cards.children.length - 1)];
         target.focus();
@@ -755,7 +938,7 @@
         (isFlyout ? els.flyoutPickBtn : els.boardPickBtn).focus();
       }
     }
-    if (!panel.hidden) announceRowDiff(prevRows, list);
+    if (!panel.hidden) announceRowDiff(prevRows, list, prevInactive, inactive);
     state.hasLoaded = true;
     if (resized) fitPanel();
     positionTooltip();
@@ -965,12 +1148,22 @@
   async function initTauri() {
     let loading = true;
     let latestRows;
+    let latestRemembered;
     if (tauriListen) {
       try {
         await tauriListen('pins-changed', event => {
           // A slow startup snapshot must not turn a stopped host back on.
           if (loading) latestRows = event.payload;
-          else renderRows(event.payload);
+          else renderState(event.payload, state.remembered);
+        });
+      } catch {
+        // Ignore if event permission is unavailable.
+      }
+
+      try {
+        await tauriListen('remembered-changed', event => {
+          if (loading) latestRemembered = event.payload;
+          else renderState(state.rows, event.payload);
         });
       } catch {
         // Ignore if event permission is unavailable.
@@ -993,8 +1186,9 @@
       }
     }
 
-    const [rows, hotkeysRaw, productName] = await Promise.all([
+    const [rows, remembered, hotkeysRaw, productName] = await Promise.all([
       invokeCommand('list_pinned', undefined, { silent: true }),
+      invokeCommand('list_remembered', undefined, { silent: true }),
       invokeCommand('get_hotkeys', undefined, { silent: true }),
       invokeCommand('product_name', undefined, { silent: true })
     ]);
@@ -1007,7 +1201,7 @@
     state.hotkeys = normalizeHotkeys(hotkeysRaw);
     applyHotkeysToChrome();
     loading = false;
-    renderRows(latestRows ?? rows ?? []);
+    renderState(latestRows ?? rows ?? [], latestRemembered ?? remembered ?? []);
   }
 
   function init() {

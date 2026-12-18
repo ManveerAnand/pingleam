@@ -68,6 +68,21 @@ pub trait Journal {
         }
         self.save(&pins.iter().map(|p| &p.saved).collect::<Vec<_>>())
     }
+
+    fn save_settings(&self, _settings: &Settings) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RememberRule {
+    pub exe: String,
+    pub opacity: u8,
+    #[serde(default)]
+    pub click_through: bool,
+    #[serde(default)]
+    pub off_record: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -78,6 +93,8 @@ pub struct Settings {
     pub max_opacity: u8,
     pub step: u8,
     pub hotkeys: Hotkeys,
+    #[serde(default)]
+    pub remembered: Vec<RememberRule>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -113,8 +130,45 @@ impl Default for Settings {
                 unpin_all: "Ctrl+Alt+Shift+Backspace".into(),
                 picker: picker_key(),
             },
+            remembered: Vec::new(),
         }
     }
+}
+
+fn normalize_exe(exe: &str) -> String {
+    exe.trim().replace('/', "\\")
+}
+
+fn exe_file_name(exe: &str) -> &str {
+    let trimmed = exe.trim();
+    trimmed.rsplit(['\\', '/']).next().unwrap_or(trimmed)
+}
+
+pub fn exe_matches(rule_exe: &str, window_exe: &str) -> bool {
+    let rule = normalize_exe(rule_exe);
+    let target = normalize_exe(window_exe);
+    if rule.is_empty() || target.is_empty() {
+        return false;
+    }
+    if rule.contains('\\') {
+        rule.eq_ignore_ascii_case(&target)
+    } else {
+        rule.eq_ignore_ascii_case(exe_file_name(&target))
+    }
+}
+
+pub fn exe_display_name(exe: &str) -> String {
+    let name = exe_file_name(exe);
+    std::path::Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(name)
+        .to_string()
+}
+
+fn same_rule_exe(a: &str, b: &str) -> bool {
+    exe_matches(a, b) || exe_matches(b, a)
 }
 
 impl Settings {
@@ -127,6 +181,45 @@ impl Settings {
             return Err("Check the opacity range and step in settings.json.".into());
         }
         Ok(())
+    }
+
+    pub fn rule_for(&self, exe: &str) -> Option<&RememberRule> {
+        self.remembered.iter().find(|r| exe_matches(&r.exe, exe))
+    }
+
+    pub fn is_remembered(&self, exe: &str) -> bool {
+        self.rule_for(exe).is_some()
+    }
+
+    pub fn upsert_rule(&mut self, mut rule: RememberRule) -> bool {
+        rule.exe = rule.exe.trim().to_string();
+        if rule.exe.is_empty() {
+            return false;
+        }
+        rule.opacity = rule.opacity.clamp(self.min_opacity, self.max_opacity);
+        if let Some(pos) = self
+            .remembered
+            .iter()
+            .position(|r| same_rule_exe(&r.exe, &rule.exe))
+        {
+            let before = self.remembered.clone();
+            self.remembered[pos] = rule.clone();
+            let mut idx = 0;
+            self.remembered.retain(|r| {
+                let keep = idx == pos || !same_rule_exe(&r.exe, &rule.exe);
+                idx += 1;
+                keep
+            });
+            return self.remembered != before;
+        }
+        self.remembered.push(rule);
+        true
+    }
+
+    pub fn remove_rule(&mut self, exe: &str) -> bool {
+        let before = self.remembered.len();
+        self.remembered.retain(|r| !same_rule_exe(&r.exe, exe));
+        self.remembered.len() != before
     }
 }
 
@@ -230,14 +323,24 @@ impl<W: Windows, J: Journal> Board<W, J> {
     }
 
     pub fn pin(&mut self, hwnd: Hwnd) -> Result<()> {
+        let effect = Effect {
+            opacity: self.settings.default_opacity,
+            click_through: false,
+        };
+        self.pin_with_effect(hwnd, effect)
+    }
+
+    pub fn pin_with_effect(&mut self, hwnd: Hwnd, effect: Effect) -> Result<()> {
         self.prune()?;
         if self.pins.iter().any(|p| p.saved.hwnd == hwnd) {
             return Ok(());
         }
         let saved = self.windows.snapshot(hwnd)?;
         let effect = Effect {
-            opacity: self.settings.default_opacity,
-            click_through: false,
+            opacity: effect
+                .opacity
+                .clamp(self.settings.min_opacity, self.settings.max_opacity),
+            click_through: effect.click_through,
         };
         self.pins.push(Pin {
             saved,
@@ -251,6 +354,77 @@ impl<W: Windows, J: Journal> Board<W, J> {
             return Err(e);
         }
         self.apply(hwnd, effect)
+    }
+
+    pub fn pin_remembered(&mut self, hwnd: Hwnd, rule: &RememberRule) -> Result<()> {
+        let effect = Effect {
+            opacity: rule.opacity,
+            click_through: rule.click_through,
+        };
+        self.pin_with_effect(hwnd, effect)?;
+        if rule.off_record {
+            self.set_off_record(hwnd, true)?;
+        }
+        Ok(())
+    }
+
+    fn save_remembered(&mut self, next: Vec<RememberRule>) -> Result<()> {
+        if self.settings.remembered == next {
+            return Ok(());
+        }
+        let prev = std::mem::replace(&mut self.settings.remembered, next);
+        if let Err(e) = self.journal.save_settings(&self.settings) {
+            self.settings.remembered = prev;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    pub fn set_remember(&mut self, hwnd: Hwnd, on: bool) -> Result<()> {
+        let i = self.find(hwnd)?;
+        let exe = self.pins[i].saved.exe.clone();
+        let rule = RememberRule {
+            exe: exe.clone(),
+            opacity: self.pins[i].effect.opacity,
+            click_through: self.pins[i].effect.click_through,
+            off_record: self.pins[i].off_record() || self.pins[i].editing,
+        };
+        let mut next = self.settings.clone();
+        if on {
+            next.upsert_rule(rule);
+        } else {
+            next.remove_rule(&exe);
+        }
+        self.save_remembered(next.remembered)
+    }
+
+    pub fn forget_app(&mut self, exe: &str) -> Result<()> {
+        let mut next = self.settings.clone();
+        if !next.remove_rule(exe) {
+            return Ok(());
+        }
+        self.save_remembered(next.remembered)
+    }
+
+    pub(crate) fn sync_remembered(&mut self, hwnd: Hwnd) -> Result<()> {
+        let Ok(i) = self.find(hwnd) else {
+            return Ok(());
+        };
+        let exe = self.pins[i].saved.exe.clone();
+        if !self.settings.is_remembered(&exe) {
+            return Ok(());
+        }
+        let rule = RememberRule {
+            exe,
+            opacity: self.pins[i].effect.opacity,
+            click_through: self.pins[i].effect.click_through,
+            off_record: self.pins[i].off_record() || self.pins[i].editing,
+        };
+        let mut next = self.settings.clone();
+        if next.upsert_rule(rule) {
+            self.save_remembered(next.remembered)?;
+        }
+        Ok(())
     }
 
     fn find(&self, hwnd: Hwnd) -> Result<usize> {
@@ -292,7 +466,8 @@ impl<W: Windows, J: Journal> Board<W, J> {
     pub fn opacity(&mut self, hwnd: Hwnd, value: u8) -> Result<()> {
         let mut effect = self.pins[self.find(hwnd)?].effect;
         effect.opacity = value.clamp(self.settings.min_opacity, self.settings.max_opacity);
-        self.apply(hwnd, effect)
+        self.apply(hwnd, effect)?;
+        self.sync_remembered(hwnd)
     }
 
     pub fn step(&mut self, hwnd: Hwnd, up: bool) -> Result<()> {
@@ -311,7 +486,8 @@ impl<W: Windows, J: Journal> Board<W, J> {
     pub fn toggle(&mut self, hwnd: Hwnd) -> Result<()> {
         let mut effect = self.pins[self.find(hwnd)?].effect;
         effect.click_through = !effect.click_through;
-        self.apply(hwnd, effect)
+        self.apply(hwnd, effect)?;
+        self.sync_remembered(hwnd)
     }
 
     fn restore_at(&mut self, i: usize) -> Result<()> {

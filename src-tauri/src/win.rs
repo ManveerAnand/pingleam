@@ -161,6 +161,30 @@ pub fn message(name: &str, detail: &str) {
     }
 }
 
+pub fn window_identity(id: Hwnd) -> (u32, String) {
+    identity(handle(id))
+}
+
+pub fn executable_path(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = vec![0u16; 32768];
+        let mut n = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut n,
+        )
+        .is_ok();
+        let _ = CloseHandle(process);
+        ok.then(|| String::from_utf16_lossy(&buf[..n as usize]))
+    }
+}
+
 fn identity(h: HWND) -> (u32, String) {
     let mut pid = 0;
     let mut buf = [0; 256];
@@ -257,7 +281,7 @@ fn layer(h: HWND) -> Result<(u32, u8, u32)> {
     Ok((key.0, alpha, flags.0))
 }
 
-fn eligible(pid: u32, class: &str, own_pid: u32) -> bool {
+pub(crate) fn eligible(pid: u32, class: &str, own_pid: u32) -> bool {
     pid != 0
         && pid != own_pid
         && !matches!(

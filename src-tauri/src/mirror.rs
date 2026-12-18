@@ -1385,7 +1385,8 @@ impl<W: Windows, J: Journal> Board<W, J> {
     pub fn set_off_record(&mut self, hwnd: Hwnd, on: bool) -> Result<()> {
         let i = self.find(hwnd)?;
         if !on {
-            return self.stop_mirror(i);
+            self.stop_mirror(i)?;
+            return self.sync_remembered(hwnd);
         }
         let pin = &self.pins[i];
         if !self.windows.matches(&pin.saved) {
@@ -1414,7 +1415,8 @@ impl<W: Windows, J: Journal> Board<W, J> {
                 return Err("The window did not stay outside the shared desktop.".into());
             }
             Mirror::start(pin.saved.clone(), placement, initial, pin.effect, wake)
-        })
+        })?;
+        self.sync_remembered(hwnd)
     }
 
     fn begin_mirror(

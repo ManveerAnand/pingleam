@@ -6,6 +6,7 @@ mod core;
 mod icon;
 mod panel;
 mod picker;
+mod remember;
 mod shell;
 mod store;
 mod win;
@@ -30,10 +31,13 @@ fn main() {
             panel::fit_panel,
             panel::set_material,
             shell::list_pinned,
+            shell::list_remembered,
             shell::set_opacity,
             shell::toggle_click_through,
             shell::set_off_record,
             shell::touch_source,
+            shell::set_remember,
+            shell::forget_app,
             shell::unpin,
             shell::unpin_all,
             shell::pin_foreground,

@@ -125,8 +125,20 @@ async function checkAxeMatrix(browser) {
         await runAxe(page, `${win.label} ${cfg.name} toast`, { skipColorContrast: isForced });
         await page.click('#toast-close');
 
-        // Check empty state
+        // Check with remembered active row + dimmed closed remembered row
+        await page.evaluate(() => {
+          window.__PINGLEAM_MOCK__.setRemembered([
+            { exe: 'Obsidian.exe', name: 'Obsidian', icon: '', opacity: 82, clickThrough: false, offRecord: false },
+            { exe: 'C:\\Windows\\System32\\calc.exe', name: 'Calculator', icon: '', opacity: 70, clickThrough: true, offRecord: false }
+          ]);
+        });
+        await page.waitForSelector('.remembered-card');
+        await runAxe(page, `${win.label} ${cfg.name} remembered`, { skipColorContrast: isForced });
+
+        // Check empty state (with dimmed remembered row, then completely empty)
         await page.evaluate(() => window.__PINGLEAM_MOCK__.setRows([]));
+        await runAxe(page, `${win.label} ${cfg.name} empty-with-remembered`, { skipColorContrast: isForced });
+        await page.evaluate(() => window.__PINGLEAM_MOCK__.setRemembered([]));
         await runAxe(page, `${win.label} ${cfg.name} empty`, { skipColorContrast: isForced });
         assert.deepEqual(errors, []);
       } finally {
@@ -201,7 +213,7 @@ async function checkScreenReaderAndKeyboard(browser) {
     ]);
     assert.equal(ariaAudit.sliders[1].valuetext, 'Opacity 64 percent');
     assert(ariaAudit.sliders.every(s => /^Opacity \d+ percent$/.test(s.valuetext)));
-    assert.equal(ariaAudit.switches.length, 6, '3 click-through + 3 off-record switches');
+    assert.equal(ariaAudit.switches.length, 9, '3 remember + 3 click-through + 3 off-record switches');
     assert(ariaAudit.switches.every(s => (s.checked === 'true' || s.checked === 'false') && !s.hasPressed));
 
     // 2. Full tab order visits interactive controls with visible focus
@@ -262,6 +274,12 @@ async function checkScreenReaderAndKeyboard(browser) {
     await firstGhost.click();
     await waitStatus(page, 'Click-through on');
 
+    const firstRemember = page.locator('.pinned-card').first().locator('.remember-btn');
+    await firstRemember.click();
+    await waitStatus(page, 'Remember on');
+    await firstRemember.click();
+    await waitStatus(page, 'Remember off');
+
     // Pick a window -> announces Pinned <title>
     await page.click('#board-pick-btn');
     await waitStatus(page, 'Pinned Untitled — Notepad');
@@ -279,6 +297,20 @@ async function checkScreenReaderAndKeyboard(browser) {
     await page.click('#board-unpin-all');
     await waitStatus(page, 'All windows unpinned');
     assert.equal(await page.locator('.pinned-card').count(), 0);
+
+    // Dimmed remembered card supports Delete to forget and moves focus back to Pick
+    await page.evaluate(() => {
+      window.__PINGLEAM_MOCK__.setRemembered([
+        { exe: 'Notepad.exe', name: 'Notepad', icon: '', opacity: 80, clickThrough: false, offRecord: false }
+      ]);
+    });
+    const dimmedCard = page.locator('.remembered-card').first();
+    await dimmedCard.focus();
+    await page.keyboard.press('Delete');
+    await waitStatus(page, 'Remember off');
+    assert.equal(await page.locator('.remembered-card').count(), 0);
+    const focusAfterForget = await page.evaluate(() => document.activeElement?.id || '');
+    assert.equal(focusAfterForget, 'board-pick-btn');
 
     // 5. Reduced motion respected
     const reducedCheck = await page.evaluate(() => {

@@ -57,7 +57,7 @@ button:focus-visible, input:focus-visible {
   outline-offset: 1px;
   box-shadow: 0 0 0 4px var(--keyline);
 }
-.pinned-card:focus-visible {
+.pinned-card:focus-visible, .remembered-card:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 6px;
@@ -117,7 +117,8 @@ h1, #ob-step-pill {
   overflow-wrap: anywhere;
 }
 footer { justify-content: center; min-height: 50px; padding-block: 8px; position: relative; }
-footer::before, .pinned-card + .pinned-card::before {
+footer::before, .card-list > :not(:first-child)::before,
+.empty .card-list > .remembered-card:first-child::before {
   content: "";
   position: absolute;
   top: 0;
@@ -149,6 +150,19 @@ footer::before, .pinned-card + .pinned-card::before {
   padding: 10px var(--pad) 12px;
 }
 .compact .pinned-card { padding-block: 6px 8px; }
+.remembered-card {
+  position: relative;
+  padding: 7px var(--pad);
+}
+.compact .remembered-card { padding-block: 5px; }
+.remembered-card .app-badge { opacity: .68; }
+.remembered-card .card-title { color: var(--secondary); }
+.remembered-meta {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
 .card-top, .card-actions, .card-slider-row {
   display: flex;
   align-items: center;
@@ -165,7 +179,14 @@ footer::before, .pinned-card + .pinned-card::before {
 .app-badge { display: grid; place-items: center; }
 .card-actions { gap: 2px; margin-right: -5px; }
 .card-actions button { position: relative; color: var(--muted); }
-.pinned-card:where(:hover, :focus-within) .card-actions button { color: var(--ink); }
+.pinned-card:where(:hover, :focus-within) .card-actions button,
+.remembered-card:where(:hover, :focus-within) .card-actions button { color: var(--ink); }
+.card-actions .remember-btn[aria-checked="true"],
+.pinned-card:where(:hover, :focus-within) .card-actions .remember-btn[aria-checked="true"],
+.remembered-card:where(:hover, :focus-within) .card-actions .remember-btn[aria-checked="true"] {
+  color: var(--accent-ink);
+}
+.remember-btn[aria-checked="true"] svg { fill: currentColor; }
 .card-actions .unpin-btn:hover { color: var(--rose); }
 .ghost-btn[aria-checked="true"]::after {
   content: "";
@@ -322,29 +343,32 @@ h2, #ob-title {
     color: HighlightText;
     border-color: Highlight;
   }
-  button:focus-visible, input:focus-visible, .pinned-card:focus-visible {
+  button:focus-visible, input:focus-visible, .pinned-card:focus-visible, .remembered-card:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 1px;
     box-shadow: none;
   }
-  .pinned-card:focus-visible { outline-offset: -2px; }
+  .pinned-card:focus-visible, .remembered-card:focus-visible { outline-offset: -2px; }
   .pick svg, .unpin-all:hover, .close-btn:hover, .card-actions button,
-  .card-actions .unpin-btn:hover {
+  .card-actions .unpin-btn:hover, .remembered-card .card-title, .remembered-meta {
     color: inherit;
   }
-  .ghost-btn[aria-checked="true"] {
+  .remembered-card .app-badge { opacity: 1; }
+  .ghost-btn[aria-checked="true"], .remember-btn[aria-checked="true"] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
     border-color: Highlight;
   }
+  .remember-btn[aria-checked="true"] svg { fill: currentColor; }
   .ghost-btn[aria-checked="true"]::after {
     forced-color-adjust: none;
     background: HighlightText;
     border: 1px solid Highlight;
     box-shadow: none;
   }
-  footer::before, .pinned-card + .pinned-card::before {
+  footer::before, .card-list > :not(:first-child)::before,
+  .empty .card-list > .remembered-card:first-child::before {
     background: none;
     border-top: 1px solid ButtonBorder;
     height: 0;

@@ -44,7 +44,8 @@
           icon: ICON_OBSIDIAN,
           opacity: 82,
           clickThrough: false,
-          offRecord: false
+          offRecord: false,
+          remembered: false
         },
         {
           hwnd: 1002,
@@ -53,7 +54,8 @@
           icon: ICON_PDF,
           opacity: 64,
           clickThrough: true,
-          offRecord: true
+          offRecord: true,
+          remembered: false
         },
         {
           hwnd: 1003,
@@ -62,9 +64,12 @@
           icon: ICON_NOTEPAD,
           opacity: 92,
           clickThrough: false,
-          offRecord: false
+          offRecord: false,
+          remembered: false
         }
       ];
+
+  let rememberedRules = [];
 
   const hotkeys = {
     pin: 'Ctrl+Alt+Shift+P',
@@ -87,8 +92,37 @@
     }
   }
 
+  function sameExe(a, b) {
+    return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  }
+
+  function ruleDisplayName(exe) {
+    const file = String(exe || '').trim().split(/[\\/]/).pop() || '';
+    return file.replace(/\.[^.]+$/, '') || file || 'App';
+  }
+
   function cloneRows() {
-    return rows.map(r => ({ ...r }));
+    return rows.map(r => ({
+      ...r,
+      remembered: rememberedRules.some(rule => sameExe(rule.exe, r.exe)) || Boolean(r.remembered)
+    }));
+  }
+
+  function cloneRemembered() {
+    return rememberedRules.map(r => ({ ...r }));
+  }
+
+  function syncRuleFromRow(row) {
+    const existing = rememberedRules.find(rule => sameExe(rule.exe, row.exe));
+    if (!existing) return;
+    existing.opacity = row.opacity;
+    existing.clickThrough = Boolean(row.clickThrough);
+    existing.offRecord = Boolean(row.offRecord);
+  }
+
+  function emitAll() {
+    emit('pins-changed', cloneRows());
+    emit('remembered-changed', cloneRemembered());
   }
 
   window.__PINGLEAM_MOCK__ = {
@@ -97,6 +131,10 @@
     setRows(next) {
       rows = Array.isArray(next) ? next.map(r => ({ ...r })) : [];
       emit('pins-changed', cloneRows());
+    },
+    setRemembered(next) {
+      rememberedRules = Array.isArray(next) ? next.map(r => ({ ...r })) : [];
+      emitAll();
     },
     triggerError(message) {
       emit('pin-error', message);
@@ -119,11 +157,14 @@
             return { ...hotkeys };
           case 'list_pinned':
             return cloneRows();
+          case 'list_remembered':
+            return cloneRemembered();
           case 'set_opacity': {
             const target = rows.find(r => r.hwnd === args.hwnd);
             if (target) {
               target.opacity = Math.max(15, Math.min(100, Number(args.opacity)));
-              emit('pins-changed', cloneRows());
+              syncRuleFromRow(target);
+              emitAll();
             }
             return;
           }
@@ -131,7 +172,8 @@
             const target = rows.find(r => r.hwnd === args.hwnd);
             if (target) {
               target.clickThrough = !target.clickThrough;
-              emit('pins-changed', cloneRows());
+              syncRuleFromRow(target);
+              emitAll();
             }
             return;
           }
@@ -141,7 +183,39 @@
             if (!target) throw new Error('Window is no longer pinned.');
             if (cmd === 'touch_source' && !target.offRecord) throw new Error('Off-record is not active.');
             target.offRecord = cmd === 'set_off_record' && args.on;
-            emit('pins-changed', cloneRows());
+            if (cmd === 'set_off_record') syncRuleFromRow(target);
+            emitAll();
+            return;
+          }
+          case 'set_remember': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (!target) throw new Error('Window is no longer pinned.');
+            if (args.on) {
+              const rule = {
+                exe: target.exe,
+                name: ruleDisplayName(target.exe),
+                icon: target.icon || '',
+                opacity: target.opacity,
+                clickThrough: Boolean(target.clickThrough),
+                offRecord: Boolean(target.offRecord)
+              };
+              const idx = rememberedRules.findIndex(r => sameExe(r.exe, target.exe));
+              if (idx >= 0) rememberedRules[idx] = rule;
+              else rememberedRules.push(rule);
+              target.remembered = true;
+            } else {
+              rememberedRules = rememberedRules.filter(r => !sameExe(r.exe, target.exe));
+              target.remembered = false;
+            }
+            emitAll();
+            return;
+          }
+          case 'forget_app': {
+            rememberedRules = rememberedRules.filter(r => !sameExe(r.exe, args.exe));
+            for (const row of rows) {
+              if (sameExe(row.exe, args.exe)) row.remembered = false;
+            }
+            emitAll();
             return;
           }
           case 'unpin': {

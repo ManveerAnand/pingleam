@@ -57,6 +57,10 @@ impl Store {
         settings.validate()?;
         Ok(settings)
     }
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        settings.validate()?;
+        write(&self.0.join("settings.json"), settings)
+    }
 }
 impl Journal for Store {
     fn save(&self, entries: &[&Original]) -> Result<()> {
@@ -74,6 +78,9 @@ impl Journal for Store {
             })
             .collect();
         write(&self.0.join("restore.json"), entries)
+    }
+    fn save_settings(&self, settings: &Settings) -> Result<()> {
+        Store::save_settings(self, settings)
     }
 }
 
@@ -124,6 +131,41 @@ mod tests {
 
         store.save(&[]).unwrap();
         assert!(store.load().unwrap().is_empty());
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn settings_loads_legacy_file_without_remembered_and_persists_rules() {
+        use crate::core::RememberRule;
+
+        let dir = temp_dir("remember-rules");
+        let store = Store(dir.clone());
+
+        // Write an old settings.json with no "remembered" field.
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("remembered");
+        fs::write(
+            dir.join("settings.json"),
+            serde_json::to_vec_pretty(&legacy).unwrap(),
+        )
+        .unwrap();
+
+        let mut loaded = store.settings().unwrap();
+        assert!(loaded.remembered.is_empty());
+
+        let rule = RememberRule {
+            exe: r"C:\Windows\System32\notepad.exe".into(),
+            opacity: 65,
+            click_through: true,
+            off_record: false,
+        };
+        assert!(loaded.upsert_rule(rule.clone()));
+        store.save_settings(&loaded).unwrap();
+        assert!(!dir.join("settings.tmp").exists());
+
+        let reloaded = store.settings().unwrap();
+        assert_eq!(reloaded.remembered, vec![rule]);
 
         fs::remove_dir_all(&dir).unwrap();
     }
