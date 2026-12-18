@@ -27,7 +27,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 mod msix;
 
 /// Placeholder until the owner's account exists. Also in README, site, FUNDING.yml and docs.
-const SUPPORT_URL: &str = "https://buymeacoffee.com/pingleam";
+const SUPPORT_URL: &str = "https://buymeacoffee.com/manveeranand";
 
 type Pins = Board<Desktop, Store>;
 type State = Mutex<Session>;

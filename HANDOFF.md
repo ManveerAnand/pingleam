@@ -925,8 +925,8 @@ in use or what a remote participant receives after transport. The owner still ne
 
 ## Support link (pay what you like) · 2026-12-18
 
-One **placeholder** URL, `https://buymeacoffee.com/pingleam`, because the owner's account does not exist yet.
-Swap it in one pass: search the repo for `buymeacoffee.com/pingleam`. It appears in:
+Support URL set by the owner on 2026-12-18: `https://buymeacoffee.com/manveeranand`.
+It appears in:
 
 1. `.github/FUNDING.yml` (`custom:`; GitHub shows the Sponsor button)
 2. `README.md`, "Support PinGleam" section (two sentences, one link)

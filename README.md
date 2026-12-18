@@ -175,7 +175,7 @@ Bug reports and ideas are welcome: use the [issue templates](.github/ISSUE_TEMPL
 
 ## Support PinGleam
 
-PinGleam is free and stays free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/pingleam).
+PinGleam is free and stays free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/manveeranand).
 
 ## License
 
