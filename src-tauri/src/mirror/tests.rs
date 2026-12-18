@@ -81,6 +81,56 @@ fn scaled_source_resize_and_signed_wheel_coordinates_share_a_transform() {
 }
 
 #[test]
+fn only_interactive_hosts_offer_a_caption_drag() {
+    let style = WS_EX_LAYERED.0 | WS_EX_NOACTIVATE.0;
+    assert_eq!(hit_test(style), LRESULT(HTCAPTION as isize));
+    assert_eq!(
+        hit_test(style | WS_EX_TRANSPARENT.0),
+        LRESULT(HTTRANSPARENT as isize)
+    );
+}
+
+#[test]
+fn drag_and_dpi_change_rebase_resizes_on_the_last_parked_frame() {
+    let host = rect([20, 40, 620, 340]);
+    let source = rect([4000, 40, 4400, 240]);
+    let mut anchor = Anchor::new(host, source);
+    let resized = rect([4000, 40, 4500, 340]);
+    assert_eq!(edges(anchor.target(host, resized)), [20, 40, 770, 490]);
+    let dragged = rect([-800, -70, -50, 380]);
+    assert_eq!(anchor.target(dragged, resized), dragged);
+    // During one pump interval the host moves to a 100% display and the
+    // source shrinks. The new DPI must apply to the resize exactly once.
+    let transferred = rect([-700, -900, -200, -600]);
+    let target = anchor.target(transferred, source);
+    assert_eq!(edges(target), [-700, -900, -300, -700]);
+    assert_eq!(anchor.target(target, resized), transferred);
+}
+
+#[test]
+fn moving_a_rounded_frame_preserves_the_scale() {
+    let host = rect([0, 0, 151, 151]);
+    let source = rect([4000, 0, 4100, 100]);
+    let mut anchor = Anchor::new(host, source);
+    let small = anchor.target(host, rect([4000, 0, 4050, 50]));
+    assert_eq!(edges(small), [0, 0, 76, 76]);
+    let moved = rect([10, 30, 86, 106]);
+    assert_eq!(edges(anchor.target(moved, source)), [10, 30, 161, 181]);
+}
+
+#[test]
+fn moving_a_maximized_pin_replaces_its_old_workspace_restore_bounds() {
+    let mut p = moved(1).placement.unwrap();
+    p.follow(rect(p.screen), (0, 0));
+    assert_eq!(Some(p), moved(1).placement);
+    p.follow(rect([-900, 130, -100, 580]), (48, 32));
+    assert_eq!(p.screen, [-900, 130, -100, 580]);
+    assert_eq!(p.normal, [-948, 98, -148, 548]);
+    assert!(!p.maximized);
+    assert_eq!(p.max, [-1, -1]);
+}
+
+#[test]
 fn journal_reads_old_rows_and_round_trips_mixed_placements() {
     let old = r#"[{"hwnd":42,"pid":99,"className":"Edit","exe":"app","originalExStyle":4,"wasTopmost":false,"originalAlpha":null}]"#;
     let mut rows: Vec<Recovery> = serde_json::from_str(old).unwrap();
@@ -95,6 +145,7 @@ fn journal_reads_old_rows_and_round_trips_mixed_placements() {
 
 #[derive(Default)]
 struct Fake {
+    restored: Cell<Option<Placement>>,
     attempts: Cell<u32>,
     styles: Cell<u32>,
     refuse: Cell<bool>,
@@ -115,7 +166,7 @@ impl Windows for Fake {
         Ok(())
     }
     fn restore_placement(&self, _: &Original, p: &Placement) -> Result<()> {
-        assert_eq!(Some(*p), moved(1).placement);
+        self.restored.set(Some(*p));
         self.attempts.set(self.attempts.get() + 1);
         if self.refuse.get() {
             Err("window rejected move".into())
@@ -140,6 +191,7 @@ fn recovery_skips_replaced_windows_and_keeps_failed_moves_retryable() {
     assert!(!board.pins()[0].off_record());
     board.windows.refuse.set(true);
     assert!(board.unpin_all().is_err());
+    assert_eq!(board.windows.restored.get(), moved(1).placement);
     assert_eq!(board.windows.attempts.get(), 1);
     assert_eq!(board.windows.styles.get(), 2);
     assert_eq!(board.journal.load().unwrap(), vec![moved(1)]);
@@ -161,6 +213,106 @@ impl Journal for Memory {
         self.0.set(pins.iter().any(|p| p.placement.is_some()));
         Ok(())
     }
+}
+
+fn fake_mirror() -> Mirror {
+    Mirror {
+        tx: None,
+        worker: None,
+        hwnd: 0,
+        tracking: Tracking::new(&entry(1), moved(1).placement.unwrap(), None),
+    }
+}
+
+#[test]
+fn off_unpin_and_quit_use_live_bounds_even_before_a_checkpoint() {
+    for operation in ["off", "unpin", "quit"] {
+        let mut board = Board::new(
+            Fake::default(),
+            Memory::default(),
+            Settings::default(),
+            vec![moved(1)],
+        );
+        let mirror = fake_mirror();
+        let target = rect([-1350, 145, -870, 405]);
+        mirror.tracking.record(target, (0, 0));
+        board.pins[0].mirror = Some(mirror);
+        match operation {
+            "off" => board.set_off_record(1, false),
+            "unpin" => board.unpin(1),
+            _ => board.unpin_all(),
+        }
+        .unwrap();
+        let p = board.windows.restored.get().unwrap();
+        assert_eq!(p.screen, edges(target));
+        assert_eq!(p.normal, p.screen);
+        assert!(!p.maximized);
+    }
+}
+
+#[test]
+fn failed_restore_saves_a_final_move_for_retry_after_restart() {
+    let dir = std::env::temp_dir().join(format!("pingleam-restore-move-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    for off in [false, true] {
+        let mut board = Board::new(
+            Fake::default(),
+            Store(dir.clone()),
+            Settings::default(),
+            vec![moved(1)],
+        );
+        board.persist().unwrap();
+        let mirror = fake_mirror();
+        let target = rect([-820, 80, -440, 330]);
+        mirror.tracking.record(target, (0, 0));
+        board.pins[0].mirror = Some(mirror);
+        board.windows.refuse.set(true);
+        let result = if off {
+            board.set_off_record(1, false)
+        } else {
+            board.unpin(1)
+        };
+        assert!(result.is_err());
+        assert_eq!(
+            board.journal.load().unwrap()[0].placement.unwrap().screen,
+            edges(target)
+        );
+    }
+    std::fs::remove_file(dir.join("restore.json")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn crash_recovery_uses_the_last_checkpoint_and_retries_a_failed_write() {
+    let dir = std::env::temp_dir().join(format!("pingleam-drag-{}", std::process::id()));
+    let mut board = Board::new(
+        Fake::default(),
+        Store(dir.clone()),
+        Settings::default(),
+        vec![moved(1)],
+    );
+    let mirror = fake_mirror();
+    let target = rect([-1120, 160, -600, 520]);
+    mirror.tracking.record(target, (0, 40));
+    board.pins[0].mirror = Some(mirror);
+    // No directory yet. Retrying must not need another move.
+    assert!(board.checkpoint(false).is_err());
+    std::fs::create_dir(&dir).unwrap();
+    board.checkpoint(false).unwrap();
+    let saved = board.journal.load().unwrap();
+    drop(board);
+    let mut recovered = Board::new(
+        Fake::default(),
+        Memory::default(),
+        Settings::default(),
+        saved,
+    );
+    recovered.unpin_all().unwrap();
+    let p = recovered.windows.restored.get().unwrap();
+    assert_eq!(p.screen, edges(target));
+    assert_eq!(p.normal, [-1120, 120, -600, 480]);
+    std::fs::remove_file(dir.join("restore.json")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }
 
 #[test]
@@ -236,6 +388,7 @@ fn click_through_and_opacity_reach_the_host_and_survive_switching_off() {
                     Ok(())
                 })),
                 hwnd: 0,
+                tracking: Tracking::new(&pin.saved, pin.placement.unwrap(), None),
             })
         })
         .unwrap();
@@ -273,11 +426,7 @@ fn failed_host_clears_off_record_and_keeps_recovery_placement() {
         Settings::default(),
         vec![moved(1)],
     );
-    board.pins[0].mirror = Some(Mirror {
-        tx: None,
-        worker: None,
-        hwnd: 0,
-    });
+    board.pins[0].mirror = Some(fake_mirror());
     assert!(board.prune().unwrap_err().contains("Off-record stopped"));
     assert!(!board.pins()[0].off_record());
     assert_eq!(board.pins()[0].placement, moved(1).placement);
@@ -436,7 +585,12 @@ fn mirror_capture() {
     // Control: a second, deliberately unprotected destination proves that the
     // parked thumbnail renders AND tracks an off-screen repaint.
     {
-        let control = Host::new(&board.pins()[0].saved, original).unwrap();
+        let pin = &board.pins()[0];
+        let control = Host::new(
+            Tracking::new(&pin.saved, pin.placement.unwrap(), None),
+            original,
+        )
+        .unwrap();
         unsafe {
             SetWindowDisplayAffinity(control.hwnd, WDA_NONE).unwrap();
         }
@@ -464,6 +618,20 @@ fn mirror_capture() {
         assert_eq!(sample(), black);
     }
     assert_eq!(sample(), white);
+    let hit = || unsafe { SendMessageW(host, WM_NCHITTEST, None, Some(LPARAM((176 << 16) | 216))) };
+    assert_eq!(hit(), LRESULT(HTCAPTION as isize));
+    unsafe {
+        SetWindowPos(
+            host,
+            None,
+            79,
+            89,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+        .unwrap();
+    }
     board.toggle(id).unwrap();
     unsafe {
         SetWindowPos(
@@ -479,6 +647,8 @@ fn mirror_capture() {
     }
     assert_eq!(sample(), white);
     let resized = bounds(host).unwrap();
+    assert_eq!((resized.left, resized.top), (79, 89));
+    assert_eq!(hit(), LRESULT(HTTRANSPARENT as isize));
     assert_eq!(
         (resized.right - resized.left, resized.bottom - resized.top),
         (384, 288)
@@ -490,7 +660,7 @@ fn mirror_capture() {
     board.toggle(id).unwrap();
     board.set_off_record(id, false).unwrap();
     assert!(!board.journal.0.get());
-    assert_eq!(bounds(handle(id)).unwrap(), original);
+    assert_eq!(bounds(handle(id)).unwrap(), resized);
     assert_eq!(sample(), black);
     board.unpin_all().unwrap();
 }

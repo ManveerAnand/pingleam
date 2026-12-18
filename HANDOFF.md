@@ -543,6 +543,41 @@ cargo test --locked --bin pingleam core::mirror::tests::mirror_capture -- --igno
 Separately verify the real switch, Touch focus and resumption, click-through, opacity and source
 restoration from both panels. Verify the shared result with a remote viewer before relying on it.
 
+### Moving an Off-record mirror · 2026-12-18
+
+The whole interactive mirror now hit-tests as a caption for Windows dragging. Click-through keeps
+the layered window transparent to input. The host records its physical bounds during moves and
+uses the suggested rectangle on [DPI changes](https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-dpichanged).
+Source resizes use the new anchor and display scale. Touch, Off-record off, Unpin and Quit all
+read the final bounds when retiring the host. An untouched maximized source keeps its original
+state. Moving it instead restores a normal window at the mirror's current position and size.
+
+The board writes changed placements on its 350 ms tick and wakes on drag completion. A crash
+recovers the last **saved** rectangle, so a move still in progress or awaiting disk I/O can lose
+its last few pixels. Failed writes retry. The journal format is unchanged, including support for
+older entries without placement. Screen and [workspace coordinates](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-windowplacement)
+are stored separately to account for taskbars and tool windows.
+
+**Verified without starting PinGleam.** The debug build, `cargo fmt --check`,
+`cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (34 unit tests and
+4 smoke helpers passed, 5 ignored), and headless `node ui/tests/panels.cjs` passed. Tests cover
+caption versus transparent hit tests, signed coordinates, fractional scaling, concurrent source
+resize and monitor change, live restore before a save, old journals, failed restores and disk retries.
+
+**Built but unverified on the desktop.** Leave the running release alone. Once the owner has closed
+it and the desktop is idle, run the following from `src-tauri/`. The fixture now moves its private
+host, checks both hit tests and checks restoration after a source resize.
+
+```powershell
+cargo test --locked --bin pingleam core::mirror::tests::mirror_capture -- --ignored --exact --nocapture
+```
+
+Then drag a disposable mirrored window by its center, try Windows Snap and move it between monitors
+at different scales. Check wheel routing, click-through, opacity and capture exclusion. Repeat the
+move before Touch, switching off, unpinning, quitting and recovering after a test crash. Check both
+position and size each time. Edge resizing of the parked source was deferred because an app can
+reject live size changes or move itself back on screen.
+
 ## Phase 3 brand and listing
 
 **2026-12-18.** Rebuilt the brand brief, SEO head snippet, static landing page (`site/`) and root `README.md` on the

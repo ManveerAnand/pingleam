@@ -1,16 +1,19 @@
-//! Off-record uses a PinGleam-owned DWM destination. Only the source's
-//! original placement crosses a restart. A recovered pin has no live mirror.
+//! Off-record uses a PinGleam-owned DWM destination. Its latest placement
+//! crosses a restart. A recovered pin has no live mirror.
 use super::{Board, Effect, Hwnd, Journal, Original, Pin, Result, Windows};
 use crate::win::{foreground, handle};
 use serde::{Deserialize, Serialize};
-use std::{sync::mpsc, thread};
+use std::{
+    sync::{Arc, Mutex, mpsc},
+    thread,
+};
 use windows::{
     Win32::{
         Foundation::*,
         Graphics::{Dwm::*, Gdi::*},
         UI::{
             HiDpi::*,
-            Shell::{DefSubclassProc, SetWindowSubclass},
+            Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
             WindowsAndMessaging::*,
         },
     },
@@ -35,6 +38,44 @@ pub struct Placement {
     min: [i32; 2],
     max: [i32; 2],
     maximized: bool,
+}
+
+impl Placement {
+    fn follow(&mut self, screen: RECT, offset: (i32, i32)) {
+        if self.screen == edges(screen) {
+            return; // Preserve the original maximized state until the host actually moves.
+        }
+        self.screen = edges(screen);
+        let (x, y) = offset;
+        self.normal = [
+            screen.left - x,
+            screen.top - y,
+            screen.right - x,
+            screen.bottom - y,
+        ];
+        self.maximized = false;
+        self.max = [-1, -1];
+    }
+}
+
+fn workspace_offset(screen: RECT, tool_window: bool) -> (i32, i32) {
+    // WINDOWPLACEMENT uses screen coordinates for tool windows.
+    if !tool_window {
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            let monitor = MonitorFromRect(&screen, MONITOR_DEFAULTTONEAREST);
+            if GetMonitorInfoW(monitor, &mut info).as_bool() {
+                return (
+                    info.rcWork.left - info.rcMonitor.left,
+                    info.rcWork.top - info.rcMonitor.top,
+                );
+            }
+        }
+    }
+    (0, 0)
 }
 
 struct Physical(DPI_AWARENESS_CONTEXT);
@@ -147,9 +188,7 @@ pub(super) fn restore(saved: &Original, p: &Placement) -> Result<()> {
         || actual.maximized != p.maximized
         || (p.maximized && actual.normal != p.normal)
     {
-        return Err(
-            "Windows could not restore the original position and size. Retry Unpin.".into(),
-        );
+        return Err("Windows could not restore the window position and size. Retry Unpin.".into());
     }
     Ok(())
 }
@@ -289,23 +328,108 @@ fn wheel(host: HWND, source: HWND, pid: u32, keys: WPARAM, pos: LPARAM) -> Resul
     Ok(())
 }
 
+struct Tracking {
+    source: Hwnd,
+    pid: u32,
+    tool_window: bool,
+    placement: Mutex<Placement>,
+    wake: Option<mpsc::SyncSender<()>>,
+}
+
+impl Tracking {
+    fn new(
+        source: &Original,
+        placement: Placement,
+        wake: Option<mpsc::SyncSender<()>>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            source: source.hwnd,
+            pid: source.pid,
+            tool_window: source.original_ex_style & WS_EX_TOOLWINDOW.0 != 0,
+            placement: Mutex::new(placement),
+            wake,
+        })
+    }
+
+    fn latest(&self) -> Placement {
+        *self.placement.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn record(&self, screen: RECT, offset: (i32, i32)) {
+        self.placement
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .follow(screen, offset);
+    }
+}
+
+fn hit_test(style: u32) -> LRESULT {
+    if style & WS_EX_TRANSPARENT.0 != 0 {
+        LRESULT(HTTRANSPARENT as isize)
+    } else {
+        LRESULT(HTCAPTION as isize)
+    }
+}
+
 unsafe extern "system" fn host_proc(
     host: HWND,
     msg: u32,
     w: WPARAM,
     l: LPARAM,
-    pid: usize,
-    source: usize,
+    thumbnail: usize,
+    data: usize,
 ) -> LRESULT {
-    // The stock STATIC control otherwise hit-tests through its client area.
-    if msg == WM_NCHITTEST
-        && unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32 & WS_EX_TRANSPARENT.0 == 0
-    {
-        return LRESULT(HTCLIENT as isize);
-    }
-    if msg == WM_MOUSEWHEEL {
-        let _ = wheel(host, handle(source), pid as u32, w, l);
-        return LRESULT(0);
+    // Host owns the Arc until after DestroyWindow. Never hold the placement
+    // lock across a Win32 call: a native move can reenter this procedure.
+    let tracking = unsafe { &*(data as *const Tracking) };
+    match msg {
+        WM_NCCALCSIZE => return LRESULT(0), // Keep the entire snap-capable frame drawable.
+        WM_NCHITTEST => return hit_test(unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32),
+        WM_NCLBUTTONDOWN if w.0 == HTCAPTION as usize => {
+            return unsafe { DefWindowProcW(host, msg, w, l) };
+        }
+        WM_DPICHANGED => {
+            // The suggested rectangle is in physical pixels on the new monitor.
+            let r = unsafe { *(l.0 as *const RECT) };
+            unsafe {
+                let _ = SetWindowPos(
+                    host,
+                    None,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                );
+            }
+            return LRESULT(0);
+        }
+        WM_WINDOWPOSCHANGED if !unsafe { IsIconic(host) }.as_bool() => {
+            if let Ok(r) = bounds(host) {
+                tracking.record(r, workspace_offset(r, tracking.tool_window));
+            }
+        }
+        WM_SIZE if w.0 != SIZE_MINIMIZED as usize => {
+            // The native modal loop can resize the destination before run() resumes.
+            if let Ok(r) = bounds(host) {
+                let props = DWM_THUMBNAIL_PROPERTIES {
+                    dwFlags: DWM_TNP_RECTDESTINATION,
+                    rcDestination: rect([0, 0, r.right - r.left, r.bottom - r.top]),
+                    ..Default::default()
+                };
+                let _ = unsafe { DwmUpdateThumbnailProperties(thumbnail as isize, &props) };
+            }
+        }
+        WM_EXITSIZEMOVE => {
+            if let Some(wake) = &tracking.wake {
+                let _ = wake.try_send(());
+            }
+        }
+        WM_MOUSEWHEEL => {
+            let _ = wheel(host, handle(tracking.source), tracking.pid, w, l);
+            return LRESULT(0);
+        }
+        _ => {}
     }
     unsafe { DefSubclassProc(host, msg, w, l) }
 }
@@ -315,12 +439,14 @@ unsafe extern "system" fn host_proc(
 struct Host {
     hwnd: HWND,
     thumbnail: isize,
+    tracking: Arc<Tracking>,
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
         unsafe {
             if self.thumbnail != 0 {
+                let _ = RemoveWindowSubclass(self.hwnd, Some(host_proc), self.thumbnail as usize);
                 let _ = DwmUnregisterThumbnail(self.thumbnail);
             }
             let _ = DestroyWindow(self.hwnd);
@@ -329,8 +455,7 @@ impl Drop for Host {
 }
 
 fn destination(anchor: RECT, initial: RECT, current: RECT) -> RECT {
-    // Keep the original on-screen extent even when parking changed the source DPI.
-    // Subsequent resizes are relative to the first parked frame.
+    // The parked source and the on-screen anchor can have different DPI.
     let scale = |size: i32, from: i32, to: i32| {
         ((size as i64 * to as i64 + from as i64 / 2) / from as i64).clamp(1, i32::MAX as i64) as i32
     };
@@ -352,6 +477,48 @@ fn destination(anchor: RECT, initial: RECT, current: RECT) -> RECT {
     ])
 }
 
+// Rebase only when Windows moved or resized the host independently. Keeping
+// the same baseline across source resizes avoids accumulating rounding error.
+struct Anchor {
+    host: RECT,
+    source: RECT,
+    last_host: RECT,
+    last_source: RECT,
+}
+
+impl Anchor {
+    fn new(host: RECT, source: RECT) -> Self {
+        Self {
+            host,
+            source,
+            last_host: host,
+            last_source: source,
+        }
+    }
+
+    fn target(&mut self, actual: RECT, source: RECT) -> RECT {
+        if actual != self.last_host {
+            let size = |r: RECT| (r.right - r.left, r.bottom - r.top);
+            if size(actual) == size(self.last_host) {
+                // Moving a rounded frame must not change the scale ratio.
+                let (width, height) = size(self.host);
+                self.host = rect([
+                    actual.left,
+                    actual.top,
+                    actual.left + width,
+                    actual.top + height,
+                ]);
+            } else {
+                self.host = actual;
+                self.source = self.last_source;
+            }
+        }
+        self.last_source = source;
+        self.last_host = destination(self.host, self.source, source);
+        self.last_host
+    }
+}
+
 fn protected(host: HWND) -> Result<()> {
     let mut affinity = 0;
     unsafe { GetWindowDisplayAffinity(host, &mut affinity) }.map_err(error)?;
@@ -362,13 +529,13 @@ fn protected(host: HWND) -> Result<()> {
 }
 
 impl Host {
-    fn new(source: &Original, anchor: RECT) -> Result<Self> {
+    fn new(tracking: Arc<Tracking>, anchor: RECT) -> Result<Self> {
         unsafe {
             let hwnd = CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
                 w!("STATIC"),
                 w!("PinGleam Off-record"),
-                WS_POPUP | WINDOW_STYLE(4), // SS_BLACKRECT
+                WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX | WINDOW_STYLE(4), // SS_BLACKRECT
                 anchor.left,
                 anchor.top,
                 anchor.right - anchor.left,
@@ -379,11 +546,11 @@ impl Host {
                 None,
             )
             .map_err(error)?;
-            let mut host = Self { hwnd, thumbnail: 0 };
-            if !SetWindowSubclass(hwnd, Some(host_proc), source.pid as usize, source.hwnd).as_bool()
-            {
-                return Err("Cannot initialize the Off-record window.".into());
-            }
+            let mut host = Self {
+                hwnd,
+                thumbnail: 0,
+                tracking,
+            };
             SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA).map_err(error)?;
             // Let the desktop show through the thumbnail's translucent pixels.
             let region = CreateRectRgn(0, 0, -1, -1);
@@ -404,7 +571,18 @@ impl Host {
             // As in Alter, protect every new host before showing its first frame.
             SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).map_err(error)?;
             protected(hwnd)?;
-            host.thumbnail = DwmRegisterThumbnail(hwnd, handle(source.hwnd)).map_err(error)?;
+            host.thumbnail =
+                DwmRegisterThumbnail(hwnd, handle(host.tracking.source)).map_err(error)?;
+            if !SetWindowSubclass(
+                hwnd,
+                Some(host_proc),
+                host.thumbnail as usize,
+                Arc::as_ptr(&host.tracking) as usize,
+            )
+            .as_bool()
+            {
+                return Err("Cannot initialize the Off-record window.".into());
+            }
             Ok(host)
         }
     }
@@ -430,6 +608,10 @@ impl Host {
                 return Err(error(Error::from_thread()));
             }
             DwmUpdateThumbnailProperties(self.thumbnail, &props).map_err(error)?;
+            let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED;
+            if bounds(self.hwnd)? == target {
+                flags |= SWP_NOMOVE | SWP_NOSIZE;
+            }
             SetWindowPos(
                 self.hwnd,
                 Some(HWND_TOPMOST),
@@ -437,7 +619,7 @@ impl Host {
                 target.top,
                 width,
                 height,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+                flags,
             )
             .map_err(error)?;
         }
@@ -452,7 +634,8 @@ impl Host {
         mut effect: Effect,
         rx: mpsc::Receiver<Effect>,
     ) -> Result<()> {
-        let mut last = (anchor, effect);
+        let mut anchor = Anchor::new(anchor, initial);
+        let mut last_effect = effect;
         loop {
             unsafe {
                 MsgWaitForMultipleObjectsEx(None, 80, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -476,10 +659,11 @@ impl Host {
                 return Err("Off-record source closed or minimized.".into());
             }
             protected(self.hwnd)?;
-            let target = destination(anchor, initial, bounds(source)?);
-            if last != (target, effect) {
+            let actual = rect(self.tracking.latest().screen);
+            let target = anchor.target(actual, bounds(source)?);
+            if actual != target || last_effect != effect {
                 self.draw(target, effect)?;
-                last = (target, effect);
+                last_effect = effect;
             }
         }
     }
@@ -488,8 +672,8 @@ impl Host {
 pub(super) struct Mirror {
     tx: Option<mpsc::Sender<Effect>>,
     worker: Option<thread::JoinHandle<Result<()>>>,
-    #[cfg(test)]
     hwnd: Hwnd,
+    tracking: Arc<Tracking>,
 }
 
 impl Mirror {
@@ -498,22 +682,25 @@ impl Mirror {
         placement: Placement,
         initial: RECT,
         effect: Effect,
+        wake: Option<mpsc::SyncSender<()>>,
     ) -> Result<Self> {
         let (ready, started) = mpsc::sync_channel(1);
         let (tx, rx) = mpsc::channel();
+        let tracking = Tracking::new(&source, placement, wake);
+        let host_tracking = tracking.clone();
         let worker = thread::Builder::new()
             .name("Off-record".into())
             .spawn(move || {
                 let _dpi = Physical::enter()?;
                 let anchor = rect(placement.screen);
-                let host = Host::new(&source, anchor)?;
+                let host = Host::new(host_tracking, anchor)?;
                 host.draw(anchor, effect)?;
                 protected(host.hwnd)?;
                 let _ = ready.send(host.hwnd.0 as usize);
                 host.run(handle(source.hwnd), anchor, initial, effect, rx)
             })
             .map_err(|e| e.to_string())?;
-        let Ok(_hwnd) = started.recv() else {
+        let Ok(hwnd) = started.recv() else {
             return Err(worker
                 .join()
                 .ok()
@@ -523,8 +710,8 @@ impl Mirror {
         Ok(Self {
             tx: Some(tx),
             worker: Some(worker),
-            #[cfg(test)]
-            hwnd: _hwnd,
+            hwnd,
+            tracking,
         })
     }
 
@@ -545,12 +732,39 @@ impl Drop for Mirror {
     fn drop(&mut self) {
         self.tx.take();
         if let Some(worker) = self.worker.take() {
+            // A caption drag runs a modal loop inside DispatchMessage. Let
+            // unpin/quit interrupt it before waiting for the worker to exit.
+            if self.hwnd != 0 && !worker.is_finished() {
+                let host = handle(self.hwnd);
+                let mut pid = 0;
+                unsafe {
+                    GetWindowThreadProcessId(host, Some(&mut pid));
+                    if pid == std::process::id() {
+                        let _ = PostMessageW(Some(host), WM_CANCELMODE, WPARAM(0), LPARAM(0));
+                    }
+                }
+            }
             let _ = worker.join();
         }
     }
 }
 
 impl Pin {
+    pub(super) fn close_mirror(&mut self) {
+        if let Some(mirror) = self.mirror.take() {
+            let tracking = mirror.tracking.clone();
+            drop(mirror);
+            self.placement = Some(tracking.latest());
+        }
+    }
+
+    pub(super) fn current_placement(&self) -> Option<Placement> {
+        self.mirror
+            .as_ref()
+            .map(|m| m.tracking.latest())
+            .or(self.placement)
+    }
+
     pub fn off_record(&self) -> bool {
         self.mirror.as_ref().is_some_and(Mirror::active)
     }
@@ -563,6 +777,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
             let (hwnd, effect) = (pin.saved.hwnd, pin.effect);
             return self.apply(hwnd, effect);
         }
+        pin.close_mirror();
         let Some(placement) = pin.placement else {
             return Ok(());
         };
@@ -570,8 +785,10 @@ impl<W: Windows, J: Journal> Board<W, J> {
             self.prune()?;
             return Err("Window closed.".into());
         }
-        pin.mirror = None;
-        self.windows.restore_placement(&pin.saved, &placement)?;
+        if let Err(e) = self.windows.restore_placement(&pin.saved, &placement) {
+            self.persist().map_err(|save| format!("{e} {save}"))?;
+            return Err(e);
+        }
         pin.placement = None;
         let effect = pin.effect;
         let hwnd = pin.saved.hwnd;
@@ -595,6 +812,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
             return Err("Restore the Off-record source before trying again.".into());
         }
         let placement = snapshot(handle(hwnd))?;
+        let wake = self.move_wake.clone();
         self.begin_mirror(i, placement, |windows, pin| {
             let initial = park(handle(hwnd))?;
             // The thumbnail alone owns opacity and pointer transparency.
@@ -609,7 +827,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
             if !windows.matches(&pin.saved) || !outside(bounds(handle(hwnd))?, desktop()) {
                 return Err("The window did not stay outside the shared desktop.".into());
             }
-            Mirror::start(pin.saved.clone(), placement, initial, pin.effect)
+            Mirror::start(pin.saved.clone(), placement, initial, pin.effect, wake)
         })
     }
 
@@ -679,7 +897,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
                     Err("The Off-record host stopped.".into())
                 };
                 if let Err(e) = result {
-                    pin.mirror = None;
+                    pin.close_mirror();
                     errors.push(format!("{e} Off-record stopped. The source may be visible to the share. Unpin to restore it."));
                 }
             }
@@ -695,6 +913,9 @@ impl<W: Windows, J: Journal> Board<W, J> {
         if errors.is_empty() {
             Ok(changed)
         } else {
+            if let Err(e) = self.persist() {
+                errors.push(e);
+            }
             Err(errors.join("\n"))
         }
     }

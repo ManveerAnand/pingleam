@@ -467,6 +467,9 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         warn(app, &e);
     }
     board.settings = settings?;
+    // Coalesce drag completions. The regular tick also checkpoints long moves.
+    let (move_wake, moved) = std::sync::mpsc::sync_channel(1);
+    board.move_wake = Some(move_wake);
     let settings = board.settings.clone();
     app.manage(Mutex::new(Session {
         board,
@@ -536,7 +539,11 @@ pub fn setup(app: &AppHandle) -> Result<()> {
             let _ = std::fs::write(directory.join("ready"), flyout_id.to_string());
         }
         loop {
-            std::thread::sleep(Duration::from_millis(350));
+            if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) =
+                moved.recv_timeout(Duration::from_millis(350))
+            {
+                break;
+            }
             if smoke && directory.join("quit").exists() {
                 app.exit(0);
                 break;

@@ -141,6 +141,8 @@ pub struct Pin {
 pub struct Board<W, J> {
     pub windows: W,
     journal: J,
+    journal_dirty: bool,
+    pub move_wake: Option<std::sync::mpsc::SyncSender<()>>,
     pub settings: Settings,
     pins: Vec<Pin>,
 }
@@ -170,6 +172,8 @@ impl<W: Windows, J: Journal> Board<W, J> {
         Self {
             windows,
             journal,
+            journal_dirty: false,
+            move_wake: None,
             settings,
             pins,
         }
@@ -188,18 +192,41 @@ impl<W: Windows, J: Journal> Board<W, J> {
             .ok_or_else(|| "No pinned windows.".into())
     }
 
-    fn persist(&self) -> Result<()> {
-        self.journal.save_pins(&self.pins)
+    fn persist(&mut self) -> Result<()> {
+        for pin in &mut self.pins {
+            pin.placement = pin.current_placement();
+        }
+        let result = self.journal.save_pins(&self.pins);
+        self.journal_dirty = result.is_err();
+        result
+    }
+
+    fn checkpoint(&mut self, changed: bool) -> Result<()> {
+        let retry = self.journal_dirty;
+        if changed
+            || retry
+            || self
+                .pins
+                .iter()
+                .any(|pin| pin.current_placement() != pin.placement)
+        {
+            // Retry a failed write on the next tick without repeating the warning.
+            if let Err(e) = self.persist()
+                && !retry
+            {
+                return Err(e);
+            }
+        }
+        Ok(())
     }
 
     pub fn prune(&mut self) -> Result<bool> {
         let before = self.pins.len();
         self.pins.retain(|p| self.windows.matches(&p.saved));
         let changed = self.pins.len() != before;
-        if changed {
-            self.persist()?;
-        }
-        Ok(self.refresh_mirrors()? || changed)
+        let saved = self.checkpoint(changed);
+        let refreshed = self.refresh_mirrors()?;
+        saved.map(|()| refreshed || changed)
     }
 
     pub fn pin(&mut self, hwnd: Hwnd) -> Result<()> {
@@ -289,11 +316,11 @@ impl<W: Windows, J: Journal> Board<W, J> {
 
     fn restore_at(&mut self, i: usize) -> Result<()> {
         let pin = &mut self.pins[i];
+        pin.close_mirror();
         let saved = &pin.saved;
         if self.windows.matches(saved) {
             // Even a rejected restore can bring the source back on screen.
             // Stop claiming exclusion and keep the placement for a retry.
-            pin.mirror = None;
             pin.editing = false;
             let geometry = pin
                 .placement
@@ -311,8 +338,9 @@ impl<W: Windows, J: Journal> Board<W, J> {
 
     pub fn unpin(&mut self, hwnd: Hwnd) -> Result<()> {
         let i = self.find(hwnd)?;
-        self.restore_at(i)?;
-        self.persist()
+        // A failed restore can still have retired a moving host. Keep its
+        // final position available for retry after a restart.
+        self.restore_at(i).and(self.persist())
     }
 
     pub fn unpin_all(&mut self) -> Result<()> {
