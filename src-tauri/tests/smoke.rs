@@ -1,4 +1,4 @@
-//! Run on an unlocked desktop, with the normal tray instance closed.
+//! Close the normal tray instance. Only the hotkey test needs an unlocked desktop.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -332,9 +332,10 @@ impl Drop for Fixture {
     }
 }
 
-#[test]
-#[ignore = "interactive Windows desktop"]
-fn hotkeys_and_recovery() {
+// Both tests start the real single-instance app.
+static TRAY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn test_directory() -> PathBuf {
     const {
         assert!(cfg!(debug_assertions), "smoke runs against the debug build");
     }
@@ -347,6 +348,58 @@ fn hotkeys_and_recovery() {
             .as_millis()
     ));
     fs::create_dir(&dir).unwrap();
+    dir
+}
+
+#[test]
+#[ignore = "requires no running PinGleam instance"]
+fn tray_startup_and_restore() {
+    let _guard = TRAY.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = test_directory();
+    // A hidden fixture simulates a crash with a pinned window. No focus, input,
+    // or access to the user's startup settings is required for recovery.
+    let fixture = Fixture(unsafe {
+        CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT,
+            w!("STATIC"),
+            w!("PinGleam recovery fixture"),
+            WS_POPUP,
+            0,
+            0,
+            32,
+            32,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+    });
+    let h = fixture.0;
+    let mut class = [0; 64];
+    let n = unsafe { GetClassNameW(h, &mut class) };
+    let pinned = style(h);
+    let restored = pinned & !(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT).0;
+    assert_ne!(pinned, restored);
+    let saved = serde_json::json!([{
+        "hwnd": h.0 as usize, "pid": std::process::id(), "exe": std::env::current_exe().unwrap(),
+        "className": String::from_utf16_lossy(&class[..n as usize]),
+        "originalExStyle": restored, "wasTopmost": false, "originalAlpha": null
+    }]);
+    fs::write(dir.join("restore.json"), saved.to_string()).unwrap();
+    let mut app = App::start(&dir);
+    assert_eq!(style(h), restored);
+    assert_eq!(fs::read(dir.join("restore.json")).unwrap(), b"[]");
+    app.stop();
+    println!("tray startup, recovery {pinned:#010x} -> {restored:#010x}, clean exit");
+    clean_directory(dir);
+}
+
+#[test]
+#[ignore = "interactive Windows desktop"]
+fn hotkeys_and_recovery() {
+    let _guard = TRAY.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = test_directory();
     let fixture;
     let external = std::env::var("TEST_NOTEPAD_HWND").ok();
     let h = if let Some(ref hwnd) = external {
@@ -465,6 +518,10 @@ fn hotkeys_and_recovery() {
     } else {
         app.stop();
     }
+    clean_directory(dir);
+}
+
+fn clean_directory(dir: PathBuf) {
     for name in ["ready", "quit", "settings.json", "restore.json"] {
         fs::remove_file(dir.join(name)).unwrap();
     }

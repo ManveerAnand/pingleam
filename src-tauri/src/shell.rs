@@ -14,13 +14,20 @@ use std::{
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition,
     image::Image,
-    menu::{Menu, MenuItem, Submenu},
+    menu::{CheckMenuItem, Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 type Pins = Board<Desktop, Store>;
 type State = Mutex<Session>;
+
+struct ReadyUpdate {
+    update: Update,
+    installer: Vec<u8>,
+}
 
 pub struct Session {
     board: Pins,
@@ -201,6 +208,18 @@ fn menu(app: &AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>> {
         }
         menu.append(&sub)?;
     }
+    let startup = app.autolaunch().is_enabled();
+    menu.append(&CheckMenuItem::with_id(
+        app,
+        "autostart",
+        "Start with Windows",
+        startup.is_ok(),
+        startup.unwrap_or(false),
+        None::<&str>,
+    )?)?;
+    if app.try_state::<ReadyUpdate>().is_some() {
+        menu.append(&item("update", "Update and restart")?)?;
+    }
     menu.append(&item("quit", "Quit")?)?;
     Ok(menu)
 }
@@ -213,6 +232,49 @@ fn refresh(app: &AppHandle) {
     {
         warn(app, &e.to_string());
     }
+}
+
+fn toggle_autostart(app: &AppHandle) -> Result<()> {
+    let startup = app.autolaunch();
+    let result = startup.is_enabled().and_then(|enabled| {
+        if enabled {
+            startup.disable()
+        } else {
+            startup.enable()
+        }
+    });
+    // Re-read Windows even on failure so the checkmark follows the actual setting.
+    refresh(app);
+    result.map_err(|e| e.to_string())
+}
+
+async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
+    let updater = app
+        .updater_builder()
+        .timeout(Duration::from_secs(60))
+        .build()?;
+    if let Some(update) = updater.check().await? {
+        // The plugin verifies both the signature and the version before we offer it.
+        let installer = update.download(|_, _| {}, || {}).await?;
+        app.manage(ReadyUpdate { update, installer });
+        refresh(&app);
+    }
+    Ok(())
+}
+
+fn install_update(app: &AppHandle) -> Result<()> {
+    let Some(ready) = app.try_state::<ReadyUpdate>() else {
+        return Ok(());
+    };
+    // The Windows updater exits directly, bypassing RunEvent::Exit. Restore first
+    // and cancel the update if any window could not be restored.
+    change(app, Board::unpin_all)?;
+    if let Err(error) = ready.update.install(&ready.installer) {
+        // The plugin may already have removed the tray before ShellExecute failed.
+        report_fatal(app, &error.to_string());
+        app.exit(1);
+    }
+    Ok(())
 }
 
 fn change(app: &AppHandle, f: impl FnOnce(&mut Pins) -> Result<()>) -> Result<()> {
@@ -297,6 +359,8 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
             Ok(())
         }
         "all" => change(app, Board::unpin_all),
+        "autostart" => toggle_autostart(app),
+        "update" => install_update(app),
         "pick" => picker::start_picker(app.clone()),
         "pin" => pin_previous(app),
         "hotpin" => change(app, |b| b.pin(win::foreground())),
@@ -451,6 +515,13 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         .build(app)
         .map_err(|e| e.to_string())?;
     hotkeys(app, &settings)?;
+    if !cfg!(debug_assertions) {
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // Offline, private releases and invalid signatures stay quiet at launch.
+            let _ = check_update(handle).await;
+        });
+    }
     if first_run && !is_smoke_mode() {
         show(app);
     }

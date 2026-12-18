@@ -17,6 +17,12 @@ fn main() {
             shell::show(app)
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("PinGleam")
+                .build(),
+        )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             shell::list_pinned,
             shell::set_opacity,

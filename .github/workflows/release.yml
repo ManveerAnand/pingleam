@@ -1,0 +1,46 @@
+name: Draft Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.95.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: rustup toolchain install 1.95.0 --profile minimal --no-self-update
+      - name: Check tag against Cargo version
+        run: |
+          $metadata = cargo metadata --format-version 1 --locked --no-deps --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json
+          $version = $metadata.packages[0].version
+          if (!$version -or $env:GITHUB_REF_NAME -cne "v$version") { throw "Expected tag v$version" }
+      - name: Build the locked x64 app
+        run: npx --yes @tauri-apps/cli@2.12.6 build --ci --no-bundle -- --locked
+      - name: Bundle NSIS and sign the updater artifact
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (!$env:TAURI_SIGNING_PRIVATE_KEY -or !$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { throw 'Missing updater secrets' }
+          npx --offline --yes @tauri-apps/cli@2.12.6 bundle --ci
+      - name: Write latest.json and verify it with the app's updater
+        working-directory: src-tauri
+        run: cargo test --locked --test updater -- --ignored
+      - name: Upload installer and manifest to a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = 'src-tauri/target/release/bundle/nsis'
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          gh release create "$env:GITHUB_REF_NAME" "$dir/PinGleam_${version}_x64-setup.exe" "$dir/latest.json" --repo "$env:GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "PinGleam $version"

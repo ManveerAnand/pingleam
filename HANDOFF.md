@@ -446,3 +446,92 @@ approved Orchid Glass look (`ui/tokens.css`, Orchid Prism icon in `brand/final/`
 - Deploy `site/` (excluding `output/` and `shots/` if desired) to `https://pingleam.manveer.live` once DNS is ready.
 - Set the final open-source or proprietary licence in `README.md` (currently `TBD by owner`), and update Store / winget
   "coming soon" notes once Phase 4 channels go live.
+
+## Phase 4 Windows distribution
+
+**2026-12-18.** PinGleam 0.1.0 uses the Cargo version, publisher Manveer Anand, the Orchid Prism ICO and
+[per-user NSIS](https://v2.tauri.app/reference/config/#nsisconfig). The installer requests user privileges.
+`src-tauri/build.rs` stages app, picker and font files under ignored `gen/ui`, excluding screenshots and the mock.
+The native right-click menu reads [Start with Windows](https://v2.tauri.app/plugin/autostart/) from Windows.
+Startup is off on a new install. No web permission was added.
+
+Release builds quietly check [latest.json](https://github.com/ManveerAnand/pingleam/releases/latest/download/latest.json)
+at launch. Only a newer download with a valid [Tauri signature](https://v2.tauri.app/plugin/updater/) and signed
+version enables **Update and restart**. The installer waits in memory until selected or the app exits.
+Selection restores pins first and stops if restoration fails. The Windows updater launches passive NSIS
+and exits directly, bypassing the normal exit event. Debug and smoke builds skip the network check.
+Before publication, clarify the README and site privacy copy to mention this GitHub request. Pinning stays local.
+
+### Verified locally
+
+- `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked` passed
+  in `src-tauri/` (12 unit tests). Both UI scripts passed `node --check`. Actionlint 1.7.12 passed both workflows.
+- From the repo root, `npx --yes @tauri-apps/cli@2.12.6 build --ci -- --locked -j 5` built NSIS and its
+  detached signature with the two signing variables set locally. Also tested the release workflow's split
+  build and bundle commands. The final `src-tauri/target/release/bundle/nsis/PinGleam_0.1.0_x64-setup.exe`
+  is **3,884,801 bytes (3.70 MiB)**. Windows reports `NotSigned` for Authenticode, as planned.
+  `cargo test --locked --test updater -- --ignored` generated `latest.json` beside it, loaded it in the
+  actual updater plugin with a mock older app, verified the installed public key and signed version, and
+  rejected an in-memory byte change. The manifest embeds the entire adjacent `.exe.sig` value.
+- Checked for existing installs, running tray, shortcuts and startup entry before each silent test.
+  Ran these PowerShell commands from the repo root, including on the final build, without launching the app.
+
+  ```powershell
+  $setup = (Resolve-Path 'src-tauri\target\release\bundle\nsis\PinGleam_0.1.0_x64-setup.exe').Path
+  $dir = Join-Path $env:LOCALAPPDATA 'PinGleam'
+  $install = Start-Process -FilePath $setup -ArgumentList '/S','/NS' -WindowStyle Hidden -Wait -PassThru
+  $uninstall = Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+  ```
+
+  Both exited 0. The HKCU uninstall entry showed PinGleam, Manveer Anand and 0.1.0. The installed
+  `pingleam.exe` matched the release binary after accounting for Tauri's `UNK` to `NSS` bundle marker.
+  No startup entry, launch or shortcuts appeared. The directory and uninstall entry disappeared.
+  Removed the test's retained install-path preference under `HKCU\Software\Manveer Anand\PinGleam`
+  after confirming it was new and contained only the test path. Left app data untouched.
+- `cargo test --locked --test smoke tray_startup_and_restore -- --ignored --nocapture` passed. The real
+  tray recovered a hidden fixture from `0x00080028` to `0x00000000`, emptied the isolated journal and quit.
+  `winget validate --manifest brand/seo/winget.yaml --disable-interactivity` passed locally.
+
+### Built but not verified
+
+- The full interactive smoke run timed out waiting for fixture focus with Windows LogonUI running.
+  On an unlocked desktop with the regular tray closed, rerun from `src-tauri/` with
+  `cargo test --locked --test smoke -- --ignored --nocapture`. The hidden recovery check does not cover
+  hotkeys, picker or flyout. Also check the tray toggle across sign-out and back, then turn it off.
+- Hosted Actions, public downloads, live update and restart, WinGet submission and Store packaging
+  remain pending. No push, release, tag, repository secret or visibility change was made.
+- Windows Defender blocked the 0.6.1 NSIS helper archive used by Tauri CLI 2.13.1. No exclusion was added.
+  Keep CLI 2.12.6 pinned for now. It uses the existing 0.5.3 helper. Verified both that DLL and NSIS 3.13
+  against the [CLI's expected hashes](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.12.6/crates/tauri-bundler/src/bundle/windows/nsis/mod.rs)
+  and staged them in `src-tauri/target/.tauri/NSIS` after a download timeout. A fresh runner downloads them.
+
+### Owner release steps
+
+1. Back up the encrypted key and password separately in secure storage. The originals are in the owner-only
+   `%USERPROFILE%\.pingleam\` directory. Only `updater.key.pub` belongs in the app configuration.
+   Losing the signing key breaks in-place updates for existing installations. In a private PowerShell
+   session authenticated to GitHub as a repo admin, set the two Actions secrets via stdin.
+
+   ```powershell
+   $repo = 'ManveerAnand/pingleam'
+   $keys = Join-Path $env:USERPROFILE '.pingleam'
+   [IO.File]::ReadAllText("$keys\updater.key").Trim() | gh secret set TAURI_SIGNING_PRIVATE_KEY --repo $repo
+   [IO.File]::ReadAllText("$keys\updater.key.password").Trim() | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo $repo
+   gh secret list --repo $repo
+   ```
+
+2. Allow Actions and the release job's `contents: write` permission. Restrict `v*` tag creation to trusted
+   maintainers. **The repository or its release assets must be public** for unauthenticated updates.
+   GitHub drafts and private releases are inaccessible to the app. If keeping the source private, point
+   the config, release upload, manifest test and listing links at a separate public release repo before
+   building and provide a token scoped to that repo. Never embed credentials in PinGleam.
+3. Once the lead has pushed the approved commit and CI passes, tag that commit with
+   `git tag -a v0.1.0 -m "PinGleam 0.1.0"` and `git push origin v0.1.0`. Future tags must match
+   `src-tauri/Cargo.toml` and its lockfile. Review the draft's EXE and `latest.json`, then publish as
+   the latest stable release. Test both links signed out. For the next version, verify an earlier install
+   offers the update, restores pins and restarts at the new version.
+4. Replace the local hash in [the WinGet draft](brand/seo/winget.yaml) with `Get-FileHash -Algorithm SHA256`
+   of the **published** EXE. Rebuilds change its hash. Confirm the licence field, validate again, then
+   submit as `manifests/m/ManveerAnand/PinGleam/0.1.0/ManveerAnand.PinGleam.yaml` to microsoft/winget-pkgs.
+   GitHub and WinGet are free and unsigned and may show SmartScreen. Follow the
+   [Store checklist](brand/seo/microsoft-store.md) for a separate free, Microsoft-signed MSIX.
