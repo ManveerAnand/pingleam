@@ -1,15 +1,24 @@
-# Static landing page
+# PinGleam landing page (`site/`)
 
-Run from the repository root with Node.js and a local copy of Edge, Chrome or Chromium.
+Zero-build static site for [https://pingleam.manveer.live/](https://pingleam.manveer.live/), styled with the approved Orchid Glass tokens (`tokens.css`, synced from `ui/tokens.css`), local `Syne` + `Plus Jakarta Sans` + `JetBrains Mono` fonts, Orchid Prism icons, and real app captures from `ui/shots/` and `ui/picker/shots/`.
 
-```sh
-node site/build-name.mjs "Product Name" example.com
+## Preview locally
+
+Serve `site/` with any static HTTP server:
+
+```powershell
+npx --yes serve site
+# or: python -m http.server 8080 --directory site
 ```
 
-Use the chosen spelling and the bare hostname. Omitting the hostname sets it to `example.com` for preview. The script expands the HTML and crawler files, derives FAQ schema from the five plain-text answers and renders a fresh 1200 × 630 `og.png` in a temporary browser profile. Set `BROWSER_PATH` to the browser executable if it is installed elsewhere.
+Publish the contents of `site/` directly (excluding gitignored `output/`). No build step, framework, or runtime dependency is required.
 
-Open `site/dist/index.html` to preview. Publish only the contents of `site/dist/`. No packages, runtime scripts or server configuration are required on the host.
+## Included files
 
-Before launch, replace the placeholder favicon, confirm the product screenshot and shortcuts against the release, point Download at the installer, remove the coming-soon label and its `aria-describedby` reference, and rerun the command with the final name and domain.
-
-The two windows in the hero use CSS crops of `design/shots/flyout-light.png`. If its layout changes, update the crop positions in `site.css`. The glass tokens come from `design/tokens.css`. The local Plus Jakarta Sans Latin variable font comes from `@fontsource-variable/plus-jakarta-sans` 5.3.1 and includes its SIL Open Font License.
+- `index.html`, `tokens.css`, `site.css` — Orchid Glass landing page (dark default + automatic OS light mode + optional header toggle).
+- `favicon.svg`, `favicon.ico`, `icon.svg`, `apple-touch-icon.png` — Orchid Prism icons from `brand/final/`.
+- `og.png` — 1200 × 630 Orchid Open Graph social card.
+- `robots.txt`, `sitemap.xml` — configured for `https://pingleam.manveer.live/`.
+- `assets/` — WebP exports of `ui/shots/` and `ui/picker/shots/` plus `icon-128.png`.
+- `fonts/` — local `.woff2` fonts and SIL Open Font Licenses.
+- `shots/` — committed desktop (`desktop.png`) and mobile (`mobile.png`) verification captures.

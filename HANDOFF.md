@@ -392,3 +392,57 @@ testing behind its overlay, so an irregularly shaped window may be selected thro
 The board and first-run flow were not manually exercised in this Rust pass.
 
 **Next.** G5 is the owner's day of use. Keep mirror mode deferred to Phase 5 and the real share test.
+
+## Phase 3 brand and listing
+
+**2026-12-18.** Rebuilt the brand brief, SEO head snippet, static landing page (`site/`) and root `README.md` on the
+approved Orchid Glass look (`ui/tokens.css`, Orchid Prism icon in `brand/final/`, zero blue) with **PinGleam**,
+`https://pingleam.manveer.live`, and `https://github.com/ManveerAnand/pingleam` baked in directly.
+
+- `brand/brand-brief.md`: replaced the blue colour table with the real Orchid palette from `ui/tokens.css` (and
+  `ui/picker/picker.css`) with computed WCAG 2.2 contrast ratios, updated typography (`Syne`, `Plus Jakarta Sans`,
+  `JetBrains Mono`), and recorded the approved Orchid Prism icon standard.
+- `brand/seo/head.html` & `brand/seo.md`: filled all `{ORIGIN}` placeholders with `https://pingleam.manveer.live`,
+  updated OG/Twitter image alt text from blue ribbon to Orchid glass controls, and added free `SoftwareApplication`
+  offer JSON-LD (`price: 0`, Windows 11/10).
+- `site/`: dropped the placeholder `build-name.mjs` step and old blue files (`card.css`, `ribbon.svg`, old
+  `flyout-light.png`). `site/` is now directly publishable static HTML/CSS/SVG/WebP/WOFF2 using `ui/tokens.css`, local
+  fonts (`site/fonts/`), Orchid Prism favicons (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon.svg`),
+  real app screenshots (`site/assets/` from `ui/shots/` and `ui/picker/shots/`), all 7 real hotkeys, `SoftwareApplication`
+  + `FAQPage` JSON-LD, `robots.txt`, `sitemap.xml`, and a 1200×630 Orchid OG card (`site/og.png`).
+- `README.md`: short GitHub-SEO-ready root README with Orchid Prism icon, dark/light theme-aware app screenshot,
+  feature summary, all 7 hotkeys, install channels (Releases live link; Store & winget marked coming soon), build
+  steps (Rust 1.95 + `src-tauri/`), privacy commitments, and `TBD by owner` licence placeholder.
+
+### Verified (2026-12-18)
+
+- **WCAG contrast math:** computed exact contrast ratios for every dark and light Orchid token in `brand/brand-brief.md`
+  (dark primary `17.86:1`, light primary `16.40:1`, ink-on-accent `7.03:1–13.47:1`, worst-case glass over white/black
+  `8.44:1` / `8.96:1`).
+- **Playwright + axe-core** against a local HTTP server serving `site/` across 4 viewports/themes (`1440×900` dark/light,
+  `390×844` dark/light): `0` console/page errors, `0` failed requests, `0` broken images, `0` bad `#anchor` links,
+  `0` horizontal overflow (`1440/1440`, `390/390`), theme toggle verified, and **`0` axe-core violations** (37 passes in
+  each of the 4 runs).
+- **Lighthouse** against the local server (Chrome headless):
+  - Desktop: **Performance 100 · Accessibility 100 · Best Practices 100 · SEO 100**.
+  - Mobile: **Performance 97 · Accessibility 100 · Best Practices 100 · SEO 100** (FCP 1.2 s, LCP 2.5 s).
+- **Visual checks:** inspected rendered `site/og.png` (1200×630), `site/shots/desktop.png`, `site/shots/mobile.png`,
+  and `site/output/desktop-light.png` (copies saved in gitignored `site/output/`; desktop & mobile dark shots committed
+  under `site/shots/`).
+- **Local asset & schema validation:** both JSON-LD blocks parse cleanly; all `README.md` image paths exist; zero
+  remaining `{ORIGIN}`/`{NAME}`/`{DOMAIN}` placeholders or prohibited marketing terms across owned files.
+
+### Built but not verified
+
+- **External URLs not yet live:** `https://pingleam.manveer.live/` returned `ENOTFOUND` (DNS/hosting not deployed yet),
+  and `https://github.com/ManveerAnand/pingleam` + `/releases/latest` returned HTTP `404` (repository is still private
+  until Phase 4 ship). Re-check live links, OG unfurls (Facebook/X/Discord card validators), and Google Rich Results
+  after deployment and making the repo/releases public.
+- **Screen-reader live pass** (NVDA/Narrator) and **live Cloudflare Pages / static host headers** (`Cache-Control`,
+  HTTPS redirect, HSTS) are not verified here.
+
+### Next
+
+- Deploy `site/` (excluding `output/` and `shots/` if desired) to `https://pingleam.manveer.live` once DNS is ready.
+- Set the final open-source or proprietary licence in `README.md` (currently `TBD by owner`), and update Store / winget
+  "coming soon" notes once Phase 4 channels go live.

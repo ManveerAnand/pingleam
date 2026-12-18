@@ -1,147 +1,319 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{NAME} – Always on Top for Windows</title>
-  <meta name="description" content="Keep notes or a browser window on top with {NAME} for Windows. Adjust opacity and click through to your slides or recording controls.">
-  <link rel="canonical" href="https://{DOMAIN}/">
+  <title>PinGleam – Always on Top for Windows</title>
+  <meta name="description" content="Keep notes, PDFs or a browser window on top with PinGleam for Windows. Adjust opacity and click through to your slides or recording controls.">
+  <meta name="theme-color" content="#1B0B2B" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FAF2FF" media="(prefers-color-scheme: light)">
+  <link rel="canonical" href="https://pingleam.manveer.live/">
+
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="{NAME}">
-  <meta property="og:url" content="https://{DOMAIN}/">
-  <meta property="og:title" content="{NAME} – Keep your notes on top">
+  <meta property="og:site_name" content="PinGleam">
+  <meta property="og:url" content="https://pingleam.manveer.live/">
+  <meta property="og:title" content="PinGleam – Keep your notes on top">
   <meta property="og:description" content="Turn an open window into a floating teleprompter for Windows. Read your notes and click through to the app underneath.">
-  <meta property="og:image" content="https://{DOMAIN}/og.png">
+  <meta property="og:image" content="https://pingleam.manveer.live/og.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="{NAME} – A pinned script and the opacity controls for three windows.">
+  <meta property="og:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. Orchid frosted glass controls with opacity sliders and click-through toggles.">
+
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{NAME} – Always on Top for Windows">
+  <meta name="twitter:title" content="PinGleam – Always on Top for Windows">
   <meta name="twitter:description" content="Pin your notes above the recording preview. Adjust opacity and click through to the controls underneath.">
-  <meta name="twitter:image" content="https://{DOMAIN}/og.png">
-  <meta name="twitter:image:alt" content="{NAME} – A pinned script and the opacity controls for three windows.">
+  <meta name="twitter:image" content="https://pingleam.manveer.live/og.png">
+  <meta name="twitter:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. Orchid frosted glass controls with opacity sliders and click-through toggles.">
+
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "{NAME}",
-    "url": "https://{DOMAIN}/",
-    "image": "https://{DOMAIN}/og.png",
-    "operatingSystem": "Windows",
+    "name": "PinGleam",
+    "url": "https://pingleam.manveer.live/",
+    "image": "https://pingleam.manveer.live/og.png",
+    "downloadUrl": "https://github.com/ManveerAnand/pingleam/releases/latest",
+    "operatingSystem": "Windows 11, Windows 10",
     "applicationCategory": "UtilitiesApplication",
-    "description": "{NAME} keeps a window on top with adjustable opacity and optional click-through for recording, presenting and reference work.",
-    "featureList": ["Always on top", "Adjustable window opacity", "Click-through", "System tray controls"]
+    "isAccessibleForFree": true,
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "description": "PinGleam keeps a window on top with adjustable opacity and optional click-through for recording, presenting and reference work.",
+    "featureList": [
+      "Always on top",
+      "Click-to-pick window overlay",
+      "Adjustable window opacity",
+      "Click-through mode",
+      "System tray flyout and global hotkeys",
+      "Restores all windows on quit or crash"
+    ]
   }
   </script>
-  <script type="application/ld+json">{FAQ}</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How do I pin a window on top?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Press Ctrl+Alt+Shift+W to click any window with the glowing picker, or bring a window to the front and press Ctrl+Alt+Shift+P."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I use my notes as a teleprompter?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Pin Notepad, Obsidian, a PDF or a browser tab just below your camera and scroll it manually in your own app with click-through turned off."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I click through a transparent window?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Opacity lets you see underneath. Press Ctrl+Alt+Shift+T or click the cursor toggle to pass clicks straight through to the app behind it."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What happens if PinGleam quits or crashes?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "PinGleam records each window's original styles before pinning and restores every window automatically on exit or next launch. Ctrl+Alt+Shift+Backspace unpins everything at any time."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does PinGleam read my notes or send data anywhere?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. PinGleam runs 100% locally on Windows with no AI, no transcription, no telemetry and no cloud service. It never reads other apps' content, memory or files."
+        }
+      }
+    ]
+  }
+  </script>
+
   <link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg">
-  <link rel="preload" href="jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="site.css">
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
-  <header>
-    <a class="brand" href="#top"><img src="favicon.svg" alt="" width="38" height="38">{NAME}</a>
-    <nav aria-label="Main">
-      <a href="#uses">Use cases</a>
-      <a href="#hotkeys">Hotkeys</a>
-      <a href="#faq">FAQ</a>
-    </nav>
+
+  <header class="site-header">
+    <a class="brand" href="#top">
+      <img src="icon.svg" alt="" width="38" height="38">
+      <span>PinGleam</span>
+    </a>
+    <div class="header-right">
+      <nav aria-label="Primary">
+        <a href="#showcase">Preview</a>
+        <a href="#hotkeys">Hotkeys</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/ManveerAnand/pingleam" rel="noopener">GitHub</a>
+      </nav>
+      <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle light and dark theme" aria-pressed="false">
+        <svg class="icon-sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <svg class="icon-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>
+      </button>
+    </div>
   </header>
+
   <main id="main">
     <section class="hero" aria-labelledby="tagline">
-      <div>
-        <p class="platform">
+      <div class="hero-copy">
+        <p class="platform-pill">
           <svg aria-hidden="true" viewBox="0 0 20 20"><path fill="currentColor" d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>
-          Always on top for Windows
+          Free for Windows 11 · Always on top
         </p>
-        <h1 id="tagline">Read the next line. <span>Click right through.</span></h1>
-        <p class="intro">Pin your notes on top. Adjust opacity and click through to your slides or recording controls.</p>
-        <div class="action">
-          <a href="#download" aria-describedby="download">
+        <h1 id="tagline">Read the next line. <span class="accent-line">Click right through.</span></h1>
+        <p class="intro">Pin any window on top, fade its opacity, and click straight through to your slides or recording controls.</p>
+        <div class="cta-row">
+          <a class="cta-primary" href="https://github.com/ManveerAnand/pingleam/releases/latest" rel="noopener">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-            Download
+            Download for Windows
           </a>
-          <span id="download" tabindex="-1">Coming soon</span>
+          <a class="cta-secondary" href="https://github.com/ManveerAnand/pingleam" rel="noopener">
+            View source
+          </a>
         </div>
+        <p class="cta-meta">Free · Local only, no AI or cloud · Store &amp; winget coming soon</p>
       </div>
-      <!-- Two crops of the same design capture. Keep its original pixels and aspect ratio. -->
-      <figure aria-label="Product preview">
-        <div class="script">
-          <img src="flyout-light.png" width="1280" height="800" fetchpriority="high" alt="Keynote script pinned in Obsidian with cues for the opening slide.">
+
+      <figure class="hero-stage" aria-label="PinGleam Orchid glass main board and system tray flyout">
+        <div class="stage-main">
+          <img class="shot-dark" src="assets/main-dark.webp" width="856" height="1120" fetchpriority="high" decoding="async"
+               alt="PinGleam dark Orchid glass board showing three pinned windows with opacity sliders and click-through enabled on Q4 Metrics.pdf.">
+          <img class="shot-light" src="assets/main-light.webp" width="856" height="1120" fetchpriority="high" decoding="async"
+               alt="PinGleam light Orchid glass board showing three pinned windows with opacity sliders and click-through enabled on Q4 Metrics.pdf.">
         </div>
-        <div class="flyout">
-          <img src="flyout-light.png" width="1280" height="800" fetchpriority="high" alt="{NAME} tray controls with separate opacity sliders for three pinned windows and click-through enabled on the second.">
+        <div class="stage-flyout">
+          <img class="shot-dark" src="assets/flyout-dark.webp" width="664" height="752" fetchpriority="high" decoding="async"
+               alt="PinGleam dark compact system tray flyout with Pick and Unpin all buttons.">
+          <img class="shot-light" src="assets/flyout-light.webp" width="664" height="752" fetchpriority="high" decoding="async"
+               alt="PinGleam light compact system tray flyout with Pick and Unpin all buttons.">
         </div>
       </figure>
     </section>
 
-    <section id="uses" aria-label="Use cases">
-      <article>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/><circle cx="6.5" cy="9.5" r="1" fill="currentColor"/></svg>
+    <section class="uses" aria-label="Use cases">
+      <article class="glass-card">
+        <span class="card-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/><circle cx="6.5" cy="9.5" r="1" fill="currentColor"/></svg>
+        </span>
         <h2>Record yourself</h2>
-        <p>Keep your next line just below the camera.</p>
+        <p>Keep your script just below the lens with Record in reach.</p>
       </article>
-      <article>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20M4 3v13h16V3M12 16v3l-4 3m4-3 4 3M8 12l3-3 2 2 3-4"/></svg>
+      <article class="glass-card">
+        <span class="card-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M2 3h20M4 3v13h16V3M12 16v3l-4 3m4-3 4 3M8 12l3-3 2 2 3-4"/></svg>
+        </span>
         <h2>Present</h2>
-        <p>Read speaker notes as you advance your slides.</p>
+        <p>Read speaker notes above your slides while advancing decks.</p>
       </article>
-      <article>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9m9-9a6.4 6.4 0 0 1 0 9M4.5 4.5a10.6 10.6 0 0 0 0 15m15-15a10.6 10.6 0 0 1 0 15"/></svg>
+      <article class="glass-card">
+        <span class="card-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9m9-9a6.4 6.4 0 0 1 0 9M4.5 4.5a10.6 10.6 0 0 0 0 15m15-15a10.6 10.6 0 0 1 0 15"/></svg>
+        </span>
         <h2>Stream</h2>
-        <p>Keep your running order in sight between scenes.</p>
+        <p>Hold your running order visible across every scene.</p>
       </article>
-      <article>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>
-        <h2>Keep a reference</h2>
-        <p>Follow a tutorial in Edge while you code.</p>
+      <article class="glass-card">
+        <span class="card-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>
+        </span>
+        <h2>Reference</h2>
+        <p>Float a PDF or browser tutorial over your editor.</p>
       </article>
     </section>
 
+    <section id="showcase" class="showcase" aria-labelledby="showcase-heading">
+      <div class="section-head">
+        <h2 id="showcase-heading">Built for real windows.</h2>
+        <p>Your own Notepad, PDF reader, Obsidian, or browser — no copy-paste, no cloud.</p>
+      </div>
+      <div class="showcase-grid">
+        <figure class="prism-panel">
+          <div class="prism-inner">
+            <div class="shot-frame">
+              <img src="assets/picker.webp" width="841" height="592" decoding="async"
+                   alt="PinGleam click-to-pick overlay highlighting a target window with a glowing apricot border and Click or Esc chip.">
+            </div>
+            <figcaption>
+              <strong>Point and click to pin</strong>
+              <span>Press <kbd>Ctrl+Alt+Shift+W</kbd> to outline any window on any monitor.</span>
+            </figcaption>
+          </div>
+        </figure>
+        <figure class="prism-panel">
+          <div class="prism-inner">
+            <div class="shot-frame shot-frame-live">
+              <img src="assets/live-main.webp" width="664" height="853" decoding="async"
+                   alt="Live Windows 11 capture of PinGleam pinning a Notepad document at 80 percent opacity.">
+            </div>
+            <figcaption>
+              <strong>Live opacity &amp; instant restore</strong>
+              <span>Quit or crash — every window returns to its exact original state.</span>
+            </figcaption>
+          </div>
+        </figure>
+      </div>
+    </section>
+
     <div class="guide">
-      <section id="hotkeys">
-        <h2>Hotkeys</h2>
-        <p>Hold <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> and press</p>
-        <dl>
-          <div><dt>Pin active window</dt><dd><kbd>P</kbd></dd></div>
-          <div><dt>Unpin window</dt><dd><kbd>U</kbd></dd></div>
-          <div><dt>Increase opacity</dt><dd><kbd aria-label="Up arrow">↑</kbd></dd></div>
-          <div><dt>Decrease opacity</dt><dd><kbd aria-label="Down arrow">↓</kbd></dd></div>
-          <div><dt>Toggle click-through</dt><dd><kbd>T</kbd></dd></div>
-          <div><dt>Unpin all</dt><dd><kbd>Backspace</kbd></dd></div>
-        </dl>
+      <section id="hotkeys" class="prism-panel" aria-labelledby="hotkeys-heading">
+        <div class="prism-inner guide-panel">
+          <h2 id="hotkeys-heading">Hotkeys</h2>
+          <p class="hotkey-lead">Hold <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> and press</p>
+          <dl>
+            <div><dt>Pick a window</dt><dd><kbd>W</kbd></dd></div>
+            <div><dt>Pin foreground window</dt><dd><kbd>P</kbd></dd></div>
+            <div><dt>Unpin window</dt><dd><kbd>U</kbd></dd></div>
+            <div><dt>Increase opacity</dt><dd><kbd aria-label="Up arrow">↑</kbd></dd></div>
+            <div><dt>Decrease opacity</dt><dd><kbd aria-label="Down arrow">↓</kbd></dd></div>
+            <div><dt>Toggle click-through</dt><dd><kbd>T</kbd></dd></div>
+            <div class="row-escape"><dt>Unpin all (always works)</dt><dd><kbd>Backspace</kbd></dd></div>
+          </dl>
+        </div>
       </section>
-      <section id="faq">
-        <h2>FAQ</h2>
-        <details>
+
+      <section id="faq" class="faq" aria-labelledby="faq-heading">
+        <h2 id="faq-heading">FAQ</h2>
+        <details open>
           <summary>How do I pin a window on top?</summary>
-          <p>Bring your notes to the front and press Ctrl + Alt + Shift + P. They stay on top when you switch to another app.</p>
+          <p>Press Ctrl+Alt+Shift+W to click any window with the glowing picker, or bring a window to the front and press Ctrl+Alt+Shift+P.</p>
         </details>
         <details>
           <summary>Can I use my notes as a teleprompter?</summary>
-          <p>Yes. Pin your script near the webcam and scroll it manually in your notes app with click-through turned off.</p>
+          <p>Yes. Pin Notepad, Obsidian, a PDF or a browser tab just below your camera and scroll it manually in your own app with click-through turned off.</p>
         </details>
         <details>
           <summary>How do I click through a transparent window?</summary>
-          <p>Opacity changes what you see. Press Ctrl + Alt + Shift + T to send clicks to the window underneath.</p>
+          <p>Opacity lets you see underneath. Press Ctrl+Alt+Shift+T or click the cursor toggle to pass clicks straight through to the app behind it.</p>
         </details>
         <details>
-          <summary>How do I edit my notes again?</summary>
-          <p>Turn off click-through for your notes in the system tray. You can then click and edit the original window.</p>
+          <summary>What happens if PinGleam quits or crashes?</summary>
+          <p>PinGleam records each window's original styles before pinning and restores every window automatically on exit or next launch. Ctrl+Alt+Shift+Backspace unpins everything at any time.</p>
         </details>
         <details>
-          <summary>Can I unpin everything at once?</summary>
-          <p>Press Ctrl + Alt + Shift + Backspace to unpin all windows, even when click-through is on.</p>
+          <summary>Does PinGleam read my notes or send data anywhere?</summary>
+          <p>No. PinGleam runs 100% locally on Windows with no AI, no transcription, no telemetry and no cloud service. It never reads other apps' content, memory or files.</p>
         </details>
       </section>
     </div>
   </main>
-  <footer>
-    <span>© {NAME}</span>
-    <a href="#top">Back to top ↑</a>
+
+  <footer class="site-footer">
+    <div class="footer-brand">
+      <img src="favicon.svg" alt="" width="22" height="22">
+      <span>PinGleam · Free, local-only Windows utility</span>
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/ManveerAnand/pingleam/releases/latest" rel="noopener">Download</a>
+      <a href="https://github.com/ManveerAnand/pingleam" rel="noopener">GitHub</a>
+      <a href="#top">Back to top ↑</a>
+    </div>
   </footer>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('theme-toggle');
+      if (!btn) return;
+      var root = document.documentElement;
+      var mq = window.matchMedia('(prefers-color-scheme: light)');
+      function activeTheme() {
+        return root.dataset.theme || (mq.matches ? 'light' : 'dark');
+      }
+      function sync() {
+        var isLight = activeTheme() === 'light';
+        btn.setAttribute('aria-pressed', String(isLight));
+        btn.setAttribute('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme');
+      }
+      try {
+        var saved = localStorage.getItem('pingleam-theme');
+        if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+      } catch (e) {}
+      sync();
+      btn.addEventListener('click', function () {
+        var next = activeTheme() === 'light' ? 'dark' : 'light';
+        root.dataset.theme = next;
+        try { localStorage.setItem('pingleam-theme', next); } catch (e) {}
+        sync();
+      });
+    })();
+  </script>
 </body>
 </html>
