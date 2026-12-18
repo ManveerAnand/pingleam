@@ -3,28 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy policy · PinGleam</title>
+  <title>Privacy policy – PinGleam</title>
   <meta name="description" content="What PinGleam uses on your Windows PC, where it saves settings and how updates work.">
   <link rel="canonical" href="https://pingleam.manveer.live/privacy">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="tokens.css">
-  <style>
-    body { margin: 0; background: #1b0b2b; color: var(--ink-primary); font: 1rem/1.7 var(--font-sans); }
-    main { max-width: 41rem; padding: clamp(1.4rem, 6vw, 4.5rem) 1.35rem; margin: auto; }
-    a { color: inherit; text-underline-offset: .22em; }
-    .home { display: inline-flex; gap: .55rem; align-items: center; font: 700 1.2rem var(--font-display); text-decoration: none; }
-    h1, h2 { font-family: var(--font-display); line-height: 1.15; }
-    h1 { font-size: clamp(2rem, 6vw, 3.3rem); margin: .85em 0 .25em; }
-    h2 { font-size: 1.35rem; margin: 1.7em 0 .45em; }
-    p { margin: .65em 0; }
-    time { font-size: .9rem; color: var(--ink-secondary); }
-    code { font: .88em var(--font-mono); overflow-wrap: anywhere; }
-    @media (prefers-color-scheme: light) { body { background: #faf2ff; } }
-  </style>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#150C1F" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FBF7F4" media="(prefers-color-scheme: light)">
+  <link rel="preload" href="/fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    try {
+      const saved = localStorage.getItem('pingleam-theme');
+      if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/page.css">
 </head>
 <body>
-  <main>
-    <a class="home" href="/"><img src="icon.svg" alt="" width="35" height="35">PinGleam</a>
+  <header class="wrap">
+    <a class="brand" href="/"><img src="/icon.svg" alt="" width="40" height="40">PinGleam</a>
+    <nav aria-label="Main"><a href="/">Home</a></nav>
+  </header>
+  <main class="wrap prose" id="main">
     <h1>Privacy policy</h1>
     <time datetime="2026-12-18">Updated December 18, 2026</time>
     <p>PinGleam runs on your Windows PC. You don’t need an account. The app has no telemetry, analytics or AI.</p>
@@ -42,5 +44,6 @@
     <p>Choosing Support opens a third-party site in your browser. Its privacy policy applies there.</p>
     <p>For privacy questions, contact <a href="https://github.com/ManveerAnand">Manveer Anand</a> through the email on his GitHub profile.</p>
   </main>
+  <footer class="wrap mini"><a href="/">PinGleam</a><a href="https://github.com/ManveerAnand/pingleam/blob/main/LICENSE">MIT licence</a></footer>
 </body>
 </html>

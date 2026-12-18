@@ -87,22 +87,23 @@
   // Clips play only while visible, never with reduced motion. Without JS or with
   // reduced motion the poster and the native controls remain.
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  document.querySelectorAll('.clip').forEach(clip => {
+  document.querySelectorAll('.shot').forEach(clip => {
     const video = clip.querySelector('video');
     const toggle = clip.querySelector('.toggle');
     let paused = still.matches;
     if (paused) return;
     video.controls = false;
     toggle.hidden = false;
-    // Start after load so decoding never competes with the first paint.
-    addEventListener('load', () => new IntersectionObserver(([entry]) => {
+    // Start well after load so decoding never competes with the first paint or input.
+    addEventListener('load', () => setTimeout(() => new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting && !paused) video.play().catch(() => {});
       else video.pause();
-    }).observe(video));
+    }).observe(video), 3000));
     toggle.addEventListener('click', () => {
       paused = !paused;
       if (paused) video.pause(); else video.play().catch(() => {});
-      toggle.textContent = paused ? 'Play' : 'Pause';
+      toggle.classList.toggle('paused', paused);
+      toggle.setAttribute('aria-label', toggle.getAttribute('aria-label').replace(paused ? 'Pause' : 'Play', paused ? 'Play' : 'Pause'));
     });
   });
 })();

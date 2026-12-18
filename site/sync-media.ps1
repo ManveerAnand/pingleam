@@ -7,11 +7,12 @@ foreach ($name in 'hero', 'off-record-meeting') {
     $src = Join-Path $From "$name.mp4"
     if (-not (Test-Path $src)) { throw "Missing $src" }
     Copy-Item $src (Join-Path $To "$name.mp4") -Force
-    # Poster: the frame at 3 s, or the first frame if the clip is shorter.
+    # Poster at full clip width (the page crops it with CSS, so it must match the clip). Hero: 2.2 s, where the picker outline is lit. Off-record: 4 s.
     $poster = Join-Path $To "$name-poster.webp"
-    ffmpeg -v error -y -ss 3 -i $src -frames:v 1 -vf scale=1000:-2 -quality 82 $poster
+    $at = if ($name -eq 'hero') { 2.2 } else { 4 }
+    ffmpeg -v error -y -ss $at -i $src -frames:v 1 -quality 80 $poster
     if (-not (Test-Path $poster) -or (Get-Item $poster).Length -eq 0) {
-        ffmpeg -v error -y -i $src -frames:v 1 -vf scale=1000:-2 -quality 82 $poster
+        ffmpeg -v error -y -i $src -frames:v 1 -quality 80 $poster
     }
 }
 Write-Host "Done: $To"

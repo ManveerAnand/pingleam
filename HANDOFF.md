@@ -1185,3 +1185,46 @@ npx --yes wrangler@latest pages deploy $dst --project-name pingleam --branch pre
 **Built but not verified yet (held during live Meet test).**
 - Real visible-desktop end-to-end `0.1.0 -> 0.1.1` update check (local signed `0.1.1` installer + local `latest.json`, live card appearance, `WDA_EXCLUDEFROMCAPTURE` + non-focus clickability, download progress, pin restoration, NSIS install + relaunch, and cleanup) is held while the owner runs PinGleam in a live Google Meet test; ready to run once the desktop is free.
 - Live Store MSIX build binary check (`packaging/msix/build.ps1 -DryRun`) not re-run (no release rebuild requested yet).
+
+## Site v3: redesign · 2026-12-18
+
+Rebuilt the look of `site/` after the owner called v2 unprofessional and the light theme weak. Plan, palettes, wireframes
+and three self-critique passes are in [site/DESIGN-v3.md](site/DESIGN-v3.md); before/after captures in `site/shots/v3/`.
+Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls are unchanged. No app code touched.
+
+**What changed**
+- Clips fill their frames exactly. Each `.shot` is an `overflow:hidden` frame with the crop as four source-pixel numbers in
+  `site.css`; no letterbox bands, no floating pill. The control is a 44 px round button inside the clip's bottom-right corner
+  (visible at rest, full opacity on hover or focus). Reduced motion keeps the poster and native controls.
+- Hero: copy row, then a wide monitor. Desktop crop shows the app at roughly 0.85x so the notes, picker outline and panel read
+  at 1440; below 640 px it bleeds edge to edge and crops to the notes window. No re-encode, no new media.
+- Light theme is its own composition (paper `#FBF7F4`, desk `#EFE4F2`, ink `#1D1424`, darkened apricot and orchid), with the
+  clips in a dark plum monitor. Body 18 px desktop / 16 px mobile.
+- New rhythm: hero + monitor, centred Try-it desk, full-bleed Off-record band whose two labels are the headline, one keyboard
+  plate for hotkeys, single-column Questions, closing with Download, GitHub, Support, Privacy, MIT licence and
+  "winget and Microsoft Store soon". Motion: hero entrance only.
+- `privacy.html` and `404.html` restyled through new `page.css` (no inline `<style>`). `_headers` `style-src` is now `'self'`
+  only; the theme-script hash is unchanged. `404.html` now serves as a real 404 on the preview.
+- Posters are regenerated at full clip width; `sync-media.ps1` does the same. Video playback starts 3 s after load
+  (this took mobile TBT from 250–620 ms to 0–40 ms).
+
+**Verified** (headless Playwright, fresh temp profiles, local server sending the `_headers` CSP, then the live preview)
+- axe (wcag2a/aa, 2.1, 2.2, best-practice): 0 violations on `/`, `/privacy`, `/nope` at 1440, 390, 360, 1920 and 768, both
+  themes, and with reduced motion at 1440 and 390. No console errors or CSP violations, no horizontal overflow, CLS 0.
+- Lighthouse live preview, mobile, 4 runs after the final deploy: performance 100, 100, 100, 100 (LCP 1.2 s, TBT 0–40 ms);
+  accessibility 100 and best practices 100 every run; SEO 69 only from the preview's `x-robots-tag: noindex`.
+  Desktop 100, 100. Earlier runs on the first deploy were 95, 84, 94 with TBT 250–620 ms while the PC was busy, before the
+  video start was deferred. Local runs: 99 mobile.
+- Hero clip plays and pauses from the button and the keyboard (Chrome channel, fresh profile); focus ring is visible on it.
+  Demo: slider, pin outline, click-through, slide advance and theme switch all work in both themes.
+- Contrast: ink on page 16.7:1 light, secondary text 9.7:1 light / 10.4:1 dark, orchid link 7.7:1 light.
+- Preview: <https://preview.pingleam.pages.dev> (branch `preview`, not production; no push).
+
+**Not verified / gotchas**
+- Safari and Firefox were not run. `light-dark()` and `aspect-ratio` need a current browser (2024 or later).
+- The Off-record clip is small on a 360 px phone (the notes are a pale block, not readable). It still shows the point; a
+  vertical re-cut would be better.
+- The hero take has empty wallpaper right of the panel; a tighter re-record would use the width better.
+- Crops are tied to the current takes (`.shot-hero`, `.shot-off` numbers). Re-recording means re-measuring.
+- Lighthouse SEO drops to 69 on the preview only because of `noindex`.
+- Old v2 captures in `site/shots/` were removed; the README now links `shots/v3/`.

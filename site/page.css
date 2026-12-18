@@ -1,0 +1,10 @@
+/* Shared by privacy.html and 404.html. Colours and type come from tokens.css and site.css. */
+.prose { width: min(680px, 100% - 2 * var(--gutter)); padding-block: clamp(32px, 6vw, 72px) clamp(56px, 8vw, 112px); }
+.prose h1 { font-size: clamp(2.2rem, 5.4vw, 3.6rem); margin-bottom: 14px; }
+.prose h2 { font-size: 1.5rem; letter-spacing: -.025em; margin: 2.2em 0 .5em; padding-top: 1.4em; border-top: 1px solid var(--rule); }
+.prose p { margin-top: .85em; }
+.prose time { color: var(--ink2); font-size: .9375rem; }
+.prose code { font: .86em var(--font-mono); overflow-wrap: anywhere; padding: 1px 6px; border-radius: 6px; background: var(--desk); border: 1px solid var(--rule); }
+.prose a { color: var(--orchid); text-decoration: underline; text-underline-offset: .22em; }
+.lost { min-height: 50vh; align-content: center; }
+.mini { display: flex; justify-content: space-between; gap: 16px; padding-block: 24px 36px; border-top: 1px solid var(--rule); color: var(--ink2); font-size: .9375rem; }
