@@ -461,8 +461,8 @@ reduced transparency leaves an opaque Orchid surface. The app checks again on fo
 - The page reports its intrinsic content height to `fit_panel`. Rust sizes in physical pixels at the
   destination DPI, caps at 70% of monitor work height and preserves the board top. Low placement can
   start scrolling earlier. Flyout resizing uses the tray anchor. Only the pin list scrolls at the cap.
-- Off-record is a **mock-only** switch under the slider in both layouts. Load `dev-mock.js` before
-  `app.js` with `?offRecord=preview` to inspect it. No live command is called. See the
+- Off-record started as a mock-only switch. The [wiring pass](#off-record-controls-and-debug-fixtures)
+  below supersedes that flag and the original row sizes. See the earlier
   [board preview](ui/shots/g5-fix/off-record-preview-dark.png) and
   [flyout preview](ui/shots/g5-fix/off-record-preview-light.png).
 
@@ -471,7 +471,7 @@ reduced transparency leaves an opaque Orchid surface. The app checks again on fo
 and `cargo build --locked` passed. The new unit tests cover fractional scale, work-area caps and the
 space below the board top. Node syntax checks passed. Run `node ui/tests/panels.cjs` with Playwright
 and Chromium available for headless checks of sizing, scrolling, shrinking, tooltip hit testing and
-preview gating. The mock measured the following sizes in CSS pixels in both themes.
+Off-record controls. Before wiring, the mock measured the following sizes in CSS pixels in both themes.
 
 | View | Empty | One pin | Three pins |
 |---|---:|---:|---:|
@@ -496,6 +496,52 @@ apricot `#A04808` because the slider's `#E0731F` failed the icon threshold again
 the owner's recording. After recording, with the normal tray instance closed, check real DWM blur,
 fallback with Windows transparency disabled, light and dark wallpaper edges, native focus and
 tooltips, mixed-DPI movement, top anchoring, tray placement and the interactive smoke test.
+
+### Off-record controls and debug fixtures
+
+**2026-12-18.** Completed the Phase 5 shell wiring and optional debug hooks described in this file.
+The board and flyout each expose a per-pin switch below opacity. `set_off_record({ hwnd, on })`
+requests a change. The switch follows `Row.offRecord` from the initial list and `pins-changed`.
+A stopped host triggers a refresh before the warning. An older startup response cannot override
+a newer event. The pencil calls `touch_source({ hwnd })` only on active rows.
+
+**The real window shows in shares while editing.** The Touch tooltip and accessible description
+warn about this. The switch stays off until a host resumes. The click-through dot represents the
+saved preference. Touch temporarily suspends it on the real source even across opacity hotkeys.
+The mirror receives click-through and opacity together. No new shortcut was registered.
+
+**Verified without opening the app.** Formatting, strict Clippy on all debug targets and the release
+binary target, and `cargo test --locked` passed (27 unit tests, 4 smoke helper tests, 5 ignored).
+Coverage includes row serialization, host effect routing and failure, Touch with opacity changes,
+foreground validation, signed cursor coordinates and single-use picker actions.
+`node ui/tests/panels.cjs` passed in headless Chromium for both themes and views. It checked delayed
+confirmation, duplicate requests, startup races, Touch and resumption, failed restart, independent
+click-through, scrolling and tooltips. Headless sizes for zero, one and three pins were 380 × 140,
+260 and 484 high on the board and 320 × 130, 210 and 418 high in the flyout.
+
+**Debug only.** Under `#[cfg(debug_assertions)]` with `WINDOW_PIN_TEST_DIR` set, a null foreground
+can fall back to a live decimal HWND in `foreground`. Failed cursor reads fall back to signed `x,y`
+in `cursor` or (0, 0). The picker consumes `picker-action` once for `cancel` or `click` and hit-tests
+the latter at the current point. The existing hidden tests do not yet write these three files.
+
+**Built but unverified on Windows.** No app runs, desktop input, live capture or ignored tests during
+recording. After recording, close the regular tray instance and run these from `src-tauri/` on an idle,
+unlocked desktop. Check the output for safety skips. The last two tests use visible fixtures.
+
+```powershell
+cargo test --locked --test smoke tray_startup_and_restore -- --ignored --exact --nocapture
+cargo test --locked --test smoke hidden_desktop_recovery_and_hotkeys -- --ignored --exact --nocapture
+$env:WINDOW_PIN_VISIBLE_SMOKE = '1'
+try {
+    cargo test --locked --test smoke visible_desktop_interactive -- --ignored --exact --nocapture
+} finally {
+    Remove-Item Env:WINDOW_PIN_VISIBLE_SMOKE
+}
+cargo test --locked --bin pingleam core::mirror::tests::mirror_capture -- --ignored --exact --nocapture
+```
+
+Separately verify the real switch, Touch focus and resumption, click-through, opacity and source
+restoration from both panels. Verify the shared result with a remote viewer before relying on it.
 
 ## Phase 3 brand and listing
 

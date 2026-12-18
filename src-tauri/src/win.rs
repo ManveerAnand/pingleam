@@ -39,7 +39,34 @@ pub fn handle(id: Hwnd) -> HWND {
 }
 
 pub fn foreground() -> Hwnd {
-    unsafe { GetForegroundWindow().0 as usize }
+    let real = unsafe { GetForegroundWindow().0 as usize };
+    #[cfg(debug_assertions)]
+    if real == 0
+        && let Some(dir) = std::env::var_os("WINDOW_PIN_TEST_DIR")
+        && let Ok(raw) = std::fs::read_to_string(std::path::Path::new(&dir).join("foreground"))
+    {
+        return fixture_foreground(&raw, |id| unsafe { IsWindow(Some(handle(id))).as_bool() });
+    }
+    real
+}
+
+#[cfg(debug_assertions)]
+fn fixture_foreground(raw: &str, exists: impl FnOnce(Hwnd) -> bool) -> Hwnd {
+    raw.trim()
+        .parse()
+        .ok()
+        .filter(|&id| id != 0 && exists(id))
+        .unwrap_or(0)
+}
+
+#[cfg(all(test, debug_assertions))]
+#[test]
+fn fixture_foreground_requires_a_live_numeric_handle() {
+    let exists = |id| id == 42;
+    assert_eq!(fixture_foreground(" 42\r\n", exists), 42);
+    for raw in ["", "41", "0", "-1", "42,43"] {
+        assert_eq!(fixture_foreground(raw, exists), 0);
+    }
 }
 
 pub fn visible(id: Hwnd) -> bool {

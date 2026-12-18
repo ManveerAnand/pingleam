@@ -67,7 +67,7 @@ fn height(content: u32, scale: f64, work: u32) -> u32 {
 fn board_height(content: u32, scale: f64, work: u32, top: i32) -> u32 {
     // The top is relative to this work area, including on monitors above
     // the primary. Scroll sooner when dragged low. Keep one row usable.
-    let minimum = (226. * scale).ceil() as i32;
+    let minimum = (260. * scale).ceil() as i32;
     let available = (work as i32 - top).max(minimum) as u32;
     height(content, scale, work).min(available)
 }
@@ -159,14 +159,14 @@ mod tests {
     #[test]
     fn fits_content_at_fractional_dpi() {
         assert_eq!(height(140, 1., 1040), 140);
-        assert_eq!(height(226, 1.25, 1040), 283);
-        assert_eq!(height(382, 1.5, 1040), 573);
+        assert_eq!(height(260, 1.25, 1040), 325);
+        assert_eq!(height(484, 1.5, 1040), 726);
     }
 
     #[test]
     fn fits_below_board_top_without_recentering() {
         assert_eq!(board_height(382, 1., 800, 500), 300);
-        assert_eq!(board_height(382, 1., 800, 600), 226);
+        assert_eq!(board_height(382, 1., 800, 600), 260);
         assert_eq!(board_height(140, 1., 800, 600), 140);
         assert_eq!(board_height(2000, 1.5, 900, -20), 630);
     }

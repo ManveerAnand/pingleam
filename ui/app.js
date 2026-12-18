@@ -293,23 +293,32 @@
     ], { strokeWidth: 2 });
   }
 
-  // Mock-only layout preview. The shipped app has no Off-record command.
-  function makeOffRecordPreview() {
+  function makeOffRecordSwitch() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'off-record';
     button.setAttribute('role', 'switch');
     button.setAttribute('aria-checked', 'false');
     button.dataset.tooltip = 'Windows leaves this out of screen shares and recordings. Cameras and phones still see it.';
+    button.setAttribute('aria-description', button.dataset.tooltip);
     const icon = createSvg(15, 15, '0 0 24 24', [
       { tag: 'path', attrs: { d: 'M3 3l18 18M8 4h11a2 2 0 0 1 2 2v10M3 7v9a2 2 0 0 0 2 2h11M9 21h6' } }
     ]);
     const toggle = document.createElement('span');
     toggle.className = 'switch';
     button.append(icon, 'Off-record', toggle);
-    button.addEventListener('click', () => {
-      button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'));
-    });
+    return button;
+  }
+
+  function makeTouchButton() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'icon-btn touch-btn';
+    button.dataset.tooltip = 'Bring the real window back to edit. It shows in shares while it is out.';
+    button.setAttribute('aria-description', button.dataset.tooltip);
+    button.appendChild(createSvg(16, 16, '0 0 24 24', [
+      { tag: 'path', attrs: { d: 'M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5ZM14 6l4 4' } }
+    ]));
     return button;
   }
 
@@ -385,9 +394,6 @@
 
   function buildCard(row) {
     const hwnd = Number(row.hwnd);
-    const title = (row.title && row.title.trim()) ? row.title.trim() : (row.exe || 'Window');
-    const opacity = clampOpacity(row.opacity);
-    const clickThrough = Boolean(row.clickThrough);
 
     const card = document.createElement('article');
     card.className = 'pinned-card';
@@ -420,7 +426,8 @@
     unpinBtn.className = 'icon-btn unpin-btn';
     unpinBtn.appendChild(makeUnpinIcon());
 
-    actions.append(ghostBtn, unpinBtn);
+    const touchBtn = makeTouchButton();
+    actions.append(touchBtn, ghostBtn, unpinBtn);
     top.append(badge, titleWrap, actions);
 
     const sliderRow = document.createElement('div');
@@ -437,11 +444,28 @@
     readout.className = 'opacity-value';
 
     sliderRow.append(slider, readout);
-    card.append(top, sliderRow);
-    if (window.__PINGLEAM_MOCK__?.offRecordPreview) card.append(makeOffRecordPreview());
+    const offRecordBtn = makeOffRecordSwitch();
+    card.append(top, sliderRow, offRecordBtn);
 
-    card._refs = { badge, titleEl, ghostBtn, unpinBtn, slider, readout };
-    card._row = { hwnd, title, clickThrough, opacity };
+    card._refs = { badge, titleEl, ghostBtn, unpinBtn, slider, readout, offRecordBtn, touchBtn };
+
+    // Only a confirmed row may indicate exclusion. Both actions can change
+    // the host, so serialize them without disabling click-through or opacity.
+    async function changeHost(command, args) {
+      if (offRecordBtn.hasAttribute('aria-busy')) return;
+      offRecordBtn.setAttribute('aria-busy', 'true');
+      try {
+        await invokeCommand(command, args);
+      } finally {
+        offRecordBtn.removeAttribute('aria-busy');
+      }
+    }
+    offRecordBtn.addEventListener('click', () => {
+      changeHost('set_off_record', { hwnd, on: !card._row.offRecord });
+    });
+    touchBtn.addEventListener('click', () => {
+      if (card._row.offRecord) changeHost('touch_source', { hwnd });
+    });
 
     ghostBtn.addEventListener('click', () => {
       invokeCommand('toggle_click_through', { hwnd });
@@ -481,7 +505,8 @@
     const opacity = clampOpacity(row.opacity);
     const clickThrough = Boolean(row.clickThrough);
 
-    card._row = { hwnd, title, clickThrough, opacity };
+    const offRecord = row.offRecord === true;
+    card._row = { hwnd, title, clickThrough, opacity, offRecord };
 
     setAppBadgeIcon(refs.badge, row.icon);
 
@@ -491,6 +516,10 @@
       : title;
 
     refs.ghostBtn.setAttribute('aria-pressed', clickThrough ? 'true' : 'false');
+    refs.offRecordBtn.setAttribute('aria-label', `Off-record for ${title}`);
+    refs.offRecordBtn.setAttribute('aria-checked', String(offRecord));
+    refs.touchBtn.setAttribute('aria-label', `Touch to edit ${title}`);
+    refs.touchBtn.hidden = !offRecord;
 
     const labels = getCardTooltipLabels(title, clickThrough);
     refs.ghostBtn.setAttribute('data-tooltip', labels.ghostTip);
@@ -793,10 +822,14 @@
   }
 
   async function initTauri() {
+    let loading = true;
+    let latestRows;
     if (tauriListen) {
       try {
         await tauriListen('pins-changed', event => {
-          renderRows(event && event.payload);
+          // A slow startup snapshot must not turn a stopped host back on.
+          if (loading) latestRows = event.payload;
+          else renderRows(event.payload);
         });
       } catch {
         // Ignore if event permission is unavailable.
@@ -824,7 +857,8 @@
 
     state.hotkeys = normalizeHotkeys(hotkeysRaw);
     applyHotkeysToChrome();
-    renderRows(rows || []);
+    loading = false;
+    renderRows(latestRows ?? rows ?? []);
   }
 
   function init() {

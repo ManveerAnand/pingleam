@@ -43,7 +43,8 @@
           exe: 'Obsidian.exe',
           icon: ICON_OBSIDIAN,
           opacity: 82,
-          clickThrough: false
+          clickThrough: false,
+          offRecord: false
         },
         {
           hwnd: 1002,
@@ -51,7 +52,8 @@
           exe: 'SumatraPDF.exe',
           icon: ICON_PDF,
           opacity: 64,
-          clickThrough: true
+          clickThrough: true,
+          offRecord: true
         },
         {
           hwnd: 1003,
@@ -59,7 +61,8 @@
           exe: 'Notepad.exe',
           icon: ICON_NOTEPAD,
           opacity: 92,
-          clickThrough: false
+          clickThrough: false,
+          offRecord: false
         }
       ];
 
@@ -89,7 +92,6 @@
   }
 
   window.__PINGLEAM_MOCK__ = {
-    offRecordPreview: params.get('offRecord') === 'preview',
     callLog,
     emit,
     setRows(next) {
@@ -133,6 +135,15 @@
             }
             return;
           }
+          case 'set_off_record':
+          case 'touch_source': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (!target) throw new Error('Window is no longer pinned.');
+            if (cmd === 'touch_source' && !target.offRecord) throw new Error('Off-record is not active.');
+            target.offRecord = cmd === 'set_off_record' && args.on;
+            emit('pins-changed', cloneRows());
+            return;
+          }
           case 'unpin': {
             rows = rows.filter(r => r.hwnd !== args.hwnd);
             emit('pins-changed', cloneRows());
@@ -152,7 +163,8 @@
                 exe: 'Notepad.exe',
                 icon: ICON_NOTEPAD,
                 opacity: 80,
-                clickThrough: false
+                clickThrough: false,
+                offRecord: false
               },
               ...rows
             ];

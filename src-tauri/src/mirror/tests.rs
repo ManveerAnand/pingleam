@@ -212,6 +212,79 @@ fn no_move_without_durable_placement_and_startup_error_rolls_back() {
 }
 
 #[test]
+fn click_through_and_opacity_reach_the_host_and_survive_switching_off() {
+    let mut board = Board::new(
+        Fake::default(),
+        Memory::default(),
+        Settings::default(),
+        vec![entry(1)],
+    );
+    // A channel in place of the native host exercises the real effect routing
+    // without displaying a window or interacting with any desktop.
+    let (tx, rx) = mpsc::channel();
+    let (sent, received) = mpsc::channel();
+    board.toggle(1).unwrap();
+    board
+        .begin_mirror(0, moved(1).placement.unwrap(), |_, pin| {
+            assert!(pin.effect.click_through);
+            Ok(Mirror {
+                tx: Some(tx),
+                worker: Some(thread::spawn(move || {
+                    for effect in rx {
+                        sent.send(effect).unwrap();
+                    }
+                    Ok(())
+                })),
+                hwnd: 0,
+            })
+        })
+        .unwrap();
+    assert!(board.pins()[0].off_record());
+    board.opacity(1, 53).unwrap();
+    board.toggle(1).unwrap();
+    board.toggle(1).unwrap();
+    board.set_off_record(1, false).unwrap();
+    for click_through in [true, false, true] {
+        assert_eq!(
+            received.recv().unwrap(),
+            Effect {
+                opacity: 53,
+                click_through
+            }
+        );
+    }
+    let pin = &board.pins()[0];
+    assert!(!pin.off_record());
+    assert_eq!(
+        pin.effect,
+        Effect {
+            opacity: 53,
+            click_through: true
+        }
+    );
+    assert!(board.touch_source(1).is_err());
+}
+
+#[test]
+fn failed_host_clears_off_record_and_keeps_recovery_placement() {
+    let mut board = Board::new(
+        Fake::default(),
+        Memory::default(),
+        Settings::default(),
+        vec![moved(1)],
+    );
+    board.pins[0].mirror = Some(Mirror {
+        tx: None,
+        worker: None,
+        hwnd: 0,
+    });
+    assert!(board.prune().unwrap_err().contains("Off-record stopped"));
+    assert!(!board.pins()[0].off_record());
+    assert_eq!(board.pins()[0].placement, moved(1).placement);
+    assert!(!board.prune().unwrap());
+}
+
+#[test]
 fn off_restores_placement_once_and_keeps_the_pin() {
     let mut board = Board::new(
         Fake::default(),

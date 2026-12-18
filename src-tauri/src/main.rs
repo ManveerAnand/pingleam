@@ -31,6 +31,8 @@ fn main() {
             shell::list_pinned,
             shell::set_opacity,
             shell::toggle_click_through,
+            shell::set_off_record,
+            shell::touch_source,
             shell::unpin,
             shell::unpin_all,
             shell::pin_foreground,

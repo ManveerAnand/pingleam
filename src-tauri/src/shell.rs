@@ -44,6 +44,26 @@ pub struct Row {
     icon: String,
     opacity: u8,
     click_through: bool,
+    off_record: bool,
+}
+
+#[test]
+fn row_reports_click_through_and_off_record_independently() {
+    let mut row = Row {
+        hwnd: 42,
+        title: String::new(),
+        exe: String::new(),
+        icon: String::new(),
+        opacity: 80,
+        click_through: true,
+        off_record: true,
+    };
+    for enabled in [true, false] {
+        row.off_record = enabled;
+        let json = serde_json::to_value(&row).unwrap();
+        assert_eq!(json["offRecord"], enabled);
+        assert_eq!(json["clickThrough"], true);
+    }
 }
 
 impl Session {
@@ -62,6 +82,7 @@ impl Session {
                     icon: format!("data:image/png;base64,{}", STANDARD.encode(png)),
                     opacity: pin.effect.opacity,
                     click_through: pin.effect.click_through,
+                    off_record: pin.off_record(),
                 }
             })
             .collect()
@@ -133,6 +154,14 @@ pub fn set_opacity(app: AppHandle, hwnd: Hwnd, opacity: u8) -> Result<()> {
 #[tauri::command]
 pub fn toggle_click_through(app: AppHandle, hwnd: Hwnd) -> Result<()> {
     change(&app, |b| b.toggle(hwnd))
+}
+#[tauri::command]
+pub fn set_off_record(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
+    change(&app, |b| b.set_off_record(hwnd, on))
+}
+#[tauri::command]
+pub fn touch_source(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    change(&app, |b| b.touch_source(hwnd))
 }
 #[tauri::command]
 pub fn unpin(app: AppHandle, hwnd: Hwnd) -> Result<()> {
@@ -545,7 +574,11 @@ pub fn setup(app: &AppHandle) -> Result<()> {
             };
             match update {
                 Ok(true) => refresh(&app),
-                Err(e) => warn(&app, &e),
+                Err(e) => {
+                    // A stopped host must clear its Off-record indicator even on error.
+                    refresh(&app);
+                    warn(&app, &e);
+                }
                 _ => (),
             }
         }

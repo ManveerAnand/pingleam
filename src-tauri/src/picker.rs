@@ -151,6 +151,52 @@ fn chip(id: Hwnd) -> Chip {
     Chip { title, icon }
 }
 
+fn cursor_pos() -> windows::core::Result<POINT> {
+    let mut point = POINT::default();
+    let result = unsafe { GetCursorPos(&mut point) };
+    // An inactive desktop has no OS cursor. Never override a real one.
+    #[cfg(debug_assertions)]
+    if result.is_err()
+        && let Some(dir) = std::env::var_os("WINDOW_PIN_TEST_DIR")
+    {
+        return Ok(test_cursor(std::path::Path::new(&dir)));
+    }
+    result.map(|()| point)
+}
+
+#[cfg(debug_assertions)]
+fn test_cursor(dir: &std::path::Path) -> POINT {
+    std::fs::read_to_string(dir.join("cursor"))
+        .ok()
+        .and_then(|raw| {
+            let (x, y) = raw.split_once(',')?;
+            Some(POINT {
+                x: x.trim().parse().ok()?,
+                y: y.trim().parse().ok()?,
+            })
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(debug_assertions)]
+#[derive(Debug, PartialEq)]
+enum TestAction {
+    Cancel,
+    Click,
+}
+
+#[cfg(debug_assertions)]
+fn take_test_action(dir: &std::path::Path) -> Option<TestAction> {
+    let path = dir.join("picker-action");
+    let action = match std::fs::read_to_string(&path).ok()?.trim() {
+        "cancel" => TestAction::Cancel,
+        "click" => TestAction::Click,
+        _ => return None, // A fixture may still be writing the file.
+    };
+    std::fs::remove_file(path).ok()?;
+    Some(action)
+}
+
 fn run(
     app: &AppHandle,
     overlays: &mut Vec<Overlay>,
@@ -195,10 +241,7 @@ fn run(
         overlay.window.set_position(*overlay.monitor.position())?;
         overlay.window.set_size(*overlay.monitor.size())?;
     }
-    let mut cursor = POINT::default();
-    unsafe {
-        GetCursorPos(&mut cursor)?;
-    }
+    let cursor = cursor_pos()?;
     for overlay in overlays.iter() {
         overlay.window.show()?;
     }
@@ -209,14 +252,14 @@ fn run(
         .window
         .set_focus()?;
 
+    #[cfg(debug_assertions)]
+    let test_dir = std::env::var_os("WINDOW_PIN_TEST_DIR").map(std::path::PathBuf::from);
     let mut last = None;
     loop {
-        unsafe {
-            if GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0 {
-                return Ok(None);
-            }
-            GetCursorPos(&mut cursor)?;
+        if unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } < 0 {
+            return Ok(None);
         }
+        let cursor = cursor_pos()?;
         let target = hit_test(overlays, cursor);
         let current = overlays.iter().position(|o| o.contains(cursor));
         if last != Some((target, current)) {
@@ -229,6 +272,14 @@ fn run(
                 crate::capture::outlined(&overlays[index].window, id)?;
             }
             last = Some((target, current));
+        }
+        #[cfg(debug_assertions)]
+        match test_dir.as_deref().and_then(take_test_action) {
+            Some(TestAction::Cancel) => return Ok(None),
+            Some(TestAction::Click) => {
+                return Ok(hit_test(overlays, cursor_pos()?).map(|(id, _)| id));
+            }
+            None => (),
         }
         match rx.recv_timeout(Duration::from_millis(25)) {
             Ok(Action::Cancel) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
@@ -337,6 +388,35 @@ unsafe extern "system" fn visit(h: HWND, param: LPARAM) -> windows::core::BOOL {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn hidden_picker_accepts_signed_points_and_consumes_each_action_once() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("pingleam-picker-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        assert_eq!(test_cursor(&dir), POINT::default());
+        for raw in ["", "2", "1,2,3", "x,5"] {
+            fs::write(dir.join("cursor"), raw).unwrap();
+            assert_eq!(test_cursor(&dir), POINT::default());
+        }
+        fs::write(dir.join("cursor"), " -420, 193\r\n").unwrap();
+        assert_eq!(test_cursor(&dir), POINT { x: -420, y: 193 });
+        let action = dir.join("picker-action");
+        fs::write(&action, "cli").unwrap();
+        assert_eq!(take_test_action(&dir), None);
+        for (raw, expected) in [
+            ("click\n", TestAction::Click),
+            ("cancel", TestAction::Cancel),
+        ] {
+            fs::write(&action, raw).unwrap();
+            assert_eq!(take_test_action(&dir), Some(expected));
+            assert_eq!(take_test_action(&dir), None);
+        }
+        fs::remove_file(dir.join("cursor")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
     #[test]
     fn physical_frame_spans_negative_origin_and_mixed_dpi() {
         let rect = RECT {

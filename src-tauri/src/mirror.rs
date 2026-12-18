@@ -579,7 +579,6 @@ impl<W: Windows, J: Journal> Board<W, J> {
         applied.and(self.persist())
     }
 
-    // Called by the shell's set_off_record command once the UI is wired.
     pub fn set_off_record(&mut self, hwnd: Hwnd, on: bool) -> Result<()> {
         let i = self.find(hwnd)?;
         if !on {
@@ -645,7 +644,6 @@ impl<W: Windows, J: Journal> Board<W, J> {
     }
 
     // Editing restores the real window. It IS visible to the share until focus leaves.
-    #[allow(dead_code)]
     pub fn touch_source(&mut self, hwnd: Hwnd) -> Result<()> {
         let i = self.find(hwnd)?;
         if !self.pins[i].off_record() {

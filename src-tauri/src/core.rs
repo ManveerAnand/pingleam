@@ -240,12 +240,18 @@ impl<W: Windows, J: Journal> Board<W, J> {
             self.prune()?;
             return Err("Window closed.".into());
         }
+        // Touch temporarily makes the real source editable. An opacity hotkey
+        // must not re-enable click-through before the mirror resumes.
+        let source_effect = Effect {
+            click_through: effect.click_through && !self.pins[i].editing,
+            ..effect
+        };
         if let Some(host) = &self.pins[i].mirror {
             // A failed slider change must never bring a parked source back into a share.
             host.update(effect)?;
         } else if self.pins[i].placement.is_some() {
             return Err("Restore this window before changing its pin.".into());
-        } else if let Err(e) = self.windows.apply(saved, effect) {
+        } else if let Err(e) = self.windows.apply(saved, source_effect) {
             // Win32 can fail after just one of the style changes. Roll back the whole pin.
             return match self.unpin(hwnd) {
                 Ok(()) => Err(e),

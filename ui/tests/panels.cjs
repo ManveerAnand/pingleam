@@ -6,11 +6,87 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const { windows } = require('../../src-tauri/tauri.conf.json').app;
 
+async function checkHostControls(page) {
+  const row = page.locator('.pinned-card').first();
+  const toggle = row.locator('.off-record');
+  const touch = row.locator('.touch-btn');
+  const through = row.locator('.ghost-btn');
+  const activate = button => button.evaluate(el => el.click());
+  const state = async (offRecord, clickThrough) => {
+    assert.equal(await toggle.getAttribute('aria-checked'), String(offRecord));
+    assert.equal(await touch.isVisible(), offRecord);
+    assert.equal(await through.getAttribute('aria-pressed'), String(clickThrough));
+  };
+  await state(false, false);
+  assert.equal(await toggle.getAttribute('data-tooltip'),
+    'Windows leaves this out of screen shares and recordings. Cameras and phones still see it.');
+
+  // A request alone must not show exclusion. Hold one response, try a
+  // duplicate click, then let the mock emit the authoritative pins-changed.
+  await page.evaluate(() => { window.delayNextHostChange = true; });
+  await activate(toggle);
+  await state(false, false);
+  await activate(toggle);
+  await page.evaluate(() => window.releaseHostChange());
+  await state(true, false);
+  await activate(through);
+  await state(true, true);
+  await row.locator('input').evaluate(el => {
+    el.value = 57;
+    el.dispatchEvent(new Event('input'));
+  });
+  await state(true, true);
+  assert.equal(await touch.getAttribute('data-tooltip'),
+    'Bring the real window back to edit. It shows in shares while it is out.');
+  await touch.dispatchEvent('pointerover');
+  assert.equal(await page.locator('#tooltip').textContent(), await touch.getAttribute('data-tooltip'));
+  await activate(touch);
+  await state(false, true);
+  const calls = await page.evaluate(() => window.__PINGLEAM_MOCK__.callLog.filter(
+    ({ cmd }) => ['set_off_record', 'touch_source'].includes(cmd)));
+  assert.deepEqual(calls, [
+    { cmd: 'set_off_record', args: { hwnd: 1, on: true } },
+    { cmd: 'touch_source', args: { hwnd: 1 } }
+  ]);
+  // Only the board's later event can confirm resumption after editing.
+  await page.evaluate(async () => {
+    const rows = await window.__TAURI__.core.invoke('list_pinned');
+    rows[0].offRecord = true;
+    window.__PINGLEAM_MOCK__.setRows(rows);
+  });
+  await state(true, true);
+  await activate(toggle);
+  await state(false, true);
+  assert.equal(await row.locator('.opacity-value').textContent(), '57%');
+  await activate(toggle);
+  await state(true, true);
+  await activate(through);
+  await state(true, false);
+  // Losing the host is an event, not a user toggle. A failed restart must
+  // leave the indicator off and show the command error.
+  await page.evaluate(async () => {
+    const rows = await window.__TAURI__.core.invoke('list_pinned');
+    rows[0].offRecord = false;
+    window.__PINGLEAM_MOCK__.setRows(rows);
+    window.failNextHostChange = true;
+  });
+  await state(false, false);
+  await activate(toggle);
+  await state(false, false);
+  assert.equal(await page.locator('#toast-text').textContent(), 'Host unavailable');
+  await activate(page.locator('#toast-close'));
+  await activate(toggle);
+  await state(true, false);
+}
+
 async function check(page, { label, width }, theme) {
   await page.setViewportSize({ width, height: 300 });
   const url = pathToFileURL(path.resolve(__dirname, '../index.html'));
   url.search = new URLSearchParams({ view: label, theme, acrylic: 'preview' });
   await page.goto(url.href);
+  // The test harness emitted a stopped-host event while returning an older
+  // list_pinned snapshot with Off-record on in row two.
+  assert.equal(await page.locator('.off-record').nth(1).getAttribute('aria-checked'), 'false');
   const rows = await page.evaluate(() => window.__TAURI__.core.invoke('list_pinned'));
   const size = async count => {
     const content = await page.evaluate(({ count, rows }) => {
@@ -25,22 +101,26 @@ async function check(page, { label, width }, theme) {
       return {
         overflow: panel.scrollWidth > innerWidth || panel.scrollHeight > innerHeight,
         scrolling: list.scrollHeight > list.clientHeight,
-        preview: !!document.querySelector('.off-record')
+        switches: panel.querySelectorAll('.off-record[role="switch"]').length
       };
     });
-    assert.deepEqual(bounds, { overflow: false, scrolling: content > 560, preview: false });
+    assert.deepEqual(bounds, { overflow: false, scrolling: content > 560, switches: count });
     return content;
   };
 
   const empty = await size(0);
   const single = await size(1);
   const pair = await size(2);
+  assert.deepEqual(await page.locator('.off-record').evaluateAll(
+    buttons => buttons.map(el => el.getAttribute('aria-checked'))), ['false', 'true']);
+  assert.equal(await page.locator('.touch-btn:visible').count(), 1);
   const triple = await size(3);
   assert(empty < single && single < pair);
   assert.equal(triple - pair, pair - single);
   assert(await size(18) > 560);
   assert.equal(await size(1), single);
   assert(await page.locator('html').evaluate(el => el.classList.contains('acrylic')));
+  await checkHostControls(page);
 
   for (const anchor of await page.locator('.panel:not([hidden]) [data-tooltip]:visible').all()) {
     await anchor.dispatchEvent('pointerover');
@@ -64,7 +144,28 @@ async function check(page, { label, width }, theme) {
     const page = await browser.newPage({ reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', error => errors.push(error));
-    await page.addInitScript({ path: path.resolve(__dirname, '../dev-mock.js') });
+    const mock = require('node:fs').readFileSync(path.resolve(__dirname, '../dev-mock.js'), 'utf8');
+    await page.addInitScript({ content: mock + `
+      const invoke = window.__TAURI__.core.invoke;
+      let startup = true;
+      window.__TAURI__.core.invoke = async (cmd, args) => {
+        if (cmd === 'list_pinned' && startup) {
+          startup = false;
+          const snapshot = await invoke(cmd, args);
+          window.__PINGLEAM_MOCK__.emit('pins-changed', snapshot.map(row => ({ ...row, offRecord: false })));
+          return snapshot;
+        }
+        if (cmd === 'set_off_record' && window.failNextHostChange) {
+          window.failNextHostChange = false;
+          throw new Error('Host unavailable');
+        }
+        if (cmd === 'set_off_record' && window.delayNextHostChange) {
+          window.delayNextHostChange = false;
+          await new Promise(resolve => { window.releaseHostChange = resolve; });
+        }
+        return invoke(cmd, args);
+      };
+    ` });
     await page.addInitScript(() => localStorage.setItem('pingleam.onboardingDone', '1'));
     for (const theme of ['dark', 'light']) {
       for (const config of windows) await check(page, config, theme);

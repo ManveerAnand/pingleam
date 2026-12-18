@@ -205,6 +205,25 @@ fn pin_persists_before_apply_and_unpin_restores_exact_state() {
 }
 
 #[test]
+fn opacity_during_touch_keeps_the_source_editable_and_remembers_click_through() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(101, FakeWindow::plain(42, "notepad.exe", "Notepad", 0));
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(101).unwrap();
+    board.toggle(101).unwrap();
+    board.pins[0].editing = true;
+    board.step(101, false).unwrap();
+    assert_eq!(shared.borrow().windows[&101].ex_style & EX_TRANSPARENT, 0);
+    assert_eq!(shared.borrow().windows[&101].alpha, Some(191));
+    assert!(board.pins()[0].effect.click_through);
+    board.set_off_record(101, false).unwrap();
+    assert_ne!(shared.borrow().windows[&101].ex_style & EX_TRANSPARENT, 0);
+}
+
+#[test]
 fn crash_restore_restores_matching_windows_and_clears_journal() {
     let shared = Rc::new(RefCell::new(Shared::default()));
     // Window was left topmost, layered, and click-through when the previous process crashed.
