@@ -1275,7 +1275,12 @@ Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls 
 
 **Verified** (headless Playwright, CSP from `_headers`): axe 0, no console errors, no overflow at 1440, 390, 360, 1920 and
 768 in both themes (42 page/theme/size runs); JSON-LD parses; local Lighthouse mobile 99 ×4 (a first run read 71 while the
-machine was at 100 % CPU, so measure when quiet). Live preview results are in the next lines.
+machine was at 100 % CPU, so measure when quiet).
+**Live preview** (<https://preview.pingleam.pages.dev>, branch `preview`): axe 0 on `/`, `/privacy`, `/nope` at 1440 and 390
+in both themes, no console or request errors; `og.png` serves 200. Lighthouse mobile raw runs, all with accessibility 100 and
+best practices 100: 77, 83, 85 (PC at 100 % CPU, TBT 590–1090 ms), then once quiet 90, 72, 100, 100, 100, 100, 95 (TBT
+420, 2110, 60, 60, 60, 20, 270 ms). LCP 1.1–1.5 s and CLS 0 in every run, so the dips are TBT spikes from other work on the
+machine; the same code scores 99 ×4 locally. Desktop 99. SEO 69 is the preview's `noindex` only.
 
 **Not verified / open**
 - The FAQ says apps running as administrator can't be pinned. Whether PinGleam started as administrator can pin them is
