@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Magnetic Lift</title>
+  <defs>
+    <linearGradient id="alloy" x2="0" y2="1">
+      <stop stop-color="#888"/>
+      <stop offset=".53" stop-color="#777"/>
+      <stop offset="1" stop-color="#444"/>
+    </linearGradient>
+  </defs>
+  <rect x="74" y="87" width="876" height="194" rx="59" fill="url(#alloy)"/>
+  <path fill="#fff" d="M163 156H222V215H163ZM261 156H320V215H261Z"/>
+  <path fill="url(#alloy)" d="M153 379H375V573A137 137 0 0 0 649 573V379H871V573A359 359 0 0 1 153 573Z"/>
+  <path fill="#aaa" d="M153 379H375V504H153ZM649 379H871V504H649Z"/>
+  <path fill="#eee" d="M153 379H375V414H153ZM649 379H871V414H649Z"/>
+  <path fill="#fff" opacity=".36" d="M189 581A320 320 0 0 0 512 896A363 363 0 0 1 189 581Z"/>
+</svg>

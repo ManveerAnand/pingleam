@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Open Sight</title>
+  <circle cx="512" cy="512" r="458" fill="#171513" stroke="#fff4d8" stroke-width="24"/>
+  <g fill="none" stroke="#fff4d8" stroke-width="68" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M262 334V259H378M646 259H762V334M762 690V765H646M378 765H262V690"/>
+    <path d="M211 512Q512 198 813 512Q512 826 211 512Z"/>
+  </g>
+  <circle cx="512" cy="512" r="87" fill="#fff4d8"/>
+</svg>

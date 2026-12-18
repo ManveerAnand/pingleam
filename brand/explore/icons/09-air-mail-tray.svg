@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Air Mail tray</title>
+  <path fill="white" stroke="#2c1b0f" stroke-linejoin="round" d="M6 7Q0 1 1 6L2.5 8Q1 10 6 11ZM10 6Q16 0 15 5L13.5 7Q15 9 10 10Z"/>
+  <path fill="#ffda30" stroke="#2c1b0f" stroke-linejoin="round" d="M4 5l7-1 1 7-2 2-5 1Z"/>
+  <path stroke="#2c1b0f" stroke-width="1.4" d="M6 8l4-.6"/>
+</svg>

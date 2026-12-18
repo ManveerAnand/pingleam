@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Air Mail</title>
+  <defs>
+    <path id="wing" d="M327 415C179 398 85 227 63 316Q41 404 150 468C43 459 86 577 205 578C132 620 230 693 349 604Z"/>
+    <path id="note" d="M281 268H743V636L590 789H281Z"/>
+    <g id="badge">
+      <use href="#wing"/>
+      <use href="#wing" transform="translate(1024) scale(-1 1)"/>
+      <use href="#note"/>
+    </g>
+  </defs>
+  <g transform="rotate(-9 512 512)" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#badge" stroke="#fff7db" stroke-width="98"/>
+    <use href="#badge" fill="#fff" stroke="#261a13" stroke-width="42"/>
+    <use href="#note" fill="#ffde40" stroke="#261a13" stroke-width="42"/>
+    <path d="M590 789V636H743Z" fill="#ff7824" stroke="#261a13" stroke-width="42"/>
+    <path d="M392 426H632M392 529H550" stroke="#261a13" stroke-width="48"/>
+  </g>
+</svg>

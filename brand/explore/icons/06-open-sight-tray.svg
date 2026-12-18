@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Open Sight tray</title>
+  <circle cx="8" cy="8" r="7.5" fill="#171513" stroke="#fff4d8"/>
+  <path fill="#fff4d8" fill-rule="evenodd" d="M3 8Q8 1.5 13 8Q8 14.5 3 8ZM6.5 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0Z"/>
+</svg>

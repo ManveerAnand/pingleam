@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Wisp Loop</title>
+  <defs>
+    <linearGradient id="wind" x1=".1" y1=".9" x2=".95" y2=".3">
+      <stop stop-color="#006544"/>
+      <stop offset=".52" stop-color="#00b86c"/>
+      <stop offset="1" stop-color="#99e923"/>
+    </linearGradient>
+  </defs>
+  <path fill="#005538" d="M89 523C-1 205 630 -15 880 153C694 105 347 237 259 422Q219 533 373 579Z"/>
+  <path fill="#11bf72" d="M139 397Q139 318 218 318H690Q769 318 769 397V657L593 775H165Q139 759 139 713Z"/>
+  <path fill="#b2ffd7" d="M215 478H694V680L622 715H215Z"/>
+  <path fill="#edffe5" d="M210 380H351V420H210Z"/>
+  <path fill="#005538" opacity=".6" d="M139 635Q362 857 769 498V660L600 774H165Q139 759 139 713Z"/>
+  <path fill="url(#wind)" d="M89 523C201 927 1077 423 880 153C1230 531 473 1079 169 809Q57 715 89 523Z"/>
+  <path fill="#87f348" d="M100 556Q259 866 817 477Q336 934 100 556Z"/>
+</svg>

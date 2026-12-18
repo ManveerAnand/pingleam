@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Magnetic Lift tray</title>
+  <rect x="1" y="1" width="14" height="3" rx="1" fill="#838383"/>
+  <path fill="#fff" d="M3 2h2v1H3z"/>
+  <path fill="#818181" d="M2 6h4v3a2 2 0 0 0 4 0V6h4v3A6 6 0 0 1 2 9Z"/>
+  <path fill="#bbb" d="M2 6h4v2H2zm8 0h4v2h-4Z"/>
+</svg>

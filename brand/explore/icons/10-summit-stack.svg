@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Summit Stack</title>
+  <g stroke-linejoin="round" stroke-width="76">
+    <path stroke="#721748" fill="#721748" d="M110 681L512 477 914 681 512 885Z"/>
+    <path stroke="#e23c60" fill="#e23c60" d="M110 507L512 303 914 507 512 711Z"/>
+    <path stroke="#ff9676" fill="#ff9676" d="M110 333L512 129 914 333 512 537Z"/>
+  </g>
+  <path fill="#761243" d="M512 193L727 372H603V459H421V372H297Z"/>
+</svg>

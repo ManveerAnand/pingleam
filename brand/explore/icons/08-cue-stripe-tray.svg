@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Cue Stripe tray</title>
+  <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="#242622" stroke="#aeb29e"/>
+  <path fill="#c2c8b8" d="M5 4h6v1H5zm0 7h6v1H5z"/>
+  <path fill="#c0fa26" d="M2 5l4 3-4 3zm5 2h7v2H7z"/>
+</svg>

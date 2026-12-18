@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" shape-rendering="crispEdges">
+  <title>Bonfire Kite</title>
+  <g transform="scale(32)">
+    <path fill="#401a21" d="M19 1h5v3h2v3h2v3h2v5h-2v2h-3v2h-3v2h-3v2h-4v3h-3v2H8v2H2v-4h5v-2h4v-2h1v-2h-2v-2H8v-2H6v-2H4v-2H2V8h3V7h3V6h3V5h3V4h3V3h2z"/>
+    <path fill="#ffcc35" d="M19 4h3v2h-2v2h-2v2h-2v2h-2v-1h-4v-1H6V9h3V8h3V7h3V6h3V5h1z"/>
+    <path fill="#fff4a1" d="M17 6h2v1h-2v1h-3v1h-3V8h2V7h4z"/>
+    <path fill="#ff8222" d="M22 6h2v3h2v3h2v2h-6v-1h-5v-2h2V9h2V7h1z"/>
+    <path fill="#fa4c24" d="M6 11h4v1h4v2h-1v3h-1v1h-2v-2H8v-2H6z"/>
+    <path fill="#ffab16" d="M15 14h5v1h5v1h-3v2h-3v2h-3v1h-2v-4h1z"/>
+    <path fill="#ff5834" d="M13 22h1v3h-3v2H7v2H3v-2h4v-2h4v-2h2z"/>
+    <path fill="#401a21" d="M3 21h4v2h2v2h3v2h2v4h-4v-2H8v-2H5v-2H3z"/>
+    <path fill="#ffad14" d="M4 22h2v1h1v2H5v-1H4zm6 5h2v1h1v2h-2v-1h-1z"/>
+  </g>
+</svg>

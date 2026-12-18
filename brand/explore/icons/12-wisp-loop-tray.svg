@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Wisp Loop tray</title>
+  <path fill="#059456" d="M1 9Q-1 1 14 2Q6 3 4 6Z"/>
+  <rect x="2" y="5" width="10" height="7" rx="1.5" fill="#08ae65"/>
+  <path fill="#bfffd6" d="M3 7h8v4H3Z"/>
+  <path fill="#059456" d="M1 8C3 15 16 7 14 2C20 11 0 20 1 8Z"/>
+  <path fill="#b0ef43" d="M1 8Q5 14 14 6Q5 16 1 8Z"/>
+</svg>

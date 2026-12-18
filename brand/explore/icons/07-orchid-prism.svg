@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Orchid Prism</title>
+  <defs>
+    <radialGradient id="sun" cx=".32" cy=".26" r=".78">
+      <stop stop-color="#fff5be"/>
+      <stop offset=".43" stop-color="#ffbd4c"/>
+      <stop offset=".84" stop-color="#ff7d2f"/>
+      <stop offset="1" stop-color="#e64632"/>
+    </radialGradient>
+    <linearGradient id="edge" x2=".3" y2="1">
+      <stop stop-color="#ad63ee"/>
+      <stop offset=".2" stop-color="#f4baff"/>
+      <stop offset=".7" stop-color="#812dc7"/>
+      <stop offset="1" stop-color="#591486"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="1" x2=".9" y2="0">
+      <stop stop-color="#8631ca" stop-opacity=".97"/>
+      <stop offset=".51" stop-color="#cd78ff" stop-opacity=".54"/>
+      <stop offset="1" stop-color="#ebc1ff" stop-opacity=".89"/>
+    </linearGradient>
+    <linearGradient id="lip" x2=".6" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".55" stop-color="#fbcbff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".28"/>
+    </linearGradient>
+  </defs>
+  <circle cx="698" cy="665" r="271" fill="url(#sun)"/>
+  <g transform="matrix(1 -.19 0 1 0 96)">
+    <rect x="108" y="217" width="729" height="606" rx="121" fill="none" stroke="url(#edge)" stroke-width="44"/>
+    <rect x="62" y="186" width="738" height="602" rx="112" fill="url(#glass)" stroke="#9f55dc" stroke-width="15"/>
+    <rect x="73" y="197" width="716" height="580" rx="103" fill="none" stroke="url(#lip)" stroke-width="13"/>
+    <path fill="#fff" opacity=".18" d="M84 575V302Q84 210 179 210H569Z"/>
+    <path fill="#fff" d="M156 295a33 33 0 1 0 66 0 33 33 0 1 0-66 0Zm104 0a33 33 0 1 0 66 0 33 33 0 1 0-66 0Z"/>
+  </g>
+</svg>

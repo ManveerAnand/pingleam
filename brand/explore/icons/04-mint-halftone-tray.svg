@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <title>Mint Halftone tray</title>
+  <path fill="#073d30" d="M9 1h4v1h1v1h1v4h-1v1h-1v6H1V4h6V3h1V2h1z"/>
+  <path fill="#ffdf41" d="M9 2h4v1h1v4h-1V4H8V3h1z"/>
+  <path fill="#7ef5b4" d="M2 5h10v8H2z"/>
+  <path fill="#cbfc52" d="M7 5h5v4H9V8H8V7H7z"/>
+  <path fill="#00815b" d="M11 8h1v1h-1zm-1 1h1v1h-1zm-1 1h1v1H9zm2 0h1v1h-1zm-3 1h1v1H8zm2 0h1v1h-1zm-3 1h1v1H7zm2 0h1v1H9zm2 0h1v1h-1z"/>
+  <path fill="#f3ffe3" d="M3 6h3v1H4v1H3z"/>
+</svg>

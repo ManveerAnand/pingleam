@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Orchid Prism tray</title>
+  <circle cx="11" cy="10.5" r="4.5" fill="#ff9635"/>
+  <path fill="#b066ec" stroke="#7636ac" d="M2.5 3.5l8-2q2-.5 2 1.5v6q0 1.5-2 2l-8 2q-1 .25-1-1.5v-6q0-1.75 1-2Z"/>
+  <path fill="#ffb1b0" d="M7 11.4A4 4 0 0 1 12 6.6V9q0 1-1.5 1.5Z"/>
+  <path stroke="white" stroke-width="1.5" stroke-linecap="round" d="M3.5 5.5l2-.5"/>
+</svg>

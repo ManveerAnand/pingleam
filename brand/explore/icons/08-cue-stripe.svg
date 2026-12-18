@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Cue Stripe</title>
+  <rect x="106" y="95" width="812" height="834" rx="194" fill="#242622" stroke="#90947f" stroke-width="12"/>
+  <path stroke="#999f8e" stroke-width="52" stroke-linecap="round" d="M326 264H701M326 380H579M326 644H701M326 760H504"/>
+  <path fill="#c0fa26" d="M20 417L175 512 20 607ZM301 448H911A64 64 0 0 1 911 576H301A64 64 0 0 1 301 448Z"/>
+  <path fill="#22251b" d="M300 490H734V534H300Z"/>
+</svg>
