@@ -1,13 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(debug_assertions)]
+mod capture;
 mod core;
 mod icon;
+mod picker;
 mod shell;
 mod store;
 mod win;
 
 fn main() {
+    use tauri::Manager;
     tauri::Builder::default()
+        .manage(picker::Picker::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             shell::show(app)
         }))
@@ -19,7 +24,12 @@ fn main() {
             shell::unpin,
             shell::unpin_all,
             shell::pin_foreground,
-            shell::product_name
+            shell::product_name,
+            shell::get_hotkeys,
+            shell::hide_flyout,
+            shell::open_main,
+            picker::start_picker,
+            picker::finish_picker
         ])
         .setup(|app| {
             if let Err(e) = shell::setup(app.handle()) {
@@ -31,6 +41,9 @@ fn main() {
         .on_window_event(|w, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                if w.label().starts_with("picker-") {
+                    picker::cancel(w.app_handle());
+                }
                 let _ = w.hide();
             }
         })

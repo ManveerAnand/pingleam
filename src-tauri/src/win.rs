@@ -1,11 +1,31 @@
 use crate::core::{Effect, Hwnd, Original, Result, Windows};
 use windows::{
-    Win32::{Foundation::*, Security::*, System::Threading::*, UI::WindowsAndMessaging::*},
+    Win32::{
+        Foundation::*, Graphics::Dwm::*, Security::*, System::Threading::*,
+        UI::WindowsAndMessaging::*,
+    },
     core::{Error, HSTRING, PWSTR},
 };
 
 pub struct Desktop;
-const ADMIN: &str = "This app runs as administrator or restricts access. Cannot change it.";
+const ADMIN: &str = "This app runs as administrator or restricts access. PinGleam can't change it.";
+
+pub fn corners(h: HWND, round: bool) {
+    let style = if round {
+        DWMWCP_ROUND
+    } else {
+        DWMWCP_DONOTROUND
+    };
+    // Windows 10 and older builds ignore this. Leave the CSS corners intact.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            h,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&raw const style).cast(),
+            size_of_val(&style) as u32,
+        );
+    }
+}
 
 fn failure(e: Error) -> String {
     if e.code() == E_ACCESSDENIED {
@@ -20,6 +40,42 @@ pub fn handle(id: Hwnd) -> HWND {
 
 pub fn foreground() -> Hwnd {
     unsafe { GetForegroundWindow().0 as usize }
+}
+
+pub fn visible(id: Hwnd) -> bool {
+    unsafe { IsWindowVisible(handle(id)).as_bool() }
+}
+
+// WebView2 can consume Escape before the DOM handler after the tray window
+// regains focus. Handle it on this controller only, without a global shortcut.
+pub fn flyout_escape(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use webview2_com::{
+        AcceleratorKeyPressedEventHandler,
+        Microsoft::Web::WebView2::Win32::COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
+    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+    let id = window.hwnd()?.0 as usize;
+    window.with_webview(move |view| unsafe {
+        let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            if let Some(args) = args {
+                let mut key = 0;
+                let mut kind = Default::default();
+                args.VirtualKey(&mut key)?;
+                args.KeyEventKind(&mut kind)?;
+                if key == VK_ESCAPE.0 as u32 && kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                    args.SetHandled(true)?;
+                    PostMessageW(Some(handle(id)), WM_CLOSE, WPARAM(0), LPARAM(0))?;
+                }
+            }
+            Ok(())
+        }));
+        if let Err(e) = view
+            .controller()
+            .add_AcceleratorKeyPressed(&handler, &mut 0)
+        {
+            eprintln!("Flyout keyboard handler: {e}");
+        }
+    })
 }
 
 pub fn title(id: Hwnd) -> String {
@@ -135,23 +191,55 @@ fn layer(h: HWND) -> Result<(u32, u8, u32)> {
     Ok((key.0, alpha, flags.0))
 }
 
+fn eligible(pid: u32, class: &str, own_pid: u32) -> bool {
+    pid != 0
+        && pid != own_pid
+        && !matches!(
+            class,
+            "" | "Progman"
+                | "WorkerW"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "NotifyIconOverflowWindow"
+                | "TopLevelWindowForOverflowXamlIsland"
+                | "#32768"
+                | "tooltips_class32"
+                | "Windows.UI.Core.CoreWindow"
+        )
+}
+
 pub fn targetable(id: Hwnd) -> bool {
     let h = handle(id);
     let (pid, class_name) = identity(h);
-    !(pid == 0
-        || pid == std::process::id()
-        || class_name.is_empty()
-        || matches!(
-            class_name.as_str(),
-            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "#32768"
-        )
-        || unsafe {
-            h == GetDesktopWindow()
-                || h == GetShellWindow()
-                || GetAncestor(h, GA_ROOT) != h
-                || !IsWindowVisible(h).as_bool()
-                || IsIconic(h).as_bool()
-        })
+    eligible(pid, &class_name, std::process::id())
+        && unsafe {
+            h != GetDesktopWindow()
+                && h != GetShellWindow()
+                && GetAncestor(h, GA_ROOT) == h
+                && IsWindowVisible(h).as_bool()
+                && !IsIconic(h).as_bool()
+        }
+}
+
+#[cfg(test)]
+#[test]
+fn filters_shell_and_own_windows_but_accepts_uwp_frame() {
+    for class in [
+        "",
+        "Progman",
+        "WorkerW",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "#32768",
+        "NotifyIconOverflowWindow",
+        "Windows.UI.Core.CoreWindow",
+    ] {
+        assert!(!eligible(1, class, 2), "{class}");
+    }
+    assert!(!eligible(0, "App", 2));
+    assert!(!eligible(2, "App", 2));
+    assert!(eligible(1, "ApplicationFrameWindow", 2));
+    assert!(eligible(1, "Notepad", 2));
 }
 
 impl Windows for Desktop {

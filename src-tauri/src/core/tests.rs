@@ -469,6 +469,16 @@ fn closed_window_pruned_and_failures_roll_back() {
 }
 
 #[test]
+fn older_hotkey_settings_keep_custom_bindings_and_default_picker() {
+    let mut json = serde_json::to_value(Settings::default()).unwrap();
+    json["hotkeys"].as_object_mut().unwrap().remove("picker");
+    json["hotkeys"]["pin"] = "Ctrl+Alt+F7".into();
+    let settings: Settings = serde_json::from_value(json).unwrap();
+    assert_eq!(settings.hotkeys.pin, "Ctrl+Alt+F7");
+    assert_eq!(settings.hotkeys.picker, "Ctrl+Alt+Shift+W");
+}
+
+#[test]
 fn settings_validation_rejects_bad_ranges() {
     assert!(Settings::default().validate().is_ok());
 

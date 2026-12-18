@@ -58,6 +58,12 @@ pub struct Hotkeys {
     pub decrease: String,
     pub toggle: String,
     pub unpin_all: String,
+    #[serde(default = "picker_key")]
+    pub picker: String,
+}
+
+fn picker_key() -> String {
+    "Ctrl+Alt+Shift+W".into()
 }
 
 impl Default for Settings {
@@ -74,6 +80,7 @@ impl Default for Settings {
                 decrease: "Ctrl+Alt+Shift+ArrowDown".into(),
                 toggle: "Ctrl+Alt+Shift+T".into(),
                 unpin_all: "Ctrl+Alt+Shift+Backspace".into(),
+                picker: picker_key(),
             },
         }
     }

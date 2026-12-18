@@ -4,7 +4,8 @@ Written 2026-12-18 from the Alter repo, to be copied into the new project's fold
 **Phase 0a and Phase 1 complete (G1 and G4 passed).** See [Spike results](#spike-results) and [Phase 1 core app](#phase-1-core-app).
 [docs/PLAN.md](docs/PLAN.md) supersedes the original Electron stack, phases and package commands below.
 
-Product name: **PinGleam** (owner decision 2026-12-18; code still says "Pinner" until Phase 2 renames it).
+Product name: **PinGleam** (owner decision 2026-12-18). See [Phase 2 desktop](#phase-2-desktop)
+for the current executable, window behavior and verification. Earlier sections record the original plans and checks.
 
 ## 1. The product in one paragraph
 
@@ -246,8 +247,8 @@ read via `shell::app_name()` (`app.config().product_name`). No mirror/capture-hi
 The frameless `main` window loads `index.html`. The frameless `flyout` loads
 `index.html?view=flyout`. Mark draggable areas with `data-tauri-drag-region`. Use
 `window.__TAURI__.window.getCurrentWindow().hide()` to dismiss main. The flyout hides on blur
-and Escape. The picker lives separately in `ui/picker/`. The additions below are the agreed
-interface for the concurrent UI port, with implementation and verification pending.
+and Escape. The picker lives separately in `ui/picker/`. Only its WebViews call the internal
+`finish_picker` command with a local click point or null for cancel. Main and flyout use the table below.
 
 Commands (`window.__TAURI__.core.invoke` / `@tauri-apps/api/core`):
 
@@ -323,12 +324,12 @@ cargo test --locked --test smoke -- --ignored --nocapture
 
 ### Gotchas
 
-- `tests/smoke.rs` requires an unlocked desktop and no already-running `window-pinner.exe` tray instance (single-instance
+- `tests/smoke.rs` requires an unlocked desktop and no already-running `pingleam.exe` tray instance (single-instance
   causes the test child to exit immediately).
 - In `SendInput` tests on Windows, arrow keys (`VK_UP`/`VK_DOWN`) must set `KEYEVENTF_EXTENDEDKEY` + scan codes, and
   background test runners need an input tap (`VK_MENU`) before `SetForegroundWindow` can claim focus.
-- `app.package_info().name` returns the Cargo package name (`window-pinner`), not `tauri.conf.json`'s `productName`
-  (`Pinner`). Always use `shell::app_name(app)` for user-facing strings.
+- `app.package_info().name` returns the lowercase Cargo package name (`pingleam`). Use
+  `shell::app_name(app)` for the display name (`PinGleam`).
 
 ### 07 Orchid Prism · 2026-12-18
 
@@ -343,3 +344,51 @@ with `cargo run --locked` and quit cleanly using the isolated test profile.
 **Owner check pending.** The tray icon is built but visually unverified in Windows. Open the hidden-icons
 flyout and check that the pane and circle look distinct, with white ink on dark or dark ink on light.
 The auto-hidden taskbar required foreground mouse control, so the live screenshot was skipped.
+
+## Phase 2 desktop
+
+**2026-12-18.** The executable is `pingleam.exe`, with product name **PinGleam** and identifier
+`dev.windowtools.pingleam`. The [UI contract](#tauri-commands--events-phase-2-ui-contract) is implemented.
+The board opens when the new settings file is first created. Left-click opens the compact tray flyout,
+sized at open for one to three cards. Longer lists scroll. Right-click keeps the native menu, including
+**Pick a window**. The picker also opens with **Ctrl+Alt+Shift+W**.
+
+- Both glass windows load after Rust registers the session. Keep `create: false` in their Tauri configs.
+  Otherwise WebView2 can invoke commands from the first page while building the second, before setup.
+  The flyout starts unfocused and gets focus when shown. The existing foreground poll backs up page blur.
+- At launch the app drains `%APPDATA%\dev.windowtools.pinning\restore.json` through the original identity
+  checks. Success leaves an empty journal. Failed entries stay retryable. The new profile has its own
+  settings and journal under `%APPDATA%\dev.windowtools.pingleam`. Smoke uses an isolated legacy subfolder.
+- Each monitor gets a temporary, topmost transparent WebView. When `WindowFromPoint` hits a picker,
+  Rust walks the windows behind it in z-order, ignoring hidden, cloaked and transparent windows.
+  Desktop, taskbar and the app's own panels stop selection. Each overlay draws the DWM frame
+  relative to its own physical origin and scale, with the chip on the pointer's monitor.
+  Escape, Cancel and right-click dismiss every overlay. Clicking resolves the target again.
+
+**Verified 2026-12-18.** `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+and `cargo test --locked` passed. The 12 unit tests include mixed-scale frame math with a negative
+monitor origin, shell and own-window filtering, UWP frame selection and older shortcut settings.
+`node --check` passed on both app and picker scripts. There is no UI package test runner.
+
+The interactive smoke test passed with capture (6.41 s) and without (5.32 s). Ctrl+Alt+Shift+W
+opened the picker. Escape and right-click cancelled, then a real simulated left-click pinned the fixture
+at alpha 204. Unpin restored ex-style `0x00040100`. The flyout hid on blur and on Escape after reopening.
+The flyout's WebView2 controller handles Escape locally because the page missed it on some reopens.
+DWM reported backdrop type 3 (acrylic) and corner preference 2 (round) on the flyout.
+Hotkey pin, opacity, click-through, kill/relaunch, simulated legacy recovery, unpin-all and clean exit
+all passed. Both journal paths cleared after restoration.
+
+**Visual checks.** The app's WebView2 captures show the [picker](ui/picker/shots/picker.png)
+and [flyout](ui/picker/shots/flyout.png) with the disposable smoke fixture at 150% scale.
+These are isolated WebView surfaces. The desktop and native compositor backdrop are outside the images.
+Set `$env:WINDOW_PIN_SHOTS = '1'` before the interactive smoke command to refresh both images.
+The test briefly moves the pointer to its own fixture, checks ownership before clicking, and restores
+the original position if the pointer has stayed there.
+
+**Built but not verified.** The smoke test opens the flyout through its Rust handler. Physical tray
+button clicks, placement against the actual tray icon, dragging, live mixed-DPI monitors, elevated
+targets and live UWP picker interaction still need hands-on checks. The picker uses rectangular hit
+testing behind its overlay, so an irregularly shaped window may be selected through a transparent hole.
+The board and first-run flow were not manually exercised in this Rust pass.
+
+**Next.** G5 is the owner's day of use. Keep mirror mode deferred to Phase 5 and the real share test.

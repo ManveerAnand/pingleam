@@ -1,6 +1,6 @@
 use crate::{
     core::{Board, Hwnd, Result, Settings},
-    icon,
+    icon, picker,
     store::Store,
     win::{self, Desktop},
 };
@@ -12,10 +12,10 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, Emitter, Manager,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition,
     image::Image,
     menu::{Menu, MenuItem, Submenu},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -92,6 +92,29 @@ pub fn product_name(app: AppHandle) -> String {
 }
 
 #[tauri::command]
+pub fn get_hotkeys(app: AppHandle) -> serde_json::Value {
+    let keys = &lock(&app).board.settings.hotkeys;
+    serde_json::json!({
+        "pin": keys.pin, "unpin": keys.unpin, "opacityUp": keys.increase,
+        "opacityDown": keys.decrease, "clickThrough": keys.toggle,
+        "unpinAll": keys.unpin_all, "picker": keys.picker
+    })
+}
+
+#[tauri::command]
+pub fn hide_flyout(app: AppHandle) -> Result<()> {
+    if let Some(w) = app.get_webview_window("flyout") {
+        w.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_main(app: AppHandle) {
+    show(&app);
+}
+
+#[tauri::command]
 pub fn list_pinned(app: AppHandle) -> Vec<Row> {
     lock(&app).rows()
 }
@@ -127,10 +150,17 @@ fn pin_previous(app: &AppHandle) -> Result<()> {
     change(app, |b| b.pin(id))
 }
 
+pub fn pin_picked(app: &AppHandle, id: Hwnd) {
+    if let Err(e) = change(app, |board| board.pin(id)) {
+        warn(app, &e);
+    }
+}
+
 fn menu(app: &AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     menu.append(&item("show", app_name(app))?)?;
+    menu.append(&item("pick", "Pick a window")?)?;
     menu.append(&item("pin", "Pin foreground")?)?;
     menu.append(&item("all", "Unpin all")?)?;
     for row in rows {
@@ -195,6 +225,7 @@ fn change(app: &AppHandle, f: impl FnOnce(&mut Pins) -> Result<()>) -> Result<()
 }
 
 pub fn show(app: &AppHandle) {
+    let _ = hide_flyout(app.clone());
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -202,7 +233,50 @@ pub fn show(app: &AppHandle) {
     }
 }
 
-fn warn(app: &AppHandle, e: &str) {
+fn show_flyout(
+    app: &AppHandle,
+    rect: tauri::Rect,
+    cursor: PhysicalPosition<f64>,
+) -> tauri::Result<()> {
+    let Some(w) = app.get_webview_window("flyout") else {
+        return Ok(());
+    };
+    // Fit one to three compact cards. Longer lists scroll inside the glass.
+    let count = lock(app).board.pins().len().clamp(1, 3);
+    let logical = LogicalSize::new(332., 216. + 80. * (count - 1) as f64);
+    w.set_size(logical)?;
+    if let Some(monitor) = w.monitor_from_point(cursor.x, cursor.y)? {
+        let scale = monitor.scale_factor();
+        let pos = rect.position.to_physical::<i32>(scale);
+        let size = rect.size.to_physical::<u32>(scale);
+        let (center, top, bottom) = if size.width == 0 || size.height == 0 {
+            (cursor.x as i32, cursor.y as i32, cursor.y as i32)
+        } else {
+            (
+                pos.x + size.width as i32 / 2,
+                pos.y,
+                pos.y + size.height as i32,
+            )
+        };
+        let area = monitor.work_area();
+        let gap = (10. * scale).round() as i32;
+        let tauri::PhysicalSize { width, height } = logical.to_physical::<i32>(scale);
+        let left = area.position.x + gap;
+        let upper = area.position.y + gap;
+        let right = area.position.x + area.size.width as i32 - width - gap;
+        let lower = area.position.y + area.size.height as i32 - height - gap;
+        let above = top - height - gap;
+        let y = if above >= upper { above } else { bottom + gap };
+        w.set_position(PhysicalPosition::new(
+            (center - width / 2).clamp(left, right.max(left)),
+            y.clamp(upper, lower.max(upper)),
+        ))?;
+    }
+    w.show()?;
+    w.set_focus()
+}
+
+pub fn warn(app: &AppHandle, e: &str) {
     eprintln!("{e}");
     if is_smoke_mode() {
         return;
@@ -223,6 +297,7 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
             Ok(())
         }
         "all" => change(app, Board::unpin_all),
+        "pick" => picker::start_picker(app.clone()),
         "pin" => pin_previous(app),
         "hotpin" => change(app, |b| b.pin(win::foreground())),
         _ => change(app, |b| {
@@ -250,6 +325,7 @@ fn hotkeys(app: &AppHandle, settings: &Settings) -> Result<()> {
         (&keys.increase, "up"),
         (&keys.decrease, "down"),
         (&keys.toggle, "toggle"),
+        (&keys.picker, "pick"),
     ] {
         app.global_shortcut()
             .on_shortcut(key.as_str(), move |app, _, event| {
@@ -305,6 +381,20 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         directory = dir.into();
     }
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    // Drain the previous identifier's journal independently. A successful restore
+    // clears it atomically. Failed entries stay there for the next launch.
+    let legacy = Store(if is_smoke_mode() {
+        directory.join("legacy")
+    } else {
+        directory.with_file_name("dev.windowtools.pinning")
+    });
+    let recovery = legacy
+        .load()
+        .and_then(|saved| Board::new(Desktop, legacy, Settings::default(), saved).unpin_all());
+    if let Err(e) = recovery {
+        warn(app, &e);
+    }
+    let first_run = !directory.join("settings.json").exists();
     let store = Store(directory.clone());
     let saved = store.load()?;
     let settings = store.settings();
@@ -321,14 +411,33 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         previous: None,
     }));
     let name = app_name(app);
-    if let Some(window) = app.get_webview_window("main") {
-        window.set_title(name).map_err(|e| e.to_string())?;
+    // WebView2 pumps messages while building the second window. Initialize Session
+    // before the first page can invoke list_pinned or get_hotkeys.
+    for config in &app.config().app.windows {
+        let window = tauri::WebviewWindowBuilder::from_config(app, config)
+            .and_then(|builder| builder.build())
+            .map_err(|e| e.to_string())?;
+        win::corners(window.hwnd().map_err(|e| e.to_string())?, true);
     }
     let initial = menu(app, &lock(app).rows()).map_err(|e| e.to_string())?;
     TrayIconBuilder::with_id("main")
         .icon(tray_icon().map_err(|e| e.to_string())?)
         .tooltip(name)
         .menu(&initial)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                rect,
+                position,
+                ..
+            } = event
+                && let Err(e) = show_flyout(tray.app_handle(), rect, position)
+            {
+                warn(tray.app_handle(), &e.to_string());
+            }
+        })
         .on_menu_event(|app, event| {
             let raw = event.id.as_ref();
             let (name, id) = raw
@@ -342,17 +451,48 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         .build(app)
         .map_err(|e| e.to_string())?;
     hotkeys(app, &settings)?;
+    if first_run && !is_smoke_mode() {
+        show(app);
+    }
+    let flyout = app
+        .get_webview_window("flyout")
+        .ok_or("Missing tray flyout")?;
+    let flyout_id = flyout.hwnd().map_err(|e| e.to_string())?.0 as usize;
+    win::flyout_escape(&flyout).map_err(|e| e.to_string())?;
     let app = app.clone();
     std::thread::spawn(move || {
         let smoke = is_smoke_mode();
         if smoke {
-            let _ = std::fs::write(directory.join("ready"), b"");
+            let _ = std::fs::write(directory.join("ready"), flyout_id.to_string());
         }
         loop {
             std::thread::sleep(Duration::from_millis(350));
             if smoke && directory.join("quit").exists() {
                 app.exit(0);
                 break;
+            }
+            // WebView2 can miss a blur when focus moves directly between native
+            // controls. Recheck against the foreground HWND on the existing tick.
+            if win::visible(flyout_id) && win::foreground() != flyout_id {
+                let _ = flyout.hide();
+            }
+            #[cfg(debug_assertions)]
+            if smoke && std::fs::remove_file(directory.join("show-flyout")).is_ok() {
+                let rect = app
+                    .tray_by_id("main")
+                    .and_then(|tray| tray.rect().ok().flatten())
+                    .unwrap_or_default();
+                let cursor = app.cursor_position().unwrap_or_default();
+                if let Err(e) = show_flyout(&app, rect, cursor) {
+                    eprintln!("{e}");
+                }
+            }
+            #[cfg(debug_assertions)]
+            if smoke && std::fs::remove_file(directory.join("capture-flyout")).is_ok() {
+                if let Err(e) = crate::capture::save(&flyout, &directory.join("flyout.png")) {
+                    eprintln!("{e}");
+                }
+                let _ = std::fs::write(directory.join("flyout-done"), b"");
             }
             let foreground = win::foreground();
             let update = {
