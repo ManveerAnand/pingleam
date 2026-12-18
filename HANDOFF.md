@@ -1,8 +1,8 @@
 # Handoff: window pinner (spin-off from Alter)
 
 Written 2026-12-18 from the Alter repo, to be copied into the new project's folder as its first `HANDOFF.md`.
-**Nothing in this document has been run.** The Windows API facts below are from Microsoft's documentation and
-experience; the "Step 0 spike" exists to prove or kill each one before any UI is built.
+**Phase 0a complete.** See [Spike results](#spike-results) for measured Windows behavior.
+[docs/PLAN.md](docs/PLAN.md) supersedes the original Electron stack, phases and package commands below.
 
 Working name: **Pinner** (owner to rename).
 
@@ -172,3 +172,48 @@ without Accessibility permission, and no foreign-window capture exclusion), inst
   one plan, update HANDOFF.md and commit at the end of every step), and the scaffold.
 - Handoff protocol, same as Alter: `pnpm typecheck && pnpm test` before every commit, `pnpm smoke` when windows or
   pinning change; update HANDOFF.md (verified / not verified / next / gotchas); commit with a plain message.
+
+## Spike results
+
+**Verified 2026-12-18 · G1 passed on 4/4 installed targets.** Windows 11 build 26300, Rust 1.95 MSVC,
+`windows` 0.62.2. The [standalone probe](spike/README.md) ran against separate disposable windows.
+Notepad used a 300-line text file, Edge a local page with the same text, Obsidian a temporary vault
+and note, and Calculator its UWP `ApplicationFrameWindow`. Neither SumatraPDF nor Acrobat was found
+in the installed-app lists, PATH or standard install locations. Neither PDF reader was tested.
+
+| Target | Ex-style in hex, original → pinned → restored | Topmost before/pin/after · alpha read | Click-through on → off (hex) · center hits before/on/off | Foreign WDA · GetLastError | Opaque host off / on | Layered host off / on | Wheel at source · child probe |
+|---|---|---|---|---|---|---|---|
+| Notepad | 00000110 → 00080118 → 00000110 | 0/1/0 · 128 | 00080138 → 00080118 · yes/no/yes | false · 5 | 98.5777% / 0% | 98.5777% / 0% | No 0% · Edit scrolled 6.4624% |
+| Calculator | 00200100 → 00280108 → 00200100 | 0/1/0 · 128 | 00280128 → 00280108 · yes/no/yes | false · 5 | 99.8693% / 0% | 99.8693% / 0% | No 0% · CoreWindow 0% |
+| Edge | 00200100 → 00280108 → 00200100 | 0/1/0 · 128 | 00280128 → 00280108 · yes/no/yes | false · 5 | 98.6626% / 0% | 98.6626% / 0% | No 0% · no child found at center |
+| Obsidian | 00000100 → 00080108 → 00000100 | 0/1/0 · 128 | 00080128 → 00080108 · yes/no/yes | false · 5 | 98.2227% / 0% | 98.2227% / 0% | No 0% · renderer scrolled 11.7454% on separate run |
+
+- Pinning used `HWND_TOPMOST` and `LWA_ALPHA` at 128/255. Readback measured alpha, not visual fidelity.
+  `WindowFromPoint` followed by `GetAncestor(GA_ROOT)` checked hit delivery without injecting clicks.
+  All four original ex-styles matched again after the mirror probes. Foreign
+  `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` returned access denied in every case.
+- Desktop `BitBlt(SRCCOPY | CAPTUREBLT)` sampled a 540 × 360 rectangle. **Off** is the percentage of
+  pixels differing from the empty gray host with the DWM thumbnail shown. **On** is the percentage
+  differing from the white window behind the protected host. A change means any RGB channel differs
+  by more than 16. Both hosts showed nonuniform thumbnails in the controls, read affinity 17 when
+  protected and yielded the backdrop in capture. Reverting to off reproduced the first control
+  with 0% change in the tabulated runs. The layered host used `WS_EX_LAYERED` and constant alpha 255.
+- `PostMessageW(WM_MOUSEWHEEL)` sent −360 then +360. Wheel percentages compare the opaque mirror
+  before and 850 ms after scrolling down. Idle drift and return deltas were 0% on the reported probes.
+  Top-level posts succeeded with no visible scroll. Calculator had no scrolling document. Obsidian's
+  `Chrome_RenderWidgetHostHWND` accepted the message when found, but it was not consistently available
+  at the center. The table uses the settled note for mirror measurements. Earlier loading frames varied.
+- The probe restored the target styles before testing mirrors. All disposable windows were closed.
+  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` passed in `spike/`
+  (2 pixel-comparison tests, 0 failures).
+
+**Built but not verified.** Zoom/Meet/Teams whole-screen share — **not run, needs owner**.
+The [manual check](spike/README.md#manual-share-check) offers longer frame holds. No live call,
+Windows.Graphics.Capture, elevated target, minimized source or per-pixel layered host was tested.
+
+**Next.** Phase 1 is a separate Rust/Tauri task. No application scaffold or product smoke test yet.
+Keep mirror UI deferred until the owner verifies real sharing and the app has its own capture test.
+
+**Gotchas.** Excluding the mirror leaves the real source visible wherever it is on the shared desktop.
+BitBlt results alone cannot establish what a meeting client transmits. Treat child wheel forwarding
+as app-specific. The probe's cleanup guard covers normal errors and unwinding, not forced termination.
