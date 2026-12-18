@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="#0B1220">
+  <defs>
+    <mask id="pin">
+      <rect width="100%" height="100%" fill="white"/>
+      <path transform="translate(8 8) rotate(35)" fill="black" d="M-3-4.5H3V-3L1.6-2.5V0L3.5 1V2H1L0.5 5H-0.5L-1 2H-3.5V1L-1.6 0V-2.5L-3-3Z"/>
+    </mask>
+  </defs>
+  <rect x="2" y="1" width="12" height="14" rx="2" mask="url(#pin)"/>
+</svg>

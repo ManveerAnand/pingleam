@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Pin cutout at 16–24 px</title>
+  <defs>
+    <linearGradient id="ice" x1=".2" y1="0" x2=".65" y2="1">
+      <stop stop-color="#95E9FF"/>
+      <stop offset=".36" stop-color="#3EB6FF"/>
+      <stop offset="1" stop-color="#005FCC"/>
+    </linearGradient>
+    <mask id="pin">
+      <rect width="16" height="16" fill="white"/>
+      <path transform="translate(8 8) rotate(35)" fill="black"
+            d="M-3-4.5H3V-3L1.6-2.5V0L3.5 1V2H1L.5 5H-.5L-1 2H-3.5V1L-1.6 0V-2.5L-3-3Z"/>
+    </mask>
+  </defs>
+  <rect x="2" y="1.3" width="12" height="13.4" rx="2.5" mask="url(#pin)" fill="url(#ice)"/>
+</svg>

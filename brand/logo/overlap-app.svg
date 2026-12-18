@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Overlap</title>
+  <defs>
+    <linearGradient id="sapphire" x1=".05" y1="0" x2=".66" y2=".9">
+      <stop stop-color="#49BDFF"/>
+      <stop offset=".4" stop-color="#006CE0"/>
+      <stop offset="1" stop-color="#003294"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".1" y1=".1" x2=".78" y2="1">
+      <stop stop-color="#F4F8FE"/>
+      <stop offset=".42" stop-color="#93E4FF"/>
+      <stop offset=".76" stop-color="#61B3FF"/>
+      <stop offset="1" stop-color="#006CE0"/>
+    </linearGradient>
+    <linearGradient id="frost" x1=".25" y1=".26" x2=".85" y2=".95">
+      <stop stop-color="#A2D7FF"/>
+      <stop offset=".64" stop-color="#F4F8FE"/>
+      <stop offset="1" stop-color="#A5D9FF"/>
+    </linearGradient>
+    <linearGradient id="intersection" x1=".12" y1=".07" x2=".9" y2=".94">
+      <stop stop-color="#BAF7FF"/>
+      <stop offset=".44" stop-color="#56C2FF"/>
+      <stop offset=".87" stop-color="#218FFF"/>
+      <stop offset="1" stop-color="#69ECFF"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".1" y1=".1" x2=".83" y2=".95">
+      <stop stop-color="white"/>
+      <stop offset=".52" stop-color="#FFFFFF" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#DCFCFF"/>
+    </linearGradient>
+    <filter id="contact" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <rect id="back" x="90" y="90" width="640" height="640" rx="144"/>
+    <rect id="front" x="294" y="294" width="640" height="640" rx="144"/>
+    <rect id="face" x="304" y="302" width="617" height="598" rx="134"/>
+    <clipPath id="glass"><use xlink:href="#face"/></clipPath>
+  </defs>
+
+  <use xlink:href="#back" fill="#00265E" transform="translate(4 18)" opacity=".3" filter="url(#contact)"/>
+  <use xlink:href="#back" fill="#0037AD"/>
+  <rect x="91" y="90" width="638" height="613" rx="143" fill="url(#sapphire)"/>
+  <rect x="97" y="96" width="626" height="599" rx="137" fill="none" stroke="url(#rim)" stroke-width="6" opacity=".72"/>
+
+  <use xlink:href="#front" fill="#00235C" opacity=".48" filter="url(#contact)" transform="translate(2 14)"/>
+  <use xlink:href="#front" fill="url(#edge)"/>
+  <use xlink:href="#face" fill="url(#frost)"/>
+  <g clip-path="url(#glass)">
+    <use xlink:href="#back" fill="#218AFF" opacity=".55" filter="url(#contact)" transform="translate(9 7)"/>
+    <use xlink:href="#back" fill="url(#intersection)"/>
+    <path d="M300 724H584Q724 724 724 584V300" fill="none" stroke="#A8FAFF" stroke-width="10" opacity=".85"/>
+    <path d="M290 301H866C660 321 521 456 290 565Z" fill="white" opacity=".18"/>
+    <use xlink:href="#face" fill="none" stroke="url(#rim)" stroke-width="16"/>
+    <path d="M308 436Q316 311 440 306H665" stroke="white" stroke-width="7" fill="none"/>
+  </g>
+</svg>

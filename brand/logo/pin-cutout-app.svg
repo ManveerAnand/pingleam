@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Pin cutout</title>
+  <defs>
+    <linearGradient id="bevel" x1=".3" y1="0" x2=".5" y2="1">
+      <stop stop-color="#B8F4FF"/>
+      <stop offset=".39" stop-color="#56C2FF"/>
+      <stop offset=".88" stop-color="#006CE0"/>
+      <stop offset="1" stop-color="#0043B4"/>
+    </linearGradient>
+    <linearGradient id="ice" x1=".1" y1=".03" x2=".78" y2="1">
+      <stop stop-color="#DDF9FF"/>
+      <stop offset=".25" stop-color="#8EE5FF"/>
+      <stop offset=".49" stop-color="#56C2FF"/>
+      <stop offset=".9" stop-color="#1480F3"/>
+      <stop offset="1" stop-color="#5CD9FF"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".1" y1="0" x2=".66" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".6" stop-color="white" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#91EFFF"/>
+    </linearGradient>
+    <linearGradient id="recess" x1=".1" y1=".4" x2=".95" y2=".65">
+      <stop stop-color="#005FCC"/>
+      <stop offset=".45" stop-color="#003491"/>
+      <stop offset="1" stop-color="#006CE0"/>
+    </linearGradient>
+    <filter id="contact" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="19"/>
+    </filter>
+    <rect id="pane" x="146" y="88" width="732" height="848" rx="158"/>
+    <path id="pin" transform="translate(505 516) rotate(35)"
+          d="M-134-269H134Q159-269 159-244V-218Q159-202 144-195L106-178V-20
+             C106 7 202 28 202 85Q202 108 180 108H46L17 302Q15 318 0 318
+             T-17 302L-46 108H-180Q-202 108-202 85C-202 28-106 7-106-20V-178
+             L-144-195Q-159-202-159-218V-244Q-159-269-134-269Z"/>
+    <mask id="hole" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="white"/>
+      <use xlink:href="#pin" fill="black"/>
+    </mask>
+  </defs>
+
+  <g mask="url(#hole)">
+    <use xlink:href="#pane" fill="#002B71" opacity=".34" filter="url(#contact)" transform="translate(4 16)"/>
+    <use xlink:href="#pane" fill="url(#bevel)"/>
+    <rect x="152" y="90" width="717" height="807" rx="152" fill="url(#ice)"/>
+    <path d="M157 498V246Q157 95 309 95H717C510 144 326 420 157 498Z" fill="#F4F8FE" opacity=".18"/>
+    <rect x="159" y="97" width="703" height="793" rx="145" fill="none" stroke="url(#rim)" stroke-width="9"/>
+    <path d="M160 237Q171 100 312 98H532" fill="none" stroke="white" stroke-width="7" stroke-linecap="round"/>
+    <use xlink:href="#pin" transform="translate(0 -22)" stroke="#0052AE" stroke-width="20" opacity=".39" filter="url(#contact)"/>
+    <use xlink:href="#pin" transform="translate(0 -23)" stroke="white" stroke-width="14" stroke-linejoin="round"/>
+    <use xlink:href="#pin" transform="translate(0 -23)" fill="url(#recess)"/>
+    <use xlink:href="#pin" fill="none" stroke="url(#rim)" stroke-width="9"/>
+  </g>
+</svg>
