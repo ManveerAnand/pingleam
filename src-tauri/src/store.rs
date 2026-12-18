@@ -1,4 +1,4 @@
-use crate::core::{Journal, Original, Result, Settings};
+use crate::core::{Journal, Original, Pin, Recovery, Result, Settings};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
     fs::{self, File},
@@ -41,7 +41,7 @@ fn write(path: &Path, value: impl Serialize) -> Result<()> {
 }
 
 impl Store {
-    pub fn load(&self) -> Result<Vec<Original>> {
+    pub fn load(&self) -> Result<Vec<Recovery>> {
         Ok(read(&self.0.join("restore.json"))?.unwrap_or_default())
     }
     pub fn settings(&self) -> Result<Settings> {
@@ -60,6 +60,19 @@ impl Store {
 }
 impl Journal for Store {
     fn save(&self, entries: &[&Original]) -> Result<()> {
+        write(&self.0.join("restore.json"), entries)
+    }
+    fn save_pins(&self, pins: &[Pin]) -> Result<()> {
+        if pins.iter().all(|pin| pin.placement.is_none()) {
+            return self.save(&pins.iter().map(|p| &p.saved).collect::<Vec<_>>());
+        }
+        let entries: Vec<_> = pins
+            .iter()
+            .map(|p| Recovery {
+                saved: p.saved.clone(),
+                placement: p.placement,
+            })
+            .collect();
         write(&self.0.join("restore.json"), entries)
     }
 }
@@ -107,7 +120,7 @@ mod tests {
         };
         store.save(&[&entry]).unwrap();
         assert!(!dir.join("restore.tmp").exists());
-        assert_eq!(store.load().unwrap(), vec![entry]);
+        assert_eq!(store.load().unwrap(), vec![Recovery::from(entry)]);
 
         store.save(&[]).unwrap();
         assert!(store.load().unwrap().is_empty());

@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+#[path = "mirror.rs"]
+mod mirror;
+use mirror::{Mirror, Placement};
+
 #[cfg(test)]
 mod tests;
 
@@ -33,10 +37,37 @@ pub trait Windows {
     fn matches(&self, saved: &Original) -> bool;
     fn apply(&self, saved: &Original, effect: Effect) -> Result<()>;
     fn restore(&self, saved: &Original) -> Result<()>;
+    fn restore_placement(&self, saved: &Original, placement: &Placement) -> Result<()> {
+        mirror::restore(saved, placement)
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq)]
+pub struct Recovery {
+    #[serde(flatten)]
+    pub saved: Original,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Placement>,
+}
+
+impl From<Original> for Recovery {
+    fn from(saved: Original) -> Self {
+        Self {
+            saved,
+            placement: None,
+        }
+    }
 }
 
 pub trait Journal {
     fn save(&self, entries: &[&Original]) -> Result<()>;
+
+    fn save_pins(&self, pins: &[Pin]) -> Result<()> {
+        if pins.iter().any(|p| p.placement.is_some()) {
+            return Err("Cannot save Off-record placement.".into());
+        }
+        self.save(&pins.iter().map(|p| &p.saved).collect::<Vec<_>>())
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -102,6 +133,9 @@ impl Settings {
 pub struct Pin {
     pub saved: Original,
     pub effect: Effect,
+    pub placement: Option<Placement>,
+    mirror: Option<Mirror>,
+    editing: bool,
 }
 
 pub struct Board<W, J> {
@@ -112,12 +146,21 @@ pub struct Board<W, J> {
 }
 
 impl<W: Windows, J: Journal> Board<W, J> {
-    pub fn new(windows: W, journal: J, settings: Settings, saved: Vec<Original>) -> Self {
+    pub fn new(
+        windows: W,
+        journal: J,
+        settings: Settings,
+        saved: Vec<impl Into<Recovery>>,
+    ) -> Self {
         // Recovered entries exist only so failed restores remain retryable.
         let pins = saved
             .into_iter()
-            .map(|saved| Pin {
-                saved,
+            .map(Into::into)
+            .map(|entry| Pin {
+                saved: entry.saved,
+                placement: entry.placement,
+                mirror: None,
+                editing: false,
                 effect: Effect {
                     opacity: settings.default_opacity,
                     click_through: false,
@@ -146,8 +189,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
     }
 
     fn persist(&self) -> Result<()> {
-        self.journal
-            .save(&self.pins.iter().map(|p| &p.saved).collect::<Vec<_>>())
+        self.journal.save_pins(&self.pins)
     }
 
     pub fn prune(&mut self) -> Result<bool> {
@@ -157,7 +199,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
         if changed {
             self.persist()?;
         }
-        Ok(changed)
+        Ok(self.refresh_mirrors()? || changed)
     }
 
     pub fn pin(&mut self, hwnd: Hwnd) -> Result<()> {
@@ -170,7 +212,13 @@ impl<W: Windows, J: Journal> Board<W, J> {
             opacity: self.settings.default_opacity,
             click_through: false,
         };
-        self.pins.push(Pin { saved, effect });
+        self.pins.push(Pin {
+            saved,
+            effect,
+            placement: None,
+            mirror: None,
+            editing: false,
+        });
         if let Err(e) = self.persist() {
             self.pins.pop();
             return Err(e);
@@ -192,7 +240,12 @@ impl<W: Windows, J: Journal> Board<W, J> {
             self.prune()?;
             return Err("Window closed.".into());
         }
-        if let Err(e) = self.windows.apply(saved, effect) {
+        if let Some(host) = &self.pins[i].mirror {
+            // A failed slider change must never bring a parked source back into a share.
+            host.update(effect)?;
+        } else if self.pins[i].placement.is_some() {
+            return Err("Restore this window before changing its pin.".into());
+        } else if let Err(e) = self.windows.apply(saved, effect) {
             // Win32 can fail after just one of the style changes. Roll back the whole pin.
             return match self.unpin(hwnd) {
                 Ok(()) => Err(e),
@@ -229,9 +282,22 @@ impl<W: Windows, J: Journal> Board<W, J> {
     }
 
     fn restore_at(&mut self, i: usize) -> Result<()> {
-        let saved = &self.pins[i].saved;
+        let pin = &mut self.pins[i];
+        let saved = &pin.saved;
         if self.windows.matches(saved) {
-            self.windows.restore(saved)?;
+            // Even a rejected restore can bring the source back on screen.
+            // Stop claiming exclusion and keep the placement for a retry.
+            pin.mirror = None;
+            pin.editing = false;
+            let geometry = pin
+                .placement
+                .as_ref()
+                .map_or(Ok(()), |p| self.windows.restore_placement(saved, p));
+            if geometry.is_ok() {
+                pin.placement = None;
+            }
+            // Always attempt style repair even if the app rejected its saved size.
+            geometry.and(self.windows.restore(saved))?;
         }
         self.pins.remove(i);
         Ok(())

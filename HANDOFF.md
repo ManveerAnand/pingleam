@@ -224,7 +224,7 @@ as app-specific. The probe's cleanup guard covers normal errors and unwinding, n
 **Built, desktop behavior unverified.** `src-tauri/src/mirror.rs` implements option A. The source stays restored
 outside the full virtual desktop. Before moving it, the board saves physical bounds, normal workspace bounds and
 show state in the existing restore journal. Off, unpin, quit and startup recovery retry failed placement repairs.
-Each pin gets a borderless layered host with its own message pump, DWM thumbnail opacity, click-through, mapped
+Each Off-record pin gets a borderless layered host with its own message pump, DWM thumbnail opacity, click-through, mapped
 child wheel posts and resize tracking. Touch returns the real source for editing and suspends click-through.
 **The real window is visible to the share while editing.** The board attempts to resume on loss of focus.
 
@@ -267,7 +267,8 @@ fixtures and samples a small desktop region via BitBlt, including a separate unp
 live off-screen repaints. Parking is provisional. Neither parking nor alpha 1/255 could be measured this session.
 Test real apps, mixed DPI, maximized restore, wheel, click-through, crash recovery and a remote viewer in
 Meet/Zoom/Teams before release. An app or display change can put the source back on screen before the next
-350 ms board check. Separate windows, direct sharing of the source and non-OS capture are outside this control.
+350 ms board check. If a host stops, the board retains the placement for Unpin and warns that the source may
+be visible. Separate windows, direct sharing of the source and non-OS capture are outside this control.
 
 ## Phase 1 core app
 
