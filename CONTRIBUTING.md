@@ -70,7 +70,18 @@ Off-record changes also need a check with a remote viewer in a real meeting app.
 
 ### UI checks
 
-`node ui/tests/panels.cjs` runs headless checks of the board and flyout. It needs Playwright and Chromium. The landing page in `site/` has no build; see [site/README.md](site/README.md) to preview it.
+`node ui/tests/panels.cjs` runs headless checks of the board and flyout, `node ui/tests/a11y.cjs` runs axe-core and keyboard/High Contrast checks, and `node ui/tests/update-card.cjs` checks the update card and refreshes its screenshots in `ui/shots/update-card/`. They need Playwright and Chromium (plus `axe-core` for the accessibility suites). The landing page in `site/` has no build; see [site/README.md](site/README.md) to preview it.
+
+## Releasing
+
+Cut a release from a clean `main` branch using `release.ps1` at the repository root (Windows PowerShell 5.1 compatible):
+
+```powershell
+.\release.ps1 0.1.1 "Short summary of what changed." -DryRun
+.\release.ps1 0.1.1 "Short summary of what changed."
+```
+
+The script checks that `main` is clean and the tag does not exist locally or on `origin`, validates the Store MSIX version mapping (`(major+1).minor.patch.0` via `packaging/msix/version.ps1`), updates `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `CHANGELOG.md` as UTF-8 without BOM, runs `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked`, commits `Release vX.Y.Z`, tags `vX.Y.Z`, and pushes `main` and the tag atomically to `origin`. It prints a summary and asks `y/N` before making any change (`-Yes` skips the prompt; `-DryRun` changes nothing). Pushing the tag triggers `.github/workflows/release.yml` to build, sign, verify, and draft the GitHub Release and `latest.json`.
 
 ## Commits and pull requests
 

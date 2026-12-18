@@ -26,6 +26,11 @@ use windows::Win32::{
 #[derive(Default)]
 pub struct Picker(Mutex<Option<mpsc::Sender<Action>>>);
 
+#[cfg(not(feature = "store"))]
+pub fn active(app: &AppHandle) -> bool {
+    app.state::<Picker>().0.lock().unwrap().is_some()
+}
+
 #[derive(Deserialize)]
 pub struct Click {
     x: f64,
@@ -92,6 +97,8 @@ pub fn start_picker(app: AppHandle) -> Result<()> {
         }
         *active = Some(tx);
     }
+    #[cfg(not(feature = "store"))]
+    shell::updates::card::suspend(&app);
     // Building a WebView2 window in a synchronous command can deadlock the UI thread.
     std::thread::spawn(move || {
         let mut overlays = Vec::new();
@@ -100,6 +107,8 @@ pub fn start_picker(app: AppHandle) -> Result<()> {
             let _ = overlay.window.destroy();
         }
         *app.state::<Picker>().0.lock().unwrap() = None;
+        #[cfg(not(feature = "store"))]
+        shell::updates::card::resume(&app);
         match result {
             Ok(Some(id)) => shell::pin_picked(&app, id),
             Ok(None) => (),

@@ -66,9 +66,8 @@ $cargo = "$root\src-tauri\Cargo.toml"
 $metadata = cargo metadata --locked --no-deps --format-version 1 --manifest-path $cargo | ConvertFrom-Json
 if ($LASTEXITCODE) { throw 'Cannot read Cargo metadata.' }
 $version = $metadata.packages[0].version
-if ($version -notmatch '^([0-9]+)\.([0-9]+)\.([0-9]+)$') { throw 'Expected a stable Cargo version.' }
-# Store reserves the fourth field and does not allow a zero first field.
-$packageVersion = "$([int]$Matches[1] + 1).$($Matches[2]).$($Matches[3]).0"
+. "$PSScriptRoot\version.ps1"
+$packageVersion = Get-MsixPackageVersion $version
 $name = "PinGleam_${version}_x64"
 $out = "$PSScriptRoot\out\store"
 if ($DryRun) { $out = "$PSScriptRoot\out\test" }
@@ -89,7 +88,7 @@ try {
     }
     Copy-Item -LiteralPath "$($metadata.target_directory)\$target\release\pingleam.exe" -Destination $layout
     $binary = [Text.Encoding]::ASCII.GetString([File]::ReadAllBytes("$layout\pingleam.exe"))
-    if ($binary.Contains('Update and restart') -or $binary.Contains('/download/latest.json')) {
+    if ($binary.Contains('Update and restart') -or $binary.Contains('Check for updates') -or $binary.Contains('PinGleam update') -or $binary.Contains('/download/latest.json')) {
         throw 'Found the desktop updater in the Store binary.'
     }
     node "$PSScriptRoot\assets.mjs" "$layout\Assets"

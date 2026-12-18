@@ -20,13 +20,11 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     #[cfg(not(feature = "store"))]
-    let builder = builder
-        .plugin(
-            tauri_plugin_autostart::Builder::new()
-                .app_name("PinGleam")
-                .build(),
-        )
-        .plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder.plugin(
+        tauri_plugin_autostart::Builder::new()
+            .app_name("PinGleam")
+            .build(),
+    );
     builder
         .invoke_handler(tauri::generate_handler![
             panel::fit_panel,
@@ -41,6 +39,8 @@ fn main() {
             shell::pin_foreground,
             shell::product_name,
             shell::get_hotkeys,
+            #[cfg(not(feature = "store"))]
+            shell::updates::card::update_action,
             shell::hide_flyout,
             shell::open_support,
             shell::open_main,
@@ -68,6 +68,11 @@ fn main() {
                 api.prevent_close();
                 if w.label().starts_with("picker-") {
                     picker::cancel(w.app_handle());
+                }
+                #[cfg(not(feature = "store"))]
+                if w.label() == "update" {
+                    shell::updates::card::action(w.app_handle(), false);
+                    return;
                 }
                 let _ = w.hide();
             }

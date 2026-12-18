@@ -13,6 +13,12 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const params = new URLSearchParams(window.location.search);
+  if (params.get('view') === 'update') {
+    const script = document.createElement('script');
+    script.src = 'update.js';
+    document.body.replaceChildren(script);
+    return;
+  }
   const isFlyout = params.get('view') === 'flyout';
 
   const tauri = window.__TAURI__ || null;

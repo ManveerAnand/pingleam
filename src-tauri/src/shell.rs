@@ -20,23 +20,17 @@ use tauri::{
 #[cfg(not(feature = "store"))]
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-#[cfg(not(feature = "store"))]
-use tauri_plugin_updater::{Update, UpdaterExt};
 
 #[cfg(feature = "store")]
 mod msix;
+#[cfg(not(feature = "store"))]
+pub(crate) mod updates;
 
 /// Placeholder until the owner's account exists. Also in README, site, FUNDING.yml and docs.
 const SUPPORT_URL: &str = "https://buymeacoffee.com/manveeranand";
 
 type Pins = Board<Desktop, Store>;
 type State = Mutex<Session>;
-
-#[cfg(not(feature = "store"))]
-struct ReadyUpdate {
-    update: Update,
-    installer: Vec<u8>,
-}
 
 pub struct Session {
     board: Pins,
@@ -267,9 +261,7 @@ fn menu(app: &AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>> {
         None::<&str>,
     )?)?;
     #[cfg(not(feature = "store"))]
-    if app.try_state::<ReadyUpdate>().is_some() {
-        menu.append(&item("update", "Update and restart")?)?;
-    }
+    updates::append_item(app, &menu)?;
     menu.append(&item("support", "Support PinGleam")?)?;
     menu.append(&item("quit", "Quit")?)?;
     Ok(menu)
@@ -298,37 +290,6 @@ fn toggle_autostart(app: &AppHandle) -> Result<()> {
     // Re-read Windows even on failure so the checkmark follows the actual setting.
     refresh(app);
     result.map_err(|e| e.to_string())
-}
-
-#[cfg(not(feature = "store"))]
-async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
-    let updater = app
-        .updater_builder()
-        .timeout(Duration::from_secs(60))
-        .build()?;
-    if let Some(update) = updater.check().await? {
-        // The plugin verifies both the signature and the version before we offer it.
-        let installer = update.download(|_, _| {}, || {}).await?;
-        app.manage(ReadyUpdate { update, installer });
-        refresh(&app);
-    }
-    Ok(())
-}
-
-#[cfg(not(feature = "store"))]
-fn install_update(app: &AppHandle) -> Result<()> {
-    let Some(ready) = app.try_state::<ReadyUpdate>() else {
-        return Ok(());
-    };
-    // The Windows updater exits directly, bypassing RunEvent::Exit. Restore first
-    // and cancel the update if any window could not be restored.
-    change(app, Board::unpin_all)?;
-    if let Err(error) = ready.update.install(&ready.installer) {
-        // The plugin may already have removed the tray before ShellExecute failed.
-        report_fatal(app, &error.to_string());
-        app.exit(1);
-    }
-    Ok(())
 }
 
 fn change(app: &AppHandle, f: impl FnOnce(&mut Pins) -> Result<()>) -> Result<()> {
@@ -388,7 +349,15 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
         #[cfg(not(feature = "store"))]
         "autostart" => toggle_autostart(app),
         #[cfg(not(feature = "store"))]
-        "update" => install_update(app),
+        "check-updates" => {
+            updates::check(app, true);
+            Ok(())
+        }
+        #[cfg(not(feature = "store"))]
+        "update" | "update-later" => {
+            updates::card::action(app, action == "update");
+            Ok(())
+        }
         "support" => win::open_url(SUPPORT_URL),
         "pick" => picker::start_picker(app.clone()),
         "pin" => pin_previous(app),
@@ -522,6 +491,8 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         win::corners(window.hwnd().map_err(|e| e.to_string())?, true);
         crate::panel::watch_settings(&window).map_err(|e| e.to_string())?;
     }
+    #[cfg(not(feature = "store"))]
+    updates::setup(app);
     let initial = menu(app, &lock(app).rows()).map_err(|e| e.to_string())?;
     TrayIconBuilder::with_id("main")
         .icon(tray_icon().map_err(|e| e.to_string())?)
@@ -557,13 +528,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     #[cfg(feature = "store")]
     msix::load_startup_task(app);
     #[cfg(not(feature = "store"))]
-    if !cfg!(debug_assertions) {
-        let handle = app.clone();
-        tauri::async_runtime::spawn(async move {
-            // Offline, private releases and invalid signatures stay quiet at launch.
-            let _ = check_update(handle).await;
-        });
-    }
+    updates::check(app, false);
     if first_run && !is_smoke_mode() {
         show(app);
     }
@@ -588,6 +553,8 @@ pub fn setup(app: &AppHandle) -> Result<()> {
                 app.exit(0);
                 break;
             }
+            #[cfg(not(feature = "store"))]
+            updates::check(&app, false);
             // WebView2 can miss a blur when focus moves directly between native
             // controls. Recheck against the foreground HWND on the existing tick.
             if win::visible(flyout_id) && win::foreground() != flyout_id {

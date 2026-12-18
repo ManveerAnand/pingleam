@@ -13,6 +13,11 @@ fn main() {
         fs::create_dir_all(&destination).expect("create staged UI directory");
         for file in fs::read_dir(ui.join(subdir)).expect("read UI files") {
             let file = file.expect("read UI entry");
+            if cfg!(feature = "store")
+                && matches!(file.file_name().to_str(), Some("update.js" | "update.css"))
+            {
+                continue;
+            }
             if file.file_type().unwrap().is_file() && file.file_name() != "dev-mock.js" {
                 fs::copy(file.path(), destination.join(file.file_name())).expect("stage UI file");
             }

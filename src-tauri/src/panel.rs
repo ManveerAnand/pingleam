@@ -29,9 +29,17 @@ const SETTINGS_SUBCLASS_ID: usize = 0x5047_4843;
 pub struct Panels {
     board: AtomicU32,
     flyout: AtomicU32,
+    update: AtomicU32,
     board_dark: AtomicBool,
     flyout_dark: AtomicBool,
+    update_dark: AtomicBool,
     tray: Mutex<Option<(Rect, PhysicalPosition<f64>)>>,
+}
+
+#[cfg(not(feature = "store"))]
+pub fn update_height(app: &tauri::AppHandle, fallback: u32) -> u32 {
+    let measured = app.state::<Panels>().update.load(Ordering::Relaxed);
+    if measured > 0 { measured } else { fallback }
 }
 
 fn acrylic_allowed(transparency_enabled: bool, high_contrast: bool) -> bool {
@@ -106,6 +114,7 @@ pub fn set_material(window: Window, dark: bool) -> bool {
     match window.label() {
         "main" => panels.board_dark.store(dark, Ordering::Relaxed),
         "flyout" => panels.flyout_dark.store(dark, Ordering::Relaxed),
+        "update" => panels.update_dark.store(dark, Ordering::Relaxed),
         _ => return false,
     }
     apply_material(&window, dark)
@@ -116,6 +125,7 @@ fn refresh_material(window: &Window) {
     let dark = match window.label() {
         "main" => panels.board_dark.load(Ordering::Relaxed),
         "flyout" => panels.flyout_dark.load(Ordering::Relaxed),
+        "update" => panels.update_dark.load(Ordering::Relaxed),
         _ => return,
     };
     let enabled = apply_material(window, dark);
@@ -198,6 +208,14 @@ pub fn fit_panel(window: Window, content: u32) -> tauri::Result<()> {
             }
             Ok(())
         }
+        "update" => {
+            panels.update.store(content, Ordering::Relaxed);
+            #[cfg(not(feature = "store"))]
+            if window.is_visible()? {
+                crate::shell::updates::card::place(&window)?;
+            }
+            Ok(())
+        }
         _ => Ok(()),
     }
 }
@@ -227,11 +245,26 @@ pub fn place_flyout(
 ) -> tauri::Result<()> {
     let panels = window.state::<Panels>();
     *panels.tray.lock().unwrap() = Some((rect, cursor));
+    place_tray_panel(
+        window,
+        rect,
+        cursor,
+        320.,
+        panels.flyout.load(Ordering::Relaxed).max(130),
+    )
+}
+
+pub fn place_tray_panel(
+    window: &Window,
+    rect: Rect,
+    cursor: PhysicalPosition<f64>,
+    logical_width: f64,
+    content: u32,
+) -> tauri::Result<()> {
     if let Some(monitor) = window.monitor_from_point(cursor.x, cursor.y)? {
         let scale = monitor.scale_factor();
         let area = monitor.work_area();
-        let content = panels.flyout.load(Ordering::Relaxed).max(130);
-        let width = (320. * scale).round() as i32;
+        let width = (logical_width * scale).round() as i32;
         let height = height(content, scale, area.size.height) as i32;
         let pos = rect.position.to_physical::<i32>(scale);
         let size = rect.size.to_physical::<u32>(scale);
