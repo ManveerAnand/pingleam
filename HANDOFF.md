@@ -1107,3 +1107,65 @@ version `1.1.0.0` and derived family `ManveerAnand.PinGleam_j5yg2k9v28awe`.
 **Pending.** Verify an actual sign-in launch, the published privacy URL, support
 destination, Windows App Certification Kit and hosted workflow. Complete IARC
 before submission. No Store submission, site deployment or push was made.
+
+## Site on Cloudflare Pages: preview published · 2026-12-18
+
+Pages project `pingleam` (direct upload, production branch `main`) exists on the owner's account. Only a **preview**
+deployment (branch `preview`) was made: <https://preview.pingleam.pages.dev>. No production deploy, no custom domain,
+no DNS change, no API token. The other Pages project on the account was not touched.
+
+**Verified on the live preview** (headless Playwright, fresh profile, desktop 1440 and mobile 390):
+- `/`, `/privacy` (`/privacy.html` answers 308 to `/privacy`, which is the URL in the sitemap), `/robots.txt`,
+  `/sitemap.xml`, `/og.png`, `/media/hero.mp4` all 200 with the right content types.
+- Hero and Off-record clips play muted (the second only starts once scrolled into view on mobile). No console errors,
+  failed requests or CSP violations. axe: 0 violations on both pages at both sizes. All 5 in-page anchors exist.
+- Lighthouse (headless, repeated runs): accessibility 100, best practices 100, desktop performance 100, mobile
+  performance 94–100 (one run scored 67 with a 5 s TBT spike while the PC was busy). SEO scores 69 **only** because
+  the preview sends `x-robots-tag: noindex` (`is-crawlable`); it should reach 100 on the real domain. The new
+  "agentic browsing" category scores 50 (`llms-txt`, `ard-schema`): not needed, ignored.
+- OG and Twitter tags are present and absolute, pointing at `https://pingleam.manveer.live/og.png`, so social
+  previews of the pages.dev URL will show the card only after launch.
+- `x-robots-tag: noindex` is added by Pages on every preview deployment. `_headers` does not set it, so production
+  stays indexable.
+- Response headers on the preview: CSP (script and style limited to `'self'` plus the hash of the one inline theme
+  script in `index.html` and the one inline `<style>` in `privacy.html`), Referrer-Policy, X-Content-Type-Options,
+  Permissions-Policy. Cache: HTML revalidates, CSS/JS one day, fonts one year immutable, media/assets 30 days.
+- External links: `github.com/ManveerAnand/pingleam` and `/releases/latest` return 404 (repo private, expected);
+  `github.com/ManveerAnand` 200; `buymeacoffee.com/manveeranand` returns 403 to curl (bot block, not checked in a browser).
+
+**Not verified / gotchas**
+- Unknown paths (`/nope`, `/README.md`) return 200 with `index.html`, because the site has no `404.html` and Pages
+  falls back to the single-page behaviour. Add a small `site/404.html` before launch so missing pages are a real 404.
+- If `index.html` or `privacy.html` change their inline `<script>` or `<style>`, recompute the sha256 in the CSP in
+  `site/_headers` or the browser blocks it (the console reports the expected hash).
+- Media and asset filenames are not fingerprinted: after replacing `site/media/*` or `site/assets/*`, rename the file
+  or purge the cache, otherwise visitors keep the old copy for up to 30 days.
+- Wrangler 4.160 tried to delegate `pages project create` to Workers and failed; wrangler 4.176 with `--force`
+  created the project. The project now exists, so deploys need no `--force`. Use `wrangler@latest`.
+- The checks used a one-off script in a temp folder; there is no committed test for the live site.
+
+**Deploy command (preview or production).** Pages has no ignore file for direct uploads, so deploy from a clean copy
+(`.assetsignore` is a Workers feature and does nothing here). From the repo root in PowerShell:
+
+```powershell
+$dst = "$env:TEMP\pingleam-site"; if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }
+robocopy site $dst /E /XD output dist shots .playwright-cli /XF README.md *.ps1 *.mjs .gitignore /NFL /NDL /NJH /NJS
+npx --yes wrangler@latest pages deploy $dst --project-name pingleam --branch preview --commit-dirty=true   # preview
+```
+
+`robocopy` exits 1 when it copies files; that is success.
+
+**Launch-day steps** (owner approval needed for each outward-facing step):
+1. Add `site/404.html`, make sure `site/media/` holds the final clips, then commit and push.
+2. Rebuild the clean copy as above, then deploy to production with the **same command but `--branch main`**. Preview and
+   production are separate deployments; production serves at <https://pingleam.pages.dev> and carries no noindex.
+3. Attach the domain: Cloudflare dashboard → Workers & Pages → `pingleam` → Custom domains → Set up a domain →
+   `pingleam.manveer.live`. The zone `manveer.live` is already on Cloudflare, so the CNAME
+   (`pingleam` → `pingleam.pages.dev`, proxied) is created for you. Wait for the status to read Active and the
+   certificate to issue (a few minutes). Do not edit any other record in the zone.
+4. Optional afterwards: keep `pingleam.pages.dev` working or add a redirect from it to the custom domain.
+5. Checks on `https://pingleam.manveer.live`: `/`, `/privacy`, `/robots.txt`, `/sitemap.xml`, `/og.png` all 200;
+   `curl -I` shows the CSP, Referrer-Policy, Permissions-Policy, no `x-robots-tag`; a missing path returns 404;
+   both clips play muted; no console errors; axe 0; Lighthouse SEO 100. Then check the OG card in a social-card
+   validator, submit `sitemap.xml` in Search Console, and re-check that the GitHub, Download and Support links
+   resolve once the repo is public. The Store listing's privacy-policy URL is `https://pingleam.manveer.live/privacy`.
