@@ -867,3 +867,14 @@ these two `#[cfg(debug_assertions)]` fallbacks (no release-build impact):
   `STARTUPINFOW.lpDesktop`; if WebView2 initialization ever fails on a private desktop without `explorer.exe` on a
   future Windows/WebView2 build, that will show up during the lead's hidden-desktop run (as `DesktopApp::start` timing
   out waiting for `ready`).
+
+## Lead verification on the owner's desktop (2026-12-18, commit 7d53cfe)
+
+Run by the lead with no PinGleam instance running and the owner's permission to use the screen:
+- `cargo test --locked --test smoke -- --ignored --nocapture`: `tray_startup_and_restore`,
+  `hidden_desktop_recovery_and_hotkeys`, `visible_desktop_interactive` (skipped without the env var) passed, 3.18 s.
+- `WINDOW_PIN_VISIBLE_SMOKE=1 cargo test --locked --test smoke visible_desktop_interactive -- --ignored --nocapture`:
+  passed, 6.19 s (real SendInput hotkeys, picker, flyout on the visible desktop).
+- `cargo test --locked mirror_capture -- --ignored --nocapture`: passed, 3.36 s (Off-record fixture absent from the
+  desktop capture with Off-record on, present with it off).
+Still not verified: a real Google Meet / Zoom share with a remote viewer, mixed-DPI monitors, Snap of Off-record hosts.
