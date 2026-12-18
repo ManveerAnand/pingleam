@@ -653,6 +653,9 @@ fn clean_directory(dir: PathBuf) {
     for name in ["ready", "quit", "settings.json", "restore.json"] {
         fs::remove_file(dir.join(name)).unwrap();
     }
+    for optional in ["foreground", "off-record", "off-record-result"] {
+        let _ = fs::remove_file(dir.join(optional));
+    }
     let legacy = dir.join("legacy");
     if legacy.exists() {
         let _ = fs::remove_file(legacy.join("restore.json"));
@@ -858,6 +861,244 @@ fn hidden_desktop_recovery_and_hotkeys() {
         app.stop();
         println!(
             "hidden desktop isolation, crash+legacy recovery ({through1:#010x} -> {orig1:#010x}, {pinned2:#010x} -> {orig2:#010x}), WM_HOTKEY, clean exit"
+        );
+    });
+    clean_directory(dir);
+}
+
+fn rect_of(h: HWND) -> RECT {
+    let mut r = RECT::default();
+    unsafe {
+        GetWindowRect(h, &mut r).unwrap();
+    }
+    r
+}
+
+fn size_of_rect(r: RECT) -> (i32, i32) {
+    (r.right - r.left, r.bottom - r.top)
+}
+
+fn outside_virtual_desktop(r: RECT) -> bool {
+    unsafe {
+        let left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        let right = left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        let bottom = top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        r.left >= right || r.top >= bottom || r.right <= left || r.bottom <= top
+    }
+}
+
+fn display_affinity(h: HWND) -> u32 {
+    let mut affinity = 0u32;
+    unsafe {
+        GetWindowDisplayAffinity(h, &mut affinity).unwrap();
+    }
+    affinity
+}
+
+fn off_record_cmd(dir: &Path, hwnd: HWND, op: &str) -> serde_json::Value {
+    let result_path = dir.join("off-record-result");
+    let _ = fs::remove_file(&result_path);
+    fs::write(dir.join("off-record"), format!("{} {op}", hwnd.0 as usize)).unwrap();
+    wait(&format!("off-record {op} result"), || result_path.exists());
+    let raw = fs::read_to_string(&result_path).unwrap();
+    let _ = fs::remove_file(&result_path);
+    serde_json::from_str(&raw).unwrap()
+}
+
+fn thumbnail_dest(dir: &Path, hwnd: HWND) -> Option<[i32; 4]> {
+    let status = off_record_cmd(dir, hwnd, "status");
+    let arr = status["thumb"].as_array()?;
+    if arr.len() != 4 {
+        return None;
+    }
+    Some([
+        arr[0].as_i64()? as i32,
+        arr[1].as_i64()? as i32,
+        arr[2].as_i64()? as i32,
+        arr[3].as_i64()? as i32,
+    ])
+}
+
+#[test]
+#[ignore = "runs on hidden Win32 desktop; skips if PinGleam or hotkeys are already active"]
+fn hidden_desktop_off_record_resize_and_minimize() {
+    let _guard = TRAY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(reason) = safety_guard_skip_reason() {
+        println!("SKIPPED hidden_desktop_off_record_resize_and_minimize: {reason}");
+        return;
+    }
+    let dir = test_directory();
+    let dir_for_thread = dir.clone();
+    HiddenDesktop::create("offrecord").run(move |desktop_path| {
+        unsafe {
+            let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
+        let fixture = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("STATIC"),
+                w!("PinGleam hidden off-record fixture"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE | WINDOW_STYLE(0x100),
+                120,
+                110,
+                440,
+                300,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let src = fixture.0;
+        let orig_style = style(src);
+        let mut app = DesktopApp::start(&dir_for_thread, desktop_path);
+
+        // Pin the fixture on the hidden desktop using the debug foreground fallback + WM_HOTKEY.
+        fs::write(
+            dir_for_thread.join("foreground"),
+            (src.0 as usize).to_string(),
+        )
+        .unwrap();
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+P", VK_P);
+        wait("fixture pinned on hidden desktop", || {
+            style(src) & WS_EX_TOPMOST.0 != 0 && alpha(src) == Some(204)
+        });
+
+        // Turn Off-record ON and verify host exclusion and parked source.
+        let started = off_record_cmd(&dir_for_thread, src, "on");
+        assert_eq!(started["ok"], true, "off-record on failed: {started}");
+        assert_eq!(started["offRecord"], true);
+        let host = HWND(started["host"].as_u64().unwrap() as usize as *mut _);
+        assert_eq!(window_class(host), "PinGleamOffRecordHost");
+        assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
+        assert!(outside_virtual_desktop(rect_of(src)));
+
+        // Verify edge/corner/interior hit-testing on the host.
+        let hr = rect_of(host);
+        let pack = |x: i32, y: i32| {
+            LPARAM(((y as u16 as usize) << 16 | (x as u16 as usize)) as isize)
+        };
+        let nchit = |x: i32, y: i32| unsafe {
+            SendMessageW(host, WM_NCHITTEST, None, Some(pack(x, y)))
+        };
+        assert_eq!(nchit(hr.left + 1, hr.top + 1), LRESULT(HTTOPLEFT as isize));
+        assert_eq!(nchit(hr.right - 2, hr.bottom - 2), LRESULT(HTBOTTOMRIGHT as isize));
+        assert_eq!(
+            nchit((hr.left + hr.right) / 2, (hr.top + hr.bottom) / 2),
+            LRESULT(HTCAPTION as isize)
+        );
+
+        // Resize host -> source size follows 1:1 (stays parked) and thumbnail is 1:1.
+        let resized = RECT {
+            left: 160,
+            top: 140,
+            right: 800,
+            bottom: 560,
+        };
+        unsafe {
+            SetWindowPos(
+                host,
+                None,
+                resized.left,
+                resized.top,
+                640,
+                420,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+            .unwrap();
+        }
+        wait("source follows host resize 1:1", || {
+            size_of_rect(rect_of(src)) == (640, 420)
+        });
+        assert!(outside_virtual_desktop(rect_of(src)));
+        assert_eq!(
+            thumbnail_dest(&dir_for_thread, src),
+            Some([0, 0, 640, 420])
+        );
+
+        // Maximize host -> source size follows 1:1 (stays parked) and thumbnail is 1:1.
+        unsafe {
+            let _ = ShowWindow(host, SW_MAXIMIZE);
+        }
+        wait("host maximized", || unsafe { IsZoomed(host).as_bool() });
+        let max_rect = rect_of(host);
+        let (max_w, max_h) = size_of_rect(max_rect);
+        assert!(max_w > 640 && max_h > 420);
+        wait("source follows maximized host 1:1", || {
+            size_of_rect(rect_of(src)) == (max_w, max_h)
+        });
+        assert!(outside_virtual_desktop(rect_of(src)));
+        assert_eq!(
+            thumbnail_dest(&dir_for_thread, src),
+            Some([0, 0, max_w, max_h])
+        );
+
+        // Restore host from maximize back to 640x420.
+        unsafe {
+            let _ = ShowWindow(host, SW_RESTORE);
+        }
+        wait("host unmaximized and source back to 640x420", || {
+            !unsafe { IsZoomed(host).as_bool() }
+                && rect_of(host) == resized
+                && size_of_rect(rect_of(src)) == (640, 420)
+        });
+
+        // Minimize source -> host hidden, Off-record stays on; restore source -> host shown & excluded.
+        unsafe {
+            let _ = ShowWindow(src, SW_MINIMIZE);
+        }
+        wait("host hidden when source minimized", || unsafe {
+            IsIconic(src).as_bool() && !IsWindowVisible(host).as_bool()
+        });
+        assert_eq!(off_record_cmd(&dir_for_thread, src, "status")["offRecord"], true);
+
+        unsafe {
+            let _ = ShowWindow(src, SW_RESTORE);
+        }
+        wait("host shown when source restored", || unsafe {
+            !IsIconic(src).as_bool() && IsWindowVisible(host).as_bool()
+        });
+        assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
+        assert!(outside_virtual_desktop(rect_of(src)));
+        assert_eq!(rect_of(host), resized);
+        assert_eq!(
+            thumbnail_dest(&dir_for_thread, src),
+            Some([0, 0, 640, 420])
+        );
+
+        // Minimize mirror via SC_MINIMIZE -> host hidden & source minimized; restore source -> host shown.
+        unsafe {
+            let _ = SendMessageW(
+                host,
+                WM_SYSCOMMAND,
+                Some(WPARAM(SC_MINIMIZE as usize)),
+                None,
+            );
+        }
+        wait("mirror minimize hides host and minimizes source", || unsafe {
+            IsIconic(src).as_bool() && !IsWindowVisible(host).as_bool()
+        });
+        unsafe {
+            let _ = ShowWindow(src, SW_RESTORE);
+        }
+        wait("host returns after mirror minimize", || unsafe {
+            !IsIconic(src).as_bool() && IsWindowVisible(host).as_bool()
+        });
+        assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
+        assert_eq!(rect_of(host), resized);
+
+        // Turn Off-record OFF -> source restored at exact host rect.
+        let stopped = off_record_cmd(&dir_for_thread, src, "off");
+        assert_eq!(stopped["ok"], true, "off-record off failed: {stopped}");
+        assert_eq!(stopped["offRecord"], false);
+        assert_eq!(rect_of(src), resized);
+
+        app.stop();
+        assert_eq!(style(src), orig_style);
+        println!(
+            "hidden desktop Off-record resize (640x420), maximize ({max_w}x{max_h}), minimize/restore, Off-record restore, clean exit"
         );
     });
     clean_directory(dir);

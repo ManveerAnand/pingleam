@@ -81,13 +81,228 @@ fn scaled_source_resize_and_signed_wheel_coordinates_share_a_transform() {
 }
 
 #[test]
-fn only_interactive_hosts_offer_a_caption_drag() {
-    let style = WS_EX_LAYERED.0 | WS_EX_NOACTIVATE.0;
-    assert_eq!(hit_test(style), LRESULT(HTCAPTION as isize));
+fn hit_test_covers_all_edges_corners_interior_dpi_maximized_and_click_through() {
+    assert_eq!(resize_border(0), 8);
+    assert_eq!(resize_border(96), 8);
+    assert_eq!(resize_border(120), 10);
+    assert_eq!(resize_border(144), 12);
+    assert_eq!(resize_border(192), 16);
+
+    let style = WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0;
+    for r in [
+        rect([100, 100, 700, 500]),
+        rect([-1920, -1080, -1120, -480]),
+    ] {
+        let b = resize_border(144); // 12 px at 150% DPI
+        let cx = (r.left + r.right) / 2;
+        let cy = (r.top + r.bottom) / 2;
+        let cases = [
+            (
+                POINT {
+                    x: r.left,
+                    y: r.top,
+                },
+                HTTOPLEFT,
+            ),
+            (
+                POINT {
+                    x: r.left + b - 1,
+                    y: r.top + b - 1,
+                },
+                HTTOPLEFT,
+            ),
+            (
+                POINT {
+                    x: r.right - 1,
+                    y: r.top,
+                },
+                HTTOPRIGHT,
+            ),
+            (
+                POINT {
+                    x: r.left,
+                    y: r.bottom - 1,
+                },
+                HTBOTTOMLEFT,
+            ),
+            (
+                POINT {
+                    x: r.right - 1,
+                    y: r.bottom - 1,
+                },
+                HTBOTTOMRIGHT,
+            ),
+            (POINT { x: r.left, y: cy }, HTLEFT),
+            (
+                POINT {
+                    x: r.left + b - 1,
+                    y: cy,
+                },
+                HTLEFT,
+            ),
+            (
+                POINT {
+                    x: r.left + b,
+                    y: cy,
+                },
+                HTCAPTION,
+            ),
+            (
+                POINT {
+                    x: r.right - 1,
+                    y: cy,
+                },
+                HTRIGHT,
+            ),
+            (
+                POINT {
+                    x: r.right - b,
+                    y: cy,
+                },
+                HTRIGHT,
+            ),
+            (
+                POINT {
+                    x: r.right - b - 1,
+                    y: cy,
+                },
+                HTCAPTION,
+            ),
+            (POINT { x: cx, y: r.top }, HTTOP),
+            (
+                POINT {
+                    x: cx,
+                    y: r.top + b - 1,
+                },
+                HTTOP,
+            ),
+            (
+                POINT {
+                    x: cx,
+                    y: r.top + b,
+                },
+                HTCAPTION,
+            ),
+            (
+                POINT {
+                    x: cx,
+                    y: r.bottom - 1,
+                },
+                HTBOTTOM,
+            ),
+            (
+                POINT {
+                    x: cx,
+                    y: r.bottom - b,
+                },
+                HTBOTTOM,
+            ),
+            (
+                POINT {
+                    x: cx,
+                    y: r.bottom - b - 1,
+                },
+                HTCAPTION,
+            ),
+            (POINT { x: cx, y: cy }, HTCAPTION),
+        ];
+        for (pt, expected) in cases {
+            assert_eq!(
+                hit_test(style, r, pt, b, false),
+                LRESULT(expected as isize),
+                "rect={r:?} pt={pt:?}"
+            );
+            // Maximized mirrors drag/restore via caption rather than edge-resizing.
+            assert_eq!(
+                hit_test(style, r, pt, b, true),
+                LRESULT(HTCAPTION as isize),
+                "maximized rect={r:?} pt={pt:?}"
+            );
+            // Click-through always passes input through everywhere.
+            assert_eq!(
+                hit_test(style | WS_EX_TRANSPARENT.0, r, pt, b, false),
+                LRESULT(HTTRANSPARENT as isize),
+                "click-through rect={r:?} pt={pt:?}"
+            );
+            assert_eq!(
+                hit_test(style | WS_EX_TRANSPARENT.0, r, pt, b, true),
+                LRESULT(HTTRANSPARENT as isize),
+                "click-through maximized rect={r:?} pt={pt:?}"
+            );
+        }
+    }
+
+    // Tiny window must leave a valid non-overlapping interior.
+    let tiny = rect([10, 10, 20, 20]);
     assert_eq!(
-        hit_test(style | WS_EX_TRANSPARENT.0),
-        LRESULT(HTTRANSPARENT as isize)
+        hit_test(style, tiny, POINT { x: 15, y: 15 }, 8, false),
+        LRESULT(HTCAPTION as isize)
     );
+    assert_eq!(
+        hit_test(style, tiny, POINT { x: 10, y: 15 }, 8, false),
+        LRESULT(HTLEFT as isize)
+    );
+}
+
+#[test]
+fn host_resize_and_dpi_mapping_keep_thumbnail_one_to_one() {
+    // 1:1 DPI case: host and parked source share physical scale.
+    let host = rect([100, 100, 700, 500]); // 600x400
+    let source = rect([2000, 100, 2600, 500]); // 600x400
+    let mut anchor = Anchor::new(host, source);
+    let bigger_host = rect([100, 100, 1100, 750]); // 1000x650
+    assert_eq!(
+        anchor.reconcile(bigger_host, source, true),
+        SyncAction::ResizeSource { size: (1000, 650) }
+    );
+    // Before source finishes resizing, thumbnail stays 1:1 with actual source (no stretch).
+    assert_eq!(anchor.thumbnail_size(source), (600, 400));
+    let bigger_source = rect([2000, 100, 3000, 750]);
+    assert_eq!(anchor.thumbnail_size(bigger_source), (1000, 650));
+    anchor.finish_host_resize(bigger_host, bigger_source);
+    assert_eq!(
+        anchor.reconcile(bigger_host, bigger_source, false),
+        SyncAction::None
+    );
+    // Dragging out and back to the starting size before WM_EXITSIZEMOVE still settles source to host.
+    let stale_larger_source = rect([2000, 100, 3200, 850]);
+    assert_eq!(
+        anchor.reconcile(bigger_host, stale_larger_source, true),
+        SyncAction::ResizeSource { size: (1000, 650) }
+    );
+
+    // Mixed DPI case: host on 150% (900x600), parked source on 100% (600x400).
+    let host_hi = rect([50, 50, 950, 650]);
+    let source_lo = rect([3000, 50, 3600, 450]);
+    let mut mixed = Anchor::new(host_hi, source_lo);
+    let resized_hi = rect([50, 50, 1250, 800]); // 1200x750
+    assert_eq!(
+        mixed.reconcile(resized_hi, source_lo, true),
+        SyncAction::ResizeSource { size: (800, 500) }
+    );
+    let resized_lo = rect([3000, 50, 3800, 550]); // 800x500
+    assert_eq!(mixed.thumbnail_size(resized_lo), (1200, 750));
+    mixed.finish_host_resize(resized_hi, resized_lo);
+    assert_eq!(
+        mixed.reconcile(resized_hi, resized_lo, false),
+        SyncAction::None
+    );
+}
+
+#[test]
+fn parked_resize_keeps_source_outside_desktop_and_within_wheel_coords() {
+    let d = rect([0, 0, 1920, 1080]);
+    // Right-parked window grows in place without moving.
+    let right_parked = rect([1952, 100, 2552, 500]);
+    let grown = parked_resize_rect(right_parked, (1920, 1040), d).unwrap();
+    assert_eq!(edges(grown), [1952, 100, 3872, 1140]);
+    assert!(outside(grown, d));
+
+    // Left-parked window growing wider would cross onto the desktop; must relocate atomically.
+    let left_parked = rect([-632, 100, -32, 500]);
+    let relocated = parked_resize_rect(left_parked, (1200, 800), d).unwrap();
+    assert!(outside(relocated, d));
+    assert_eq!(rect_size(relocated), (1200, 800));
 }
 
 #[test]
@@ -96,15 +311,29 @@ fn drag_and_dpi_change_rebase_resizes_on_the_last_parked_frame() {
     let source = rect([4000, 40, 4400, 240]);
     let mut anchor = Anchor::new(host, source);
     let resized = rect([4000, 40, 4500, 340]);
-    assert_eq!(edges(anchor.target(host, resized)), [20, 40, 770, 490]);
+    assert_eq!(
+        anchor.reconcile(host, resized, false),
+        SyncAction::ResizeHost {
+            target: rect([20, 40, 770, 490]),
+        }
+    );
     let dragged = rect([-800, -70, -50, 380]);
-    assert_eq!(anchor.target(dragged, resized), dragged);
-    // During one pump interval the host moves to a 100% display and the
-    // source shrinks. The new DPI must apply to the resize exactly once.
+    assert_eq!(anchor.reconcile(dragged, resized, false), SyncAction::None);
+    // WM_DPICHANGED moves the host to a 100% display, rebasing the ratio to 1:1.
     let transferred = rect([-700, -900, -200, -600]);
-    let target = anchor.target(transferred, source);
-    assert_eq!(edges(target), [-700, -900, -300, -700]);
-    assert_eq!(anchor.target(target, resized), transferred);
+    anchor.rebase_dpi(transferred, resized);
+    assert_eq!(
+        anchor.reconcile(transferred, source, false),
+        SyncAction::ResizeHost {
+            target: rect([-700, -900, -300, -700]),
+        }
+    );
+    assert_eq!(
+        anchor.reconcile(rect([-700, -900, -300, -700]), resized, false),
+        SyncAction::ResizeHost {
+            target: transferred,
+        }
+    );
 }
 
 #[test]
@@ -112,10 +341,19 @@ fn moving_a_rounded_frame_preserves_the_scale() {
     let host = rect([0, 0, 151, 151]);
     let source = rect([4000, 0, 4100, 100]);
     let mut anchor = Anchor::new(host, source);
-    let small = anchor.target(host, rect([4000, 0, 4050, 50]));
-    assert_eq!(edges(small), [0, 0, 76, 76]);
+    assert_eq!(
+        anchor.reconcile(host, rect([4000, 0, 4050, 50]), false),
+        SyncAction::ResizeHost {
+            target: rect([0, 0, 76, 76]),
+        }
+    );
     let moved = rect([10, 30, 86, 106]);
-    assert_eq!(edges(anchor.target(moved, source)), [10, 30, 161, 181]);
+    assert_eq!(
+        anchor.reconcile(moved, source, false),
+        SyncAction::ResizeHost {
+            target: rect([10, 30, 161, 181]),
+        }
+    );
 }
 
 #[test]
@@ -503,9 +741,10 @@ impl Windows for Fixture {
     }
     fn snapshot(&self, id: Hwnd) -> Result<Original> {
         assert_eq!(handle(id), self.0);
+        let original_ex_style = unsafe { GetWindowLongW(self.0, GWL_EXSTYLE) } as u32;
         Ok(Original {
-            original_ex_style: unsafe { GetWindowLongW(self.0, GWL_EXSTYLE) } as u32,
-            was_topmost: true,
+            original_ex_style,
+            was_topmost: original_ex_style & WS_EX_TOPMOST.0 != 0,
             ..entry(id)
         })
     }
@@ -589,12 +828,15 @@ fn mirror_capture() {
         let control = Host::new(
             Tracking::new(&pin.saved, pin.placement.unwrap(), None),
             original,
+            bounds(handle(id)).unwrap(),
         )
         .unwrap();
         unsafe {
             SetWindowDisplayAffinity(control.hwnd, WDA_NONE).unwrap();
         }
-        control.draw(original, board.pins()[0].effect).unwrap();
+        control
+            .draw(original, rect_size(original), board.pins()[0].effect, true)
+            .unwrap();
         assert_eq!(sample(), black);
         let patch = Fixture(unsafe {
             CreateWindowExW(
@@ -663,4 +905,323 @@ fn mirror_capture() {
     assert_eq!(bounds(handle(id)).unwrap(), resized);
     assert_eq!(sample(), black);
     board.unpin_all().unwrap();
+}
+
+#[test]
+fn board_target_matches_focused_mirror_host() {
+    let mut board = Board::new(
+        Fake::default(),
+        Memory::default(),
+        Settings::default(),
+        vec![entry(1), entry(2)],
+    );
+    let (tx, rx) = mpsc::channel::<Effect>();
+    let worker = thread::spawn(move || {
+        while rx.recv().is_ok() {}
+        Ok(())
+    });
+    board.pins[0].mirror = Some(Mirror {
+        tx: Some(tx),
+        worker: Some(worker),
+        hwnd: 777,
+        tracking: Tracking::new(&entry(1), moved(1).placement.unwrap(), None),
+    });
+    assert_eq!(board.target(777).unwrap(), 1);
+    assert_eq!(board.target(999).unwrap(), 2);
+}
+
+#[test]
+fn hidden_desktop_mirror_resize_maximize_and_minimize() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateDesktopW(
+            lpsz_desktop: *const u16,
+            lpsz_device: *const u16,
+            p_devmode: *const c_void,
+            dw_flags: u32,
+            dw_desired_access: u32,
+            lpsa: *const c_void,
+        ) -> *mut c_void;
+        fn CloseDesktop(h_desktop: *mut c_void) -> i32;
+    }
+
+    // Desktop rights without DESKTOP_SWITCHDESKTOP (0x0100): never shown.
+    const HIDDEN_DESKTOP_ACCESS: u32 = 0x000F_00CF;
+
+    let name = format!(
+        "PinGleamMirrorUnit-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    let hdesk = unsafe {
+        CreateDesktopW(
+            wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            HIDDEN_DESKTOP_ACCESS,
+            std::ptr::null(),
+        )
+    };
+    assert!(!hdesk.is_null(), "CreateDesktopW failed: {:?}", unsafe {
+        GetLastError()
+    });
+    let raw_desk = hdesk as usize;
+
+    let result = thread::Builder::new()
+        .name("mirror-hidden-desktop".into())
+        .spawn(move || {
+            let ok = unsafe { SetThreadDesktop(raw_desk as *mut c_void) };
+            assert!(ok != 0, "SetThreadDesktop failed: {:?}", unsafe {
+                GetLastError()
+            });
+            let _dpi = Physical::enter().unwrap();
+
+            fn pump() {
+                unsafe {
+                    let mut msg = MSG::default();
+                    while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                        DispatchMessageW(&msg);
+                    }
+                }
+                thread::sleep(Duration::from_millis(15));
+            }
+            fn wait(label: &str, mut cond: impl FnMut() -> bool) {
+                let start = Instant::now();
+                while !cond() {
+                    assert!(
+                        start.elapsed() < Duration::from_secs(10),
+                        "timed out waiting for {label}"
+                    );
+                    pump();
+                }
+            }
+
+            let source = Fixture(unsafe {
+                CreateWindowExW(
+                    WS_EX_APPWINDOW,
+                    w!("STATIC"),
+                    w!("PinGleam hidden mirror fixture"),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE | WINDOW_STYLE(0x100),
+                    120,
+                    110,
+                    440,
+                    300,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            });
+            let src = source.0;
+            let id = src.0 as usize;
+            let mut board = Board::new(
+                source,
+                Memory::default(),
+                Settings::default(),
+                Vec::<Original>::new(),
+            );
+            board.pin(id).unwrap();
+            let initial_rect = bounds(src).unwrap();
+            board.set_off_record(id, true).unwrap();
+            assert!(board.pins()[0].off_record());
+
+            let mirror = board.pins()[0].mirror.as_ref().unwrap();
+            let host = handle(mirror.hwnd);
+            let tracking = mirror.tracking.clone();
+            protected(host).unwrap();
+            assert_eq!(bounds(host).unwrap(), initial_rect);
+            assert!(outside(bounds(src).unwrap(), desktop()));
+
+            // 1. Hit-test edges, corners, interior and click-through.
+            let hr = bounds(host).unwrap();
+            let pack =
+                |x: i32, y: i32| LPARAM(((y as u16 as usize) << 16 | (x as u16 as usize)) as isize);
+            let nchit = |x: i32, y: i32| unsafe {
+                SendMessageW(host, WM_NCHITTEST, None, Some(pack(x, y)))
+            };
+            assert_eq!(nchit(hr.left + 1, hr.top + 1), LRESULT(HTTOPLEFT as isize));
+            assert_eq!(
+                nchit(hr.right - 2, hr.top + 1),
+                LRESULT(HTTOPRIGHT as isize)
+            );
+            assert_eq!(
+                nchit(hr.left + 1, hr.bottom - 2),
+                LRESULT(HTBOTTOMLEFT as isize)
+            );
+            assert_eq!(
+                nchit(hr.right - 2, hr.bottom - 2),
+                LRESULT(HTBOTTOMRIGHT as isize)
+            );
+            assert_eq!(
+                nchit(hr.left + 1, (hr.top + hr.bottom) / 2),
+                LRESULT(HTLEFT as isize)
+            );
+            assert_eq!(
+                nchit(hr.right - 2, (hr.top + hr.bottom) / 2),
+                LRESULT(HTRIGHT as isize)
+            );
+            assert_eq!(
+                nchit((hr.left + hr.right) / 2, hr.top + 1),
+                LRESULT(HTTOP as isize)
+            );
+            assert_eq!(
+                nchit((hr.left + hr.right) / 2, hr.bottom - 2),
+                LRESULT(HTBOTTOM as isize)
+            );
+            assert_eq!(
+                nchit((hr.left + hr.right) / 2, (hr.top + hr.bottom) / 2),
+                LRESULT(HTCAPTION as isize)
+            );
+            board.toggle(id).unwrap();
+            wait("click-through on host", || {
+                nchit(hr.left + 1, hr.top + 1) == LRESULT(HTTRANSPARENT as isize)
+            });
+            board.toggle(id).unwrap();
+            wait("click-through off host", || {
+                nchit(hr.left + 1, hr.top + 1) == LRESULT(HTTOPLEFT as isize)
+            });
+
+            // 2. Resize host -> source follows 1:1, stays off-screen, thumbnail is 1:1.
+            let resized_rect = rect([150, 130, 790, 550]); // 640 x 420
+            unsafe {
+                SetWindowPos(
+                    host,
+                    None,
+                    resized_rect.left,
+                    resized_rect.top,
+                    640,
+                    420,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+                .unwrap();
+            }
+            wait("source follows host resize 1:1", || {
+                bounds(src).ok().map(rect_size) == Some((640, 420))
+                    && tracking.thumbnail_rect() == [0, 0, 640, 420]
+            });
+            assert!(outside(bounds(src).unwrap(), desktop()));
+            assert_eq!(bounds(host).unwrap(), resized_rect);
+
+            // 3. Maximize host -> source follows 1:1, thumbnail 1:1, edges hit-test as caption.
+            unsafe {
+                let _ = ShowWindow(host, SW_MAXIMIZE);
+            }
+            wait("host maximized", || unsafe { IsZoomed(host).as_bool() });
+            let max_rect = bounds(host).unwrap();
+            let (max_w, max_h) = rect_size(max_rect);
+            assert!(
+                max_w > 640 && max_h > 420,
+                "expected larger maximized rect, got {max_rect:?}"
+            );
+            wait("source follows maximized host 1:1", || {
+                bounds(src).ok().map(rect_size) == Some((max_w, max_h))
+                    && tracking.thumbnail_rect() == [0, 0, max_w, max_h]
+            });
+            assert!(outside(bounds(src).unwrap(), desktop()));
+            assert_eq!(
+                nchit(max_rect.left + 1, max_rect.top + 1),
+                LRESULT(HTCAPTION as isize)
+            );
+
+            // 4. Restore host from maximize -> returns to 640x420 and source follows 1:1.
+            unsafe {
+                let _ = ShowWindow(host, SW_RESTORE);
+            }
+            wait("host unmaximized and source back to 640x420", || {
+                !unsafe { IsZoomed(host).as_bool() }
+                    && bounds(host).ok() == Some(resized_rect)
+                    && bounds(src).ok().map(rect_size) == Some((640, 420))
+                    && tracking.thumbnail_rect() == [0, 0, 640, 420]
+            });
+            assert!(outside(bounds(src).unwrap(), desktop()));
+
+            // 5. Minimize source -> host hidden, Off-record stays active through prune.
+            unsafe {
+                let _ = ShowWindow(src, SW_MINIMIZE);
+            }
+            wait("host hides when source minimized", || unsafe {
+                IsIconic(src).as_bool() && !IsWindowVisible(host).as_bool()
+            });
+            assert!(board.pins()[0].off_record());
+            assert!(board.prune().is_ok());
+            assert!(board.pins()[0].off_record());
+
+            // 6. Restore source -> host reappears at exact same rect, still excluded, source still parked.
+            unsafe {
+                let _ = ShowWindow(src, SW_RESTORE);
+            }
+            wait("host reappears when source restored", || unsafe {
+                !IsIconic(src).as_bool() && IsWindowVisible(host).as_bool()
+            });
+            protected(host).unwrap();
+            assert!(outside(bounds(src).unwrap(), desktop()));
+            assert_eq!(bounds(host).unwrap(), resized_rect);
+            assert_eq!(bounds(src).ok().map(rect_size), Some((640, 420)));
+            assert_eq!(tracking.thumbnail_rect(), [0, 0, 640, 420]);
+
+            // 7. Minimize mirror via SC_MINIMIZE -> host hidden AND source minimized; restore source -> host returns.
+            unsafe {
+                let _ = SendMessageW(
+                    host,
+                    WM_SYSCOMMAND,
+                    Some(WPARAM(SC_MINIMIZE as usize)),
+                    None,
+                );
+            }
+            wait(
+                "mirror SC_MINIMIZE hides host and minimizes source",
+                || unsafe { IsIconic(src).as_bool() && !IsWindowVisible(host).as_bool() },
+            );
+            assert!(board.pins()[0].off_record());
+            unsafe {
+                let _ = ShowWindow(src, SW_RESTORE);
+            }
+            wait(
+                "host reappears after mirror-initiated minimize",
+                || unsafe { !IsIconic(src).as_bool() && IsWindowVisible(host).as_bool() },
+            );
+            protected(host).unwrap();
+            assert_eq!(bounds(host).unwrap(), resized_rect);
+
+            // 8. Minimize mirror directly via ShowWindow(SW_MINIMIZE) -> also hides host and minimizes source.
+            unsafe {
+                let _ = ShowWindow(host, SW_MINIMIZE);
+            }
+            wait(
+                "mirror SW_MINIMIZE hides host and minimizes source",
+                || unsafe { IsIconic(src).as_bool() && !IsWindowVisible(host).as_bool() },
+            );
+            unsafe {
+                let _ = ShowWindow(src, SW_RESTORE);
+            }
+            wait("host reappears after direct SW_MINIMIZE", || unsafe {
+                !IsIconic(src).as_bool()
+                    && !IsIconic(host).as_bool()
+                    && IsWindowVisible(host).as_bool()
+            });
+            protected(host).unwrap();
+            assert_eq!(bounds(host).unwrap(), resized_rect);
+
+            // 9. Turn Off-record OFF -> source restored to the host's exact current rect.
+            board.set_off_record(id, false).unwrap();
+            assert!(!board.pins()[0].off_record());
+            assert_eq!(bounds(src).unwrap(), resized_rect);
+
+            board.unpin_all().unwrap();
+        })
+        .unwrap()
+        .join();
+
+    unsafe {
+        let _ = CloseDesktop(hdesk);
+    }
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
 }

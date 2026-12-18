@@ -578,6 +578,37 @@ pub fn setup(app: &AppHandle) -> Result<()> {
                 }
                 let _ = std::fs::write(directory.join("flyout-done"), b"");
             }
+            #[cfg(debug_assertions)]
+            if smoke
+                && let Ok(cmd) = std::fs::read_to_string(directory.join("off-record"))
+                && std::fs::remove_file(directory.join("off-record")).is_ok()
+            {
+                let mut parts = cmd.split_whitespace();
+                let target = parts.next().and_then(|s| s.parse::<Hwnd>().ok());
+                let op = parts.next().unwrap_or("");
+                let result = match (target, op) {
+                    (Some(id), "on") => change(&app, |b| b.set_off_record(id, true)),
+                    (Some(id), "off") => change(&app, |b| b.set_off_record(id, false)),
+                    (Some(_), "status") => Ok(()),
+                    _ => Err("Invalid off-record smoke command.".into()),
+                };
+                let info = target.and_then(|id| {
+                    lock(&app)
+                        .board
+                        .pins()
+                        .iter()
+                        .find(|p| p.saved.hwnd == id)
+                        .map(|p| (p.off_record(), p.mirror_debug_info()))
+                });
+                let payload = serde_json::json!({
+                    "ok": result.is_ok(),
+                    "error": result.err(),
+                    "offRecord": info.as_ref().is_some_and(|(on, _)| *on),
+                    "host": info.as_ref().and_then(|(_, d)| d.map(|(h, _)| h)),
+                    "thumb": info.as_ref().and_then(|(_, d)| d.map(|(_, t)| t)),
+                });
+                let _ = std::fs::write(directory.join("off-record-result"), payload.to_string());
+            }
             let foreground = win::foreground();
             let update = {
                 let mut session = lock(&app);

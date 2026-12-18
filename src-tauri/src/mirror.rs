@@ -4,21 +4,32 @@ use super::{Board, Effect, Hwnd, Journal, Original, Pin, Result, Windows};
 use crate::win::{foreground, handle};
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::{Arc, Mutex, mpsc},
+    cell::Cell,
+    ffi::c_void,
+    sync::{Arc, Mutex, OnceLock, mpsc},
     thread,
+    time::{Duration, Instant},
 };
 use windows::{
     Win32::{
         Foundation::*,
         Graphics::{Dwm::*, Gdi::*},
-        UI::{
-            HiDpi::*,
-            Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
-            WindowsAndMessaging::*,
-        },
+        System::Threading::GetCurrentThreadId,
+        UI::{HiDpi::*, WindowsAndMessaging::*},
     },
-    core::{BOOL, Error, w},
+    core::{BOOL, Error, PCWSTR, w},
 };
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetThreadDesktop(dw_thread_id: u32) -> *mut c_void;
+    fn SetThreadDesktop(h_desktop: *mut c_void) -> i32;
+}
+
+const HOST_CLASS: PCWSTR = w!("PinGleamOffRecordHost");
+const DRAG_SYNC_TIMER: usize = 1;
+const DRAG_SYNC_INTERVAL: Duration = Duration::from_millis(30);
+const MINIMIZE_WAIT: Duration = Duration::from_millis(500);
 
 #[cfg(test)]
 #[path = "mirror/tests.rs"]
@@ -243,10 +254,46 @@ fn parking(r: RECT, d: RECT) -> Result<(i32, i32)> {
     .ok_or_else(|| "There is no room to park this window within Windows wheel coordinates.".into())
 }
 
-fn park(h: HWND) -> Result<RECT> {
+fn rect_size(r: RECT) -> (i32, i32) {
+    (r.right - r.left, r.bottom - r.top)
+}
+
+fn parked_resize_rect(current: RECT, target_size: (i32, i32), d: RECT) -> Result<RECT> {
+    let (w, h) = target_size;
+    if w <= 0 || h <= 0 {
+        return Err("Invalid resize dimensions.".into());
+    }
+    let in_place = rect([
+        current.left,
+        current.top,
+        current.left.saturating_add(w),
+        current.top.saturating_add(h),
+    ]);
+    let fits_wheel = [
+        in_place.left,
+        in_place.top,
+        in_place.right - 1,
+        in_place.bottom - 1,
+    ]
+    .into_iter()
+    .all(|v| i16::try_from(v).is_ok());
+    if outside(in_place, d) && fits_wheel {
+        return Ok(in_place);
+    }
+    let (x, y) = parking(in_place, d)?;
+    Ok(rect([x, y, x + w, y + h]))
+}
+
+fn park_with_size(h: HWND, target_size: (i32, i32)) -> Result<RECT> {
     let _dpi = Physical::enter()?;
     let r = bounds(h)?;
-    let (x, y) = parking(r, desktop())?;
+    let desired = rect([
+        r.left,
+        r.top,
+        r.left.saturating_add(target_size.0),
+        r.top.saturating_add(target_size.1),
+    ]);
+    let (x, y) = parking(desired, desktop())?;
     unsafe {
         if IsIconic(h).as_bool() {
             return Err("Restore the window before using Off-record.".into());
@@ -259,8 +306,8 @@ fn park(h: HWND) -> Result<RECT> {
             None,
             x,
             y,
-            r.right - r.left,
-            r.bottom - r.top,
+            target_size.0,
+            target_size.1,
             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
         )
         .map_err(error)?;
@@ -270,6 +317,41 @@ fn park(h: HWND) -> Result<RECT> {
         return Err(
             "This app won't stay outside the shared desktop. Off-record is unavailable.".into(),
         );
+    }
+    Ok(actual)
+}
+
+fn park(h: HWND) -> Result<RECT> {
+    let _dpi = Physical::enter()?;
+    let r = bounds(h)?;
+    park_with_size(h, rect_size(r))
+}
+
+fn resize_parked(h: HWND, target_size: (i32, i32), async_pos: bool) -> Result<RECT> {
+    let _dpi = Physical::enter()?;
+    if unsafe { IsIconic(h) }.as_bool() {
+        return Err("Source is minimized.".into());
+    }
+    let current = bounds(h)?;
+    let d = desktop();
+    let target = parked_resize_rect(current, target_size, d)?;
+    let (width, height) = rect_size(target);
+    let mut flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER;
+    if target.left == current.left && target.top == current.top {
+        flags |= SWP_NOMOVE;
+    }
+    if async_pos {
+        flags |= SWP_ASYNCWINDOWPOS;
+    }
+    unsafe {
+        if IsZoomed(h).as_bool() {
+            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+        }
+        SetWindowPos(h, None, target.left, target.top, width, height, flags).map_err(error)?;
+    }
+    let actual = bounds(h)?;
+    if !async_pos && (!outside(actual, d) || unsafe { IsIconic(h) }.as_bool()) {
+        return park_with_size(h, target_size);
     }
     Ok(actual)
 }
@@ -333,6 +415,7 @@ struct Tracking {
     pid: u32,
     tool_window: bool,
     placement: Mutex<Placement>,
+    thumbnail_rect: Mutex<[i32; 4]>,
     wake: Option<mpsc::SyncSender<()>>,
 }
 
@@ -342,11 +425,13 @@ impl Tracking {
         placement: Placement,
         wake: Option<mpsc::SyncSender<()>>,
     ) -> Arc<Self> {
+        let [l, t, r, b] = placement.screen;
         Arc::new(Self {
             source: source.hwnd,
             pid: source.pid,
             tool_window: source.original_ex_style & WS_EX_TOOLWINDOW.0 != 0,
             placement: Mutex::new(placement),
+            thumbnail_rect: Mutex::new([0, 0, r - l, b - t]),
             wake,
         })
     }
@@ -361,35 +446,286 @@ impl Tracking {
             .unwrap_or_else(|e| e.into_inner())
             .follow(screen, offset);
     }
-}
 
-fn hit_test(style: u32) -> LRESULT {
-    if style & WS_EX_TRANSPARENT.0 != 0 {
-        LRESULT(HTTRANSPARENT as isize)
-    } else {
-        LRESULT(HTCAPTION as isize)
+    fn set_thumbnail_rect(&self, r: RECT) {
+        *self
+            .thumbnail_rect
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = edges(r);
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    fn thumbnail_rect(&self) -> [i32; 4] {
+        *self
+            .thumbnail_rect
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 }
 
-unsafe extern "system" fn host_proc(
-    host: HWND,
-    msg: u32,
-    w: WPARAM,
-    l: LPARAM,
-    thumbnail: usize,
-    data: usize,
-) -> LRESULT {
-    // Host owns the Arc until after DestroyWindow. Never hold the placement
-    // lock across a Win32 call: a native move can reenter this procedure.
-    let tracking = unsafe { &*(data as *const Tracking) };
+fn resize_border(dpi: u32) -> i32 {
+    let dpi = if dpi == 0 { 96 } else { dpi };
+    ((8 * dpi as i64 + 48) / 96).max(4) as i32
+}
+
+fn hit_test(style: u32, r: RECT, point: POINT, border: i32, maximized: bool) -> LRESULT {
+    if style & WS_EX_TRANSPARENT.0 != 0 {
+        return LRESULT(HTTRANSPARENT as isize);
+    }
+    if maximized {
+        return LRESULT(HTCAPTION as isize);
+    }
+    let width = r.right.saturating_sub(r.left);
+    let height = r.bottom.saturating_sub(r.top);
+    let bx = border.max(0).min((width - 1).max(0) / 2);
+    let by = border.max(0).min((height - 1).max(0) / 2);
+    let left = bx > 0 && point.x < r.left.saturating_add(bx);
+    let right = bx > 0 && point.x >= r.right.saturating_sub(bx);
+    let top = by > 0 && point.y < r.top.saturating_add(by);
+    let bottom = by > 0 && point.y >= r.bottom.saturating_sub(by);
+    let code = match (left, right, top, bottom) {
+        (true, false, true, false) => HTTOPLEFT,
+        (false, true, true, false) => HTTOPRIGHT,
+        (true, false, false, true) => HTBOTTOMLEFT,
+        (false, true, false, true) => HTBOTTOMRIGHT,
+        (true, false, false, false) => HTLEFT,
+        (false, true, false, false) => HTRIGHT,
+        (false, false, true, false) => HTTOP,
+        (false, false, false, true) => HTBOTTOM,
+        _ => HTCAPTION,
+    };
+    LRESULT(code as isize)
+}
+
+fn apply_glass(hwnd: HWND) -> Result<()> {
+    unsafe {
+        // Let the desktop show through the thumbnail's translucent pixels.
+        let region = CreateRectRgn(0, 0, -1, -1);
+        if region.is_invalid() {
+            return Err(error(Error::from_thread()));
+        }
+        let glass = DwmEnableBlurBehindWindow(
+            hwnd,
+            &DWM_BLURBEHIND {
+                dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+                fEnable: BOOL(1),
+                hRgnBlur: region,
+                ..Default::default()
+            },
+        );
+        let _ = DeleteObject(region.into());
+        glass.map_err(error)
+    }
+}
+
+fn register_host_class() -> Result<()> {
+    static CLASS: OnceLock<Result<()>> = OnceLock::new();
+    CLASS
+        .get_or_init(|| unsafe {
+            let wc = WNDCLASSEXW {
+                cbSize: size_of::<WNDCLASSEXW>() as u32,
+                style: CS_HREDRAW | CS_VREDRAW,
+                lpfnWndProc: Some(host_proc),
+                hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+                hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
+                lpszClassName: HOST_CLASS,
+                ..Default::default()
+            };
+            if RegisterClassExW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
+                return Err(error(Error::from_thread()));
+            }
+            Ok(())
+        })
+        .clone()
+}
+
+struct HostState {
+    tracking: Arc<Tracking>,
+    thumbnail: Cell<isize>,
+    anchor: Cell<Anchor>,
+    in_size_move: Cell<bool>,
+    drag_resized: Cell<bool>,
+    dpi_changing: Cell<bool>,
+    hidden_for_minimize: Cell<bool>,
+    minimize_requested: Cell<Option<Instant>>,
+    last_drag_sync: Cell<Option<Instant>>,
+    pending_host_resize: Cell<bool>,
+}
+
+impl HostState {
+    fn update_thumbnail_dest(&self, size: (i32, i32)) {
+        let thumb = self.thumbnail.get();
+        if thumb == 0 {
+            return;
+        }
+        let dest = rect([0, 0, size.0.max(1), size.1.max(1)]);
+        let props = DWM_THUMBNAIL_PROPERTIES {
+            dwFlags: DWM_TNP_RECTDESTINATION,
+            rcDestination: dest,
+            ..Default::default()
+        };
+        if unsafe { DwmUpdateThumbnailProperties(thumb, &props) }.is_ok() {
+            self.tracking.set_thumbnail_rect(dest);
+        }
+    }
+
+    fn hide_host(&self, host: HWND) {
+        let thumb = self.thumbnail.get();
+        if thumb != 0 {
+            let props = DWM_THUMBNAIL_PROPERTIES {
+                dwFlags: DWM_TNP_VISIBLE,
+                fVisible: BOOL(0),
+                ..Default::default()
+            };
+            let _ = unsafe { DwmUpdateThumbnailProperties(thumb, &props) };
+        }
+        unsafe {
+            let _ = ShowWindow(host, SW_HIDE);
+        }
+    }
+
+    fn request_minimize(&self, host: HWND) {
+        self.hidden_for_minimize.set(true);
+        self.minimize_requested.set(Some(Instant::now()));
+        self.hide_host(host);
+        unsafe {
+            let _ = ShowWindowAsync(handle(self.tracking.source), SW_MINIMIZE);
+        }
+    }
+
+    fn sync_during_drag(&self, host: HWND) {
+        let source = handle(self.tracking.source);
+        let (Ok(host_rect), Ok(source_rect)) = (bounds(host), bounds(source)) else {
+            return;
+        };
+        let anchor = self.anchor.get();
+        let desired = anchor.desired_source_size(host_rect);
+        let now = Instant::now();
+        let due = self
+            .last_drag_sync
+            .get()
+            .is_none_or(|last| now.duration_since(last) >= DRAG_SYNC_INTERVAL);
+        if rect_size(source_rect) != desired && due {
+            let _ = resize_parked(source, desired, true);
+            self.last_drag_sync.set(Some(now));
+        }
+        if let Ok(actual_source) = bounds(source) {
+            self.update_thumbnail_dest(anchor.thumbnail_size(actual_source));
+        }
+    }
+}
+
+unsafe extern "system" fn host_proc(host: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    // Handle frame, paint, maximize bounds and close even before GWLP_USERDATA is set.
     match msg {
-        WM_NCCALCSIZE => return LRESULT(0), // Keep the entire snap-capable frame drawable.
-        WM_NCHITTEST => return hit_test(unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32),
-        WM_NCLBUTTONDOWN if w.0 == HTCAPTION as usize => {
-            return unsafe { DefWindowProcW(host, msg, w, l) };
+        WM_NCCALCSIZE => {
+            // WVR_REDRAW discards stale top-left client bits on resize instead of blitting them.
+            return if w.0 != 0 {
+                LRESULT(WVR_REDRAW as isize)
+            } else {
+                LRESULT(0)
+            };
+        }
+        WM_NCPAINT => return LRESULT(0),
+        WM_NCACTIVATE => return LRESULT(1),
+        WM_ERASEBKGND => {
+            let hdc = HDC(w.0 as *mut _);
+            let mut rc = RECT::default();
+            unsafe {
+                if GetClientRect(host, &mut rc).is_ok() {
+                    let brush = HBRUSH(GetStockObject(BLACK_BRUSH).0);
+                    let _ = FillRect(hdc, &rc, brush);
+                }
+            }
+            return LRESULT(1);
+        }
+        WM_PAINT => {
+            let mut ps = PAINTSTRUCT::default();
+            unsafe {
+                let hdc = BeginPaint(host, &mut ps);
+                if !hdc.is_invalid() {
+                    let brush = HBRUSH(GetStockObject(BLACK_BRUSH).0);
+                    let _ = FillRect(hdc, &ps.rcPaint, brush);
+                }
+                let _ = EndPaint(host, &ps);
+            }
+            return LRESULT(0);
+        }
+        WM_GETMINMAXINFO if l.0 != 0 => {
+            // Keep maximized popup mirrors inside the monitor work area instead of covering the taskbar.
+            let mut info = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            unsafe {
+                let monitor = MonitorFromWindow(host, MONITOR_DEFAULTTONEAREST);
+                if GetMonitorInfoW(monitor, &mut info).as_bool() {
+                    let mmi = &mut *(l.0 as *mut MINMAXINFO);
+                    mmi.ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left;
+                    mmi.ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
+                    mmi.ptMaxSize.x = info.rcWork.right - info.rcWork.left;
+                    mmi.ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
+                    return LRESULT(0);
+                }
+            }
+        }
+        WM_CLOSE => return LRESULT(0),
+        _ => {}
+    }
+
+    // Host owns the Box<HostState> until GWLP_USERDATA is cleared before DestroyWindow.
+    // Never hold a Tracking lock across a Win32 call: native moves/resizes reenter here.
+    let ptr = unsafe { GetWindowLongPtrW(host, GWLP_USERDATA) } as *const HostState;
+    if ptr.is_null() {
+        return unsafe { DefWindowProcW(host, msg, w, l) };
+    }
+    let state = unsafe { &*ptr };
+
+    match msg {
+        WM_NCHITTEST => {
+            let ex = unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32;
+            let Ok(r) = bounds(host) else {
+                return LRESULT(HTCAPTION as isize);
+            };
+            let pt = POINT {
+                x: l.0 as i16 as i32,
+                y: (l.0 >> 16) as i16 as i32,
+            };
+            let dpi = unsafe { GetDpiForWindow(host) };
+            let zoomed = unsafe { IsZoomed(host) }.as_bool();
+            return hit_test(ex, r, pt, resize_border(dpi), zoomed);
+        }
+        WM_SYSCOMMAND if (w.0 & 0xFFF0) == SC_MINIMIZE as usize => {
+            state.request_minimize(host);
+            return LRESULT(0);
+        }
+        WM_ENTERSIZEMOVE => {
+            state.in_size_move.set(true);
+            state.drag_resized.set(false);
+            state.last_drag_sync.set(None);
+            unsafe {
+                let _ = SetTimer(Some(host), DRAG_SYNC_TIMER, 30, None);
+            }
+        }
+        WM_TIMER if w.0 == DRAG_SYNC_TIMER => {
+            state.sync_during_drag(host);
+            return LRESULT(0);
+        }
+        WM_EXITSIZEMOVE => {
+            unsafe {
+                let _ = KillTimer(Some(host), DRAG_SYNC_TIMER);
+            }
+            state.in_size_move.set(false);
+            if state.drag_resized.replace(false) {
+                state.pending_host_resize.set(true);
+            }
+            if let Some(wake) = &state.tracking.wake {
+                let _ = wake.try_send(());
+            }
         }
         WM_DPICHANGED => {
             // The suggested rectangle is in physical pixels on the new monitor.
+            state.dpi_changing.set(true);
             let r = unsafe { *(l.0 as *const RECT) };
             unsafe {
                 let _ = SetWindowPos(
@@ -402,69 +738,110 @@ unsafe extern "system" fn host_proc(
                     SWP_NOACTIVATE | SWP_NOZORDER,
                 );
             }
+            if let (Ok(host_rect), Ok(source_rect)) =
+                (bounds(host), bounds(handle(state.tracking.source)))
+            {
+                let mut anchor = state.anchor.get();
+                anchor.rebase_dpi(host_rect, source_rect);
+                state.anchor.set(anchor);
+                state.update_thumbnail_dest(anchor.thumbnail_size(source_rect));
+                let _ = apply_glass(host);
+                unsafe {
+                    let _ = InvalidateRect(Some(host), None, true);
+                }
+            }
+            state.dpi_changing.set(false);
             return LRESULT(0);
         }
-        WM_WINDOWPOSCHANGED if !unsafe { IsIconic(host) }.as_bool() => {
+        WM_WINDOWPOSCHANGED
+            if !state.hidden_for_minimize.get()
+                && !unsafe { IsIconic(host) }.as_bool()
+                && unsafe { IsWindowVisible(host) }.as_bool() =>
+        {
             if let Ok(r) = bounds(host) {
-                tracking.record(r, workspace_offset(r, tracking.tool_window));
+                state
+                    .tracking
+                    .record(r, workspace_offset(r, state.tracking.tool_window));
             }
         }
-        WM_SIZE if w.0 != SIZE_MINIMIZED as usize => {
-            // The native modal loop can resize the destination before run() resumes.
-            if let Ok(r) = bounds(host) {
-                let props = DWM_THUMBNAIL_PROPERTIES {
-                    dwFlags: DWM_TNP_RECTDESTINATION,
-                    rcDestination: rect([0, 0, r.right - r.left, r.bottom - r.top]),
-                    ..Default::default()
-                };
-                let _ = unsafe { DwmUpdateThumbnailProperties(thumbnail as isize, &props) };
-            }
-        }
-        WM_EXITSIZEMOVE => {
-            if let Some(wake) = &tracking.wake {
-                let _ = wake.try_send(());
+        WM_SIZE => {
+            if w.0 == SIZE_MINIMIZED as usize {
+                if !state.hidden_for_minimize.get() {
+                    state.request_minimize(host);
+                }
+            } else if !state.dpi_changing.get() && !state.hidden_for_minimize.get() {
+                state.pending_host_resize.set(true);
+                if state.in_size_move.get() {
+                    state.drag_resized.set(true);
+                    state.sync_during_drag(host);
+                } else if let Ok(source_rect) = bounds(handle(state.tracking.source)) {
+                    let thumb = state.anchor.get().thumbnail_size(source_rect);
+                    state.update_thumbnail_dest(thumb);
+                }
+                let _ = apply_glass(host);
+                unsafe {
+                    let _ = InvalidateRect(Some(host), None, true);
+                }
             }
         }
         WM_MOUSEWHEEL => {
-            let _ = wheel(host, handle(tracking.source), tracking.pid, w, l);
+            let _ = wheel(
+                host,
+                handle(state.tracking.source),
+                state.tracking.pid,
+                w,
+                l,
+            );
             return LRESULT(0);
         }
         _ => {}
     }
-    unsafe { DefSubclassProc(host, msg, w, l) }
+    unsafe { DefWindowProcW(host, msg, w, l) }
 }
 
 // Each host has a message pump independent of Tauri and the board lock.
-// Only this thread owns the HWND and thumbnail, and it never moves the source.
+// Only this thread owns the HWND, thumbnail and HostState.
 struct Host {
     hwnd: HWND,
-    thumbnail: isize,
-    tracking: Arc<Tracking>,
+    state: *mut HostState,
+}
+
+impl Host {
+    fn state(&self) -> &HostState {
+        unsafe { &*self.state }
+    }
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
         unsafe {
-            if self.thumbnail != 0 {
-                let _ = RemoveWindowSubclass(self.hwnd, Some(host_proc), self.thumbnail as usize);
-                let _ = DwmUnregisterThumbnail(self.thumbnail);
+            let thumb = self.state().thumbnail.replace(0);
+            if thumb != 0 {
+                let _ = DwmUnregisterThumbnail(thumb);
             }
+            let _ = KillTimer(Some(self.hwnd), DRAG_SYNC_TIMER);
+            SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0);
             let _ = DestroyWindow(self.hwnd);
+            drop(Box::from_raw(self.state));
         }
     }
 }
 
+fn scale_dim(size: i32, from: i32, to: i32) -> i32 {
+    if from <= 0 || to <= 0 {
+        return size.max(1);
+    }
+    ((size as i64 * to as i64 + from as i64 / 2) / from as i64).clamp(1, i32::MAX as i64) as i32
+}
+
 fn destination(anchor: RECT, initial: RECT, current: RECT) -> RECT {
     // The parked source and the on-screen anchor can have different DPI.
-    let scale = |size: i32, from: i32, to: i32| {
-        ((size as i64 * to as i64 + from as i64 / 2) / from as i64).clamp(1, i32::MAX as i64) as i32
-    };
-    let w = scale(
+    let w = scale_dim(
         current.right - current.left,
         initial.right - initial.left,
         anchor.right - anchor.left,
     );
-    let h = scale(
+    let h = scale_dim(
         current.bottom - current.top,
         initial.bottom - initial.top,
         anchor.bottom - anchor.top,
@@ -477,8 +854,35 @@ fn destination(anchor: RECT, initial: RECT, current: RECT) -> RECT {
     ])
 }
 
-// Rebase only when Windows moved or resized the host independently. Keeping
-// the same baseline across source resizes avoids accumulating rounding error.
+fn source_size_for_host(host_ref: RECT, source_ref: RECT, host_size: (i32, i32)) -> (i32, i32) {
+    (
+        scale_dim(
+            host_size.0,
+            host_ref.right - host_ref.left,
+            source_ref.right - source_ref.left,
+        ),
+        scale_dim(
+            host_size.1,
+            host_ref.bottom - host_ref.top,
+            source_ref.bottom - source_ref.top,
+        ),
+    )
+}
+
+fn thumbnail_size(host_ref: RECT, source_ref: RECT, source: RECT) -> (i32, i32) {
+    rect_size(destination(host_ref, source_ref, source))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SyncAction {
+    None,
+    ResizeSource { size: (i32, i32) },
+    ResizeHost { target: RECT },
+}
+
+// Tracks the DPI ratio between the on-screen host and parked source. Rebase only on
+// WM_DPICHANGED so moving or resizing avoids accumulating rounding error.
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Anchor {
     host: RECT,
     source: RECT,
@@ -496,26 +900,65 @@ impl Anchor {
         }
     }
 
-    fn target(&mut self, actual: RECT, source: RECT) -> RECT {
-        if actual != self.last_host {
-            let size = |r: RECT| (r.right - r.left, r.bottom - r.top);
-            if size(actual) == size(self.last_host) {
-                // Moving a rounded frame must not change the scale ratio.
-                let (width, height) = size(self.host);
-                self.host = rect([
-                    actual.left,
-                    actual.top,
-                    actual.left + width,
-                    actual.top + height,
-                ]);
-            } else {
-                self.host = actual;
-                self.source = self.last_source;
+    fn rebase_dpi(&mut self, new_host: RECT, current_source: RECT) {
+        self.host = new_host;
+        self.source = current_source;
+        self.last_host = new_host;
+        self.last_source = current_source;
+    }
+
+    fn move_origin(&mut self, actual_host: RECT) {
+        let (width, height) = rect_size(self.host);
+        self.host = rect([
+            actual_host.left,
+            actual_host.top,
+            actual_host.left.saturating_add(width),
+            actual_host.top.saturating_add(height),
+        ]);
+        self.last_host = actual_host;
+    }
+
+    fn desired_source_size(&self, host_rect: RECT) -> (i32, i32) {
+        source_size_for_host(self.host, self.source, rect_size(host_rect))
+    }
+
+    fn thumbnail_size(&self, source_rect: RECT) -> (i32, i32) {
+        thumbnail_size(self.host, self.source, source_rect)
+    }
+
+    fn finish_host_resize(&mut self, final_host: RECT, settled_source: RECT) {
+        self.move_origin(final_host);
+        self.last_source = settled_source;
+    }
+
+    fn reconcile(
+        &mut self,
+        actual_host: RECT,
+        actual_source: RECT,
+        host_resized: bool,
+    ) -> SyncAction {
+        if host_resized || rect_size(actual_host) != rect_size(self.last_host) {
+            self.move_origin(actual_host);
+            let desired = self.desired_source_size(actual_host);
+            if rect_size(actual_source) != desired {
+                return SyncAction::ResizeSource { size: desired };
+            }
+            self.last_source = actual_source;
+            return SyncAction::None;
+        }
+        if actual_host != self.last_host {
+            // Moving a rounded frame must not change the scale ratio.
+            self.move_origin(actual_host);
+        }
+        if rect_size(actual_source) != rect_size(self.last_source) {
+            self.last_source = actual_source;
+            let target = destination(self.host, self.source, actual_source);
+            self.last_host = target;
+            if target != actual_host {
+                return SyncAction::ResizeHost { target };
             }
         }
-        self.last_source = source;
-        self.last_host = destination(self.host, self.source, source);
-        self.last_host
+        SyncAction::None
     }
 }
 
@@ -529,13 +972,14 @@ fn protected(host: HWND) -> Result<()> {
 }
 
 impl Host {
-    fn new(tracking: Arc<Tracking>, anchor: RECT) -> Result<Self> {
+    fn new(tracking: Arc<Tracking>, anchor: RECT, initial: RECT) -> Result<Self> {
+        register_host_class()?;
         unsafe {
             let hwnd = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
-                w!("STATIC"),
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
+                HOST_CLASS,
                 w!("PinGleam Off-record"),
-                WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX | WINDOW_STYLE(4), // SS_BLACKRECT
+                WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX | WS_SYSMENU,
                 anchor.left,
                 anchor.top,
                 anchor.right - anchor.left,
@@ -546,55 +990,63 @@ impl Host {
                 None,
             )
             .map_err(error)?;
-            let mut host = Self {
-                hwnd,
-                thumbnail: 0,
+            let state = Box::into_raw(Box::new(HostState {
                 tracking,
-            };
+                thumbnail: Cell::new(0),
+                anchor: Cell::new(Anchor::new(anchor, initial)),
+                in_size_move: Cell::new(false),
+                drag_resized: Cell::new(false),
+                dpi_changing: Cell::new(false),
+                hidden_for_minimize: Cell::new(false),
+                minimize_requested: Cell::new(None),
+                last_drag_sync: Cell::new(None),
+                pending_host_resize: Cell::new(false),
+            }));
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
+            let host = Self { hwnd, state };
             SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA).map_err(error)?;
-            // Let the desktop show through the thumbnail's translucent pixels.
-            let region = CreateRectRgn(0, 0, -1, -1);
-            if region.is_invalid() {
-                return Err(error(Error::from_thread()));
-            }
-            let glass = DwmEnableBlurBehindWindow(
+            apply_glass(hwnd)?;
+            // Best-effort Windows 11 frame cleanup: no extra host border, rounding or ghost animations.
+            let no_border = DWMWA_COLOR_NONE;
+            let _ = DwmSetWindowAttribute(
                 hwnd,
-                &DWM_BLURBEHIND {
-                    dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
-                    fEnable: BOOL(1),
-                    hRgnBlur: region,
-                    ..Default::default()
-                },
+                DWMWA_BORDER_COLOR,
+                (&raw const no_border).cast(),
+                size_of_val(&no_border) as u32,
             );
-            let _ = DeleteObject(region.into());
-            glass.map_err(error)?;
+            let no_round = DWMWCP_DONOTROUND;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const no_round).cast(),
+                size_of_val(&no_round) as u32,
+            );
+            let no_transitions = BOOL(1);
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_TRANSITIONS_FORCEDISABLED,
+                (&raw const no_transitions).cast(),
+                size_of_val(&no_transitions) as u32,
+            );
             // As in Alter, protect every new host before showing its first frame.
             SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).map_err(error)?;
             protected(hwnd)?;
-            host.thumbnail =
-                DwmRegisterThumbnail(hwnd, handle(host.tracking.source)).map_err(error)?;
-            if !SetWindowSubclass(
-                hwnd,
-                Some(host_proc),
-                host.thumbnail as usize,
-                Arc::as_ptr(&host.tracking) as usize,
-            )
-            .as_bool()
-            {
-                return Err("Cannot initialize the Off-record window.".into());
-            }
+            let thumbnail =
+                DwmRegisterThumbnail(hwnd, handle(host.state().tracking.source)).map_err(error)?;
+            host.state().thumbnail.set(thumbnail);
             Ok(host)
         }
     }
 
-    fn draw(&self, target: RECT, effect: Effect) -> Result<()> {
+    fn draw(&self, target: RECT, thumb: (i32, i32), effect: Effect, repaint: bool) -> Result<()> {
         let width = target.right - target.left;
         let height = target.bottom - target.top;
+        let dest = rect([0, 0, thumb.0.max(1), thumb.1.max(1)]);
         let props = DWM_THUMBNAIL_PROPERTIES {
             dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY,
             fVisible: BOOL(1),
             opacity: ((effect.opacity as u32 * 255 + 50) / 100) as u8,
-            rcDestination: rect([0, 0, width, height]),
+            rcDestination: dest,
             ..Default::default()
         };
         unsafe {
@@ -607,9 +1059,11 @@ impl Host {
             if style != next && SetWindowLongW(self.hwnd, GWL_EXSTYLE, next as i32) == 0 {
                 return Err(error(Error::from_thread()));
             }
-            DwmUpdateThumbnailProperties(self.thumbnail, &props).map_err(error)?;
+            let thumbnail = self.state().thumbnail.get();
+            DwmUpdateThumbnailProperties(thumbnail, &props).map_err(error)?;
+            self.state().tracking.set_thumbnail_rect(dest);
             let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED;
-            if bounds(self.hwnd)? == target {
+            if bounds(self.hwnd).ok() == Some(target) {
                 flags |= SWP_NOMOVE | SWP_NOSIZE;
             }
             SetWindowPos(
@@ -622,23 +1076,57 @@ impl Host {
                 flags,
             )
             .map_err(error)?;
+            if repaint {
+                apply_glass(self.hwnd)?;
+                let _ = RedrawWindow(
+                    Some(self.hwnd),
+                    None,
+                    None,
+                    RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_FRAME,
+                );
+            }
         }
         Ok(())
     }
 
-    fn run(
-        &self,
-        source: HWND,
-        anchor: RECT,
-        initial: RECT,
-        mut effect: Effect,
-        rx: mpsc::Receiver<Effect>,
-    ) -> Result<()> {
-        let mut anchor = Anchor::new(anchor, initial);
+    fn hide_for_minimize(&self) {
+        self.state().hidden_for_minimize.set(true);
+        self.state().hide_host(self.hwnd);
+    }
+
+    fn restore_from_minimize(&self, source: HWND, effect: Effect) -> Result<()> {
+        let saved_host = rect(self.state().tracking.latest().screen);
+        let anchor = self.state().anchor.get();
+        let desired_source = anchor.desired_source_size(saved_host);
+        let mut actual_source = bounds(source)?;
+        if !outside(actual_source, desktop())
+            || unsafe { IsZoomed(source) }.as_bool()
+            || rect_size(actual_source) != desired_source
+        {
+            actual_source = park_with_size(source, desired_source)?;
+        }
+        protected(self.hwnd)?;
+        self.state().hidden_for_minimize.set(false);
+        if unsafe { IsIconic(self.hwnd) }.as_bool() {
+            unsafe {
+                let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            }
+        }
+        let thumb = anchor.thumbnail_size(actual_source);
+        let mut next_anchor = anchor;
+        next_anchor.finish_host_resize(saved_host, actual_source);
+        self.state().anchor.set(next_anchor);
+        self.draw(saved_host, thumb, effect, true)?;
+        protected(self.hwnd)?;
+        self.state().pending_host_resize.set(false);
+        Ok(())
+    }
+
+    fn run(&self, source: HWND, mut effect: Effect, rx: mpsc::Receiver<Effect>) -> Result<()> {
         let mut last_effect = effect;
         loop {
             unsafe {
-                MsgWaitForMultipleObjectsEx(None, 80, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                MsgWaitForMultipleObjectsEx(None, 50, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
                 let mut msg = MSG::default();
                 // Bound a batch so heavy wheel traffic can't starve shutdown.
                 for _ in 0..64 {
@@ -655,15 +1143,87 @@ impl Host {
                     Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
                 }
             }
-            if unsafe { !IsWindow(Some(source)).as_bool() || IsIconic(source).as_bool() } {
-                return Err("Off-record source closed or minimized.".into());
+            if !unsafe { IsWindow(Some(source)) }.as_bool() {
+                return Err("Off-record source closed.".into());
             }
             protected(self.hwnd)?;
-            let actual = rect(self.tracking.latest().screen);
-            let target = anchor.target(actual, bounds(source)?);
-            if actual != target || last_effect != effect {
-                self.draw(target, effect)?;
+
+            if unsafe { IsIconic(source) }.as_bool() {
+                self.state().minimize_requested.set(None);
+                if !self.state().hidden_for_minimize.get()
+                    || unsafe { IsWindowVisible(self.hwnd) }.as_bool()
+                {
+                    self.hide_for_minimize();
+                }
+                continue;
+            }
+
+            if self.state().hidden_for_minimize.get() {
+                if let Some(since) = self.state().minimize_requested.get()
+                    && since.elapsed() < MINIMIZE_WAIT
+                {
+                    if unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
+                        self.hide_for_minimize();
+                    }
+                    continue;
+                }
+                self.state().minimize_requested.set(None);
+                self.restore_from_minimize(source, effect)?;
                 last_effect = effect;
+                continue;
+            }
+
+            let actual_host = bounds(self.hwnd)?;
+            let mut actual_source = bounds(source)?;
+            let mut anchor = self.state().anchor.get();
+            let had_pending = self.state().pending_host_resize.replace(false);
+
+            match anchor.reconcile(actual_host, actual_source, had_pending) {
+                SyncAction::ResizeSource { size } => {
+                    actual_source = match resize_parked(source, size, false) {
+                        Ok(settled) => settled,
+                        Err(_) => bounds(source)?,
+                    };
+                    let thumb = anchor.thumbnail_size(actual_source);
+                    let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();
+                    let final_host = if !zoomed && thumb != rect_size(actual_host) {
+                        rect([
+                            actual_host.left,
+                            actual_host.top,
+                            actual_host.left.saturating_add(thumb.0),
+                            actual_host.top.saturating_add(thumb.1),
+                        ])
+                    } else {
+                        actual_host
+                    };
+                    anchor.finish_host_resize(final_host, actual_source);
+                    self.state().anchor.set(anchor);
+                    self.draw(final_host, thumb, effect, true)?;
+                    last_effect = effect;
+                    self.state().pending_host_resize.set(false);
+                    if let Some(wake) = &self.state().tracking.wake {
+                        let _ = wake.try_send(());
+                    }
+                }
+                SyncAction::ResizeHost { target } => {
+                    self.state().anchor.set(anchor);
+                    let thumb = anchor.thumbnail_size(actual_source);
+                    self.draw(target, thumb, effect, true)?;
+                    last_effect = effect;
+                    self.state().pending_host_resize.set(false);
+                    if let Some(wake) = &self.state().tracking.wake {
+                        let _ = wake.try_send(());
+                    }
+                }
+                SyncAction::None => {
+                    self.state().anchor.set(anchor);
+                    if had_pending || last_effect != effect {
+                        let thumb = anchor.thumbnail_size(actual_source);
+                        self.draw(actual_host, thumb, effect, had_pending)?;
+                        last_effect = effect;
+                        self.state().pending_host_resize.set(false);
+                    }
+                }
             }
         }
     }
@@ -688,16 +1248,27 @@ impl Mirror {
         let (tx, rx) = mpsc::channel();
         let tracking = Tracking::new(&source, placement, wake);
         let host_tracking = tracking.clone();
+        // Inherit the caller's Win32 desktop so hidden-desktop tests stay isolated.
+        let caller_desktop = unsafe { GetThreadDesktop(GetCurrentThreadId()) } as usize;
         let worker = thread::Builder::new()
             .name("Off-record".into())
             .spawn(move || {
+                if caller_desktop != 0 {
+                    unsafe {
+                        let current = GetThreadDesktop(GetCurrentThreadId()) as usize;
+                        if current != caller_desktop {
+                            let _ = SetThreadDesktop(caller_desktop as *mut c_void);
+                        }
+                    }
+                }
                 let _dpi = Physical::enter()?;
                 let anchor = rect(placement.screen);
-                let host = Host::new(host_tracking, anchor)?;
-                host.draw(anchor, effect)?;
+                let host = Host::new(host_tracking, anchor, initial)?;
+                let thumb = host.state().anchor.get().thumbnail_size(initial);
+                host.draw(anchor, thumb, effect, true)?;
                 protected(host.hwnd)?;
                 let _ = ready.send(host.hwnd.0 as usize);
-                host.run(handle(source.hwnd), anchor, initial, effect, rx)
+                host.run(handle(source.hwnd), effect, rx)
             })
             .map_err(|e| e.to_string())?;
         let Ok(hwnd) = started.recv() else {
@@ -763,6 +1334,21 @@ impl Pin {
             .as_ref()
             .map(|m| m.tracking.latest())
             .or(self.placement)
+    }
+
+    pub(super) fn mirror_hwnd(&self) -> Option<Hwnd> {
+        self.mirror
+            .as_ref()
+            .filter(|m| m.active() && m.hwnd != 0)
+            .map(|m| m.hwnd)
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn mirror_debug_info(&self) -> Option<(Hwnd, [i32; 4])> {
+        self.mirror
+            .as_ref()
+            .filter(|m| m.active() && m.hwnd != 0)
+            .map(|m| (m.hwnd, m.tracking.thumbnail_rect()))
     }
 
     pub fn off_record(&self) -> bool {
@@ -923,6 +1509,9 @@ impl<W: Windows, J: Journal> Board<W, J> {
 
 fn check_parked(h: HWND) -> Result<()> {
     let _dpi = Physical::enter()?;
+    if unsafe { IsIconic(h) }.as_bool() {
+        return Ok(());
+    }
     if !outside(bounds(h)?, desktop()) {
         park(h)?;
     }

@@ -186,7 +186,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
     pub fn target(&self, foreground: Hwnd) -> Result<Hwnd> {
         self.pins
             .iter()
-            .find(|p| p.saved.hwnd == foreground)
+            .find(|p| p.saved.hwnd == foreground || p.mirror_hwnd() == Some(foreground))
             .or_else(|| self.pins.last())
             .map(|p| p.saved.hwnd)
             .ok_or_else(|| "No pinned windows.".into())
