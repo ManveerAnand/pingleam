@@ -39,6 +39,7 @@ fn main() {
             shell::product_name,
             shell::get_hotkeys,
             shell::hide_flyout,
+            shell::open_support,
             shell::open_main,
             picker::start_picker,
             picker::finish_picker

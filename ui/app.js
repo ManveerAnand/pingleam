@@ -49,6 +49,7 @@
     boardPickBtn: document.getElementById('board-pick-btn'),
     boardCardList: document.getElementById('board-card-list'),
     boardUnpinAll: document.getElementById('board-unpin-all'),
+    boardSupport: document.getElementById('board-support-btn'),
     flyoutCountLabel: document.getElementById('flyout-count-label'),
     flyoutOpenBoard: document.getElementById('flyout-open-board'),
     flyoutCardList: document.getElementById('flyout-card-list'),
@@ -757,6 +758,7 @@
     els.boardPickBtn.addEventListener('click', startPicker);
     bindTooltips();
     els.boardUnpinAll.addEventListener('click', unpinAll);
+    els.boardSupport.addEventListener('click', () => invokeCommand('open_support'));
 
     els.flyoutOpenBoard.addEventListener('click', expandFromFlyout);
     els.flyoutPickBtn.addEventListener('click', startPicker);

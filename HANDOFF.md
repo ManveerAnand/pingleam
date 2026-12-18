@@ -922,3 +922,32 @@ monitor check with a moving topmost test pattern reported 2560×1600 at 30 fps. 
 took focus. Verify that the scene stays in front through that change. Astra owns the real
 PinGleam footage and final comparison. The local stream does not establish the Windows backend
 in use or what a remote participant receives after transport. The owner still needs a real call.
+
+## Support link (pay what you like) · 2026-12-18
+
+One **placeholder** URL, `https://buymeacoffee.com/pingleam`, because the owner's account does not exist yet.
+Swap it in one pass: search the repo for `buymeacoffee.com/pingleam`. It appears in:
+
+1. `.github/FUNDING.yml` (`custom:`; GitHub shows the Sponsor button)
+2. `README.md`, "Support PinGleam" section (two sentences, one link)
+3. `site/index.html`, footer "Support" link (the FAQ "Is it free?" answer, visible and in JSON-LD, has text but no link)
+4. `src-tauri/src/shell.rs`, `SUPPORT_URL`, used by both the tray item and the `open_support` command. The UI never holds the URL.
+
+Behavior. The tray menu has **Support PinGleam** above Quit. The board footer has a small heart icon button (ink-muted,
+tooltip "Support PinGleam") that calls `open_support`. Both call `win::open_url`, a `ShellExecuteW("open")` wrapper, so
+there is no new dependency, no new web permission and no new CSP entry. It opens only on click. No pop-ups, reminders,
+counters or gating; the flyout has no heart. `CHANGELOG.md` mentions it under 0.1.0.
+
+**Verified.** In `src-tauri/`: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and
+`cargo test --locked` (34 unit, 4 smoke helpers, 5 ignored) passed. `node --check` on `ui/app.js` and `ui/dev-mock.js`.
+`ui/tests/panels.cjs` passed headless in both themes with unchanged sizes (board 140/260/484, flyout 130/210/418).
+Site, headless with placeholder clips: axe 0 violations at 1440 and 390 px in both themes and with reduced motion.
+Lighthouse desktop 96/100/100/100. Accessibility, best practices and SEO were 100 on mobile too.
+
+**Not verified.**
+- The tray item and the heart were **never clicked**: no app was started, because a demo capture may be running.
+  `ShellExecuteW` and the layout of the heart in the real window are compiled but unseen. Check that the link opens
+  the default browser and that the heart sits clear of "Unpin all" at 150% scale.
+- Mobile Lighthouse scored 73-79 here with a heavy machine load. The previous commit's site scored 69-74 under the
+  same load, so it is the machine, not this change (mobile was 98 on an idle machine). Re-run when idle.
+- The placeholder URL is not a real page yet. Also add the real account to the repository's Sponsor settings if wanted.

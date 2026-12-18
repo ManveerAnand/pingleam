@@ -176,6 +176,7 @@
           case 'open_main':
             return;
           case 'hide_flyout':
+          case 'open_support':
             return;
           default:
             throw new Error(`Unknown mock command: ${cmd}`);

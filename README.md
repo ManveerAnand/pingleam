@@ -173,6 +173,10 @@ To build the installer, from the repository root: `npx --yes @tauri-apps/cli@2.1
 
 Bug reports and ideas are welcome: use the [issue templates](.github/ISSUE_TEMPLATE) and read [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
+## Support PinGleam
+
+PinGleam is free and stays free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/pingleam).
+
 ## License
 
 License: to be decided.

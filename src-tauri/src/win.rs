@@ -1,8 +1,11 @@
 use crate::core::{Effect, Hwnd, Original, Result, Windows};
 use windows::{
     Win32::{
-        Foundation::*, Graphics::Dwm::*, Security::*, System::Threading::*,
-        UI::WindowsAndMessaging::*,
+        Foundation::*,
+        Graphics::Dwm::*,
+        Security::*,
+        System::Threading::*,
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
     },
     core::{Error, HSTRING, PWSTR},
 };
@@ -109,6 +112,25 @@ pub fn title(id: Hwnd) -> String {
     let mut buf = [0; 512];
     let n = unsafe { GetWindowTextW(handle(id), &mut buf) };
     String::from_utf16_lossy(&buf[..n as usize])
+}
+
+/// Opens an https link in the default browser. Windows returns a value above 32 on success.
+pub fn open_url(url: &str) -> Result<()> {
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            &HSTRING::from("open"),
+            &HSTRING::from(url),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    if result.0 as usize > 32 {
+        Ok(())
+    } else {
+        Err("Couldn't open the link in your browser.".into())
+    }
 }
 
 pub fn message(name: &str, detail: &str) {

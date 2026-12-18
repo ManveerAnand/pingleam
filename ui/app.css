@@ -120,6 +120,8 @@ footer::before, .pinned-card + .pinned-card::before {
 .compact.empty .hint { padding: 8px var(--pad) 14px; }
 .unpin-all svg, .close-btn svg { width: 14px; height: 14px; }
 .unpin-all:hover, .close-btn:hover { color: var(--rose); }
+.support { position: absolute; right: calc(var(--pad) - 5px); color: var(--muted); }
+.support svg { width: 15px; height: 15px; }
 
 /* Only the list shrinks at the monitor cap. Its scrollHeight stays intrinsic. */
 .card-list {

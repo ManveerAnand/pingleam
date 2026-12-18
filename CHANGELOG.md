@@ -17,6 +17,7 @@ First release. Windows 11, per-user installer, about 4 MB.
 - **Unpin all** (`Ctrl+Alt+Shift+Backspace`), which works even when a window is click-through.
 - Crash-safe restore: original window styles are saved before any change, and unpin, quit or the next launch after a crash puts each window back exactly as it was.
 - Tray flyout and glass board with Windows acrylic, in dark and light themes. Right-click the tray icon for **Pick a window**, **Unpin all** and **Start with Windows** (off by default).
+- A quiet **Support PinGleam** link in the tray menu and board footer, for people who want to pay what they like. Nothing is gated and nothing nags.
 - Update check on launch against GitHub Releases. **Update and restart** appears only for a newer version with a valid signature, and pins are restored first.
 - Per-user NSIS installer (`PinGleam_0.1.0_x64-setup.exe`). It isn't code-signed, so Windows may show a SmartScreen warning.
 

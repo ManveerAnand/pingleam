@@ -21,6 +21,9 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+/// Placeholder until the owner's account exists. Also in README, site, FUNDING.yml and docs.
+const SUPPORT_URL: &str = "https://buymeacoffee.com/pingleam";
+
 type Pins = Board<Desktop, Store>;
 type State = Mutex<Session>;
 
@@ -127,6 +130,11 @@ pub fn get_hotkeys(app: AppHandle) -> serde_json::Value {
         "opacityDown": keys.decrease, "clickThrough": keys.toggle,
         "unpinAll": keys.unpin_all, "picker": keys.picker
     })
+}
+
+#[tauri::command]
+pub fn open_support() -> Result<()> {
+    win::open_url(SUPPORT_URL)
 }
 
 #[tauri::command]
@@ -249,6 +257,7 @@ fn menu(app: &AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>> {
     if app.try_state::<ReadyUpdate>().is_some() {
         menu.append(&item("update", "Update and restart")?)?;
     }
+    menu.append(&item("support", "Support PinGleam")?)?;
     menu.append(&item("quit", "Quit")?)?;
     Ok(menu)
 }
@@ -360,6 +369,7 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
         "all" => change(app, Board::unpin_all),
         "autostart" => toggle_autostart(app),
         "update" => install_update(app),
+        "support" => win::open_url(SUPPORT_URL),
         "pick" => picker::start_picker(app.clone()),
         "pin" => pin_previous(app),
         "hotpin" => change(app, |b| b.pin(win::foreground())),
