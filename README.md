@@ -75,7 +75,7 @@ cargo test --locked
 
 PinGleam runs 100% locally on your PC.
 
-- **No telemetry, no analytics, no accounts, no cloud, and no AI.**
+- **No telemetry, no analytics, no accounts, no cloud, and no AI.** The only network request is a check for new versions on GitHub Releases.
 - **Read-only toward other apps:** PinGleam never reads other apps' content, memory, or files. It only adjusts standard Win32 window z-order and extended styles (`HWND_TOPMOST`, `WS_EX_LAYERED`, `WS_EX_TRANSPARENT`) and restores original styles when you unpin or exit.
 - Settings and crash-recovery state are stored locally under `%APPDATA%\dev.windowtools.pingleam`.
 
