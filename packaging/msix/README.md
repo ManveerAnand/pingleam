@@ -53,18 +53,18 @@ Get-AppxPackage -Name PinGleam.LocalTest | Remove-AppxPackage
 
 ## Partner Center build
 
-In **Partner Center → the reserved app → Product management → Product identity**,
-copy the exact values below. Use plain text including the publisher's `CN=`
-prefix. The build escapes XML. Keep the template unchanged.
+The committed [identity.json](identity.json) holds the public values from
+**Partner Center → PinGleam → Product management → Product identity**. The build
+fills the manifest's name, publisher and publisher display name from this file.
+Windows derives the package family name from the name and publisher.
+The Store ID identifies the [listing](https://apps.microsoft.com/detail/9PF1BBPR810R).
 
-| Product identity | Manifest placeholder | Environment or GitHub repository variable |
-| --- | --- | --- |
-| Package/Identity/Name | `{{IDENTITY_NAME}}` | `MSIX_IDENTITY_NAME` |
-| Package/Identity/Publisher | `{{PUBLISHER}}` | `MSIX_PUBLISHER` |
-| Package/Properties/PublisherDisplayName | `{{PUBLISHER_DISPLAY_NAME}}` | `MSIX_PUBLISHER_DISPLAY_NAME` |
+```powershell
+npm.cmd ci --prefix packaging/msix --ignore-scripts
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging/msix/build.ps1
+```
 
-With these variables set, run the local commands above without `-DryRun` or
-run **Microsoft Store MSIX** manually in Actions. The workflow uploads a
+Alternatively, run **Microsoft Store MSIX** manually in Actions. The workflow uploads a
 build artifact only. Extract the Actions artifact and submit the inner
 `PinGleam_<version>_x64.msixupload` on the [Packages page](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/upload-app-packages?pivots=store-installer-msix).
 Local output is under `packaging/msix/out/store/`. Each submission needs a new

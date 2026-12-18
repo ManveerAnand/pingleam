@@ -4,12 +4,7 @@ using namespace System.Security.Cryptography
 using namespace System.Security.Cryptography.X509Certificates
 
 [CmdletBinding()]
-param(
-    [switch] $DryRun,
-    [string] $IdentityName = $env:MSIX_IDENTITY_NAME,
-    [string] $Publisher = $env:MSIX_PUBLISHER,
-    [string] $PublisherDisplayName = $env:MSIX_PUBLISHER_DISPLAY_NAME
-)
+param([switch] $DryRun)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
@@ -18,9 +13,15 @@ if ($DryRun) {
     $IdentityName = 'PinGleam.LocalTest'
     $Publisher = 'CN=PinGleam Local Test'
     $PublisherDisplayName = 'PinGleam Local Test'
-} elseif (!$IdentityName -or !$Publisher -or !$PublisherDisplayName -or
-          $IdentityName -eq 'PinGleam.LocalTest' -or $Publisher -notmatch '^CN=.+') {
-    throw 'Supply the three Partner Center Product identity values or use -DryRun for local testing.'
+} else {
+    $identity = [File]::ReadAllText("$PSScriptRoot\identity.json") | ConvertFrom-Json
+    $IdentityName = $identity.IdentityName
+    $Publisher = $identity.Publisher
+    $PublisherDisplayName = $identity.PublisherDisplayName
+    if (!$IdentityName -or !$PublisherDisplayName -or $Publisher -notmatch '^CN=.+' -or
+        $IdentityName -eq 'PinGleam.LocalTest' -or !$identity.PackageFamilyName.StartsWith("${IdentityName}_")) {
+        throw 'Invalid Partner Center identity in identity.json.'
+    }
 }
 
 $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" |

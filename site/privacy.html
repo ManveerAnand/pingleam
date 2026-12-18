@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · PinGleam</title>
+  <meta name="description" content="What PinGleam uses on your Windows PC, where it saves settings and how updates work.">
+  <link rel="canonical" href="https://pingleam.manveer.live/privacy">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    body { margin: 0; background: #1b0b2b; color: var(--ink-primary); font: 1rem/1.7 var(--font-sans); }
+    main { max-width: 41rem; padding: clamp(1.4rem, 6vw, 4.5rem) 1.35rem; margin: auto; }
+    a { color: inherit; text-underline-offset: .22em; }
+    .home { display: inline-flex; gap: .55rem; align-items: center; font: 700 1.2rem var(--font-display); text-decoration: none; }
+    h1, h2 { font-family: var(--font-display); line-height: 1.15; }
+    h1 { font-size: clamp(2rem, 6vw, 3.3rem); margin: .85em 0 .25em; }
+    h2 { font-size: 1.35rem; margin: 1.7em 0 .45em; }
+    p { margin: .65em 0; }
+    time { font-size: .9rem; color: var(--ink-secondary); }
+    code { font: .88em var(--font-mono); overflow-wrap: anywhere; }
+    @media (prefers-color-scheme: light) { body { background: #faf2ff; } }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="home" href="/"><img src="icon.svg" alt="" width="35" height="35">PinGleam</a>
+    <h1>Privacy policy</h1>
+    <time datetime="2026-12-18">Updated December 18, 2026</time>
+    <p>PinGleam runs on your Windows PC. You don’t need an account. The app has no telemetry, analytics or AI.</p>
+
+    <h2>What the app can see</h2>
+    <p>PinGleam uses window titles and icons to help you choose a window. It doesn’t read the contents, files or memory of other apps. Windows draws the live preview for Off-record. PinGleam doesn’t save or upload the preview.</p>
+    <p>Windows leaves this preview out of supported screen shares and recordings. Cameras and phones still see it. Using Touch brings the original window back into shares.</p>
+
+    <h2>What stays on your PC</h2>
+    <p>PinGleam saves settings and the details it needs to restore pinned windows after a crash, including the app path, window ID, position and appearance. It clears each recovery entry when the window is restored.</p>
+    <p>The Microsoft Store version uses the package’s <code>LocalState</code> folder. Uninstalling it removes that data. The desktop installer version uses <code>%APPDATA%\dev.windowtools.pingleam</code>. To clear it, unpin everything, quit PinGleam and delete that folder.</p>
+
+    <h2>Updates and links</h2>
+    <p>Microsoft Store handles updates for the Store version. The desktop installer version contacts GitHub Releases at startup to check for and download updates. Neither version sends GitHub your notes or recovery data.</p>
+    <p>Choosing Support opens a third-party site in your browser. Its privacy policy applies there.</p>
+    <p>For privacy questions, contact <a href="https://github.com/ManveerAnand">Manveer Anand</a> through the email on his GitHub profile.</p>
+  </main>
+</body>
+</html>

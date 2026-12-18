@@ -1053,12 +1053,11 @@ SDK 10.0.26100.0 indexed all 80 Orchid PNGs, packed a full-trust desktop app and
 signed the separate test MSIX. Inspected the ZIP and package manifest. The test
 upload contains a single unsigned x64 MSIX, with startup disabled. The executable
 contains neither the GitHub updater endpoint nor its tray command. The test signer
-matches the generated public certificate. Its private PFX was removed and Windows
-does not trust the test issuer. No trust entry was added.
+matches the generated public certificate. The build removes its private PFX and
+leaves certificate trust unchanged.
 
 - Dry run only, **never submit** `packaging/msix/out/test/PinGleam_0.1.0_x64.msixupload`.
-  It uses `PinGleam.LocalTest` and is 5,057,737 bytes, SHA-256
-  `AA297F2ED004F13F9AF09D3BD2E4CF5E8BB4A7C0698CC65B31FB89BEB4550430`.
+  It uses the disposable `PinGleam.LocalTest` identity.
 - [Store version requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering)
   rule out the earlier draft's zero major. Map Cargo `major.minor.patch` to
   `(major+1).minor.patch.0` permanently, starting at `1.1.0.0` for `0.1.0`.
@@ -1067,12 +1066,44 @@ does not trust the test issuer. No trust entry was added.
   It does not drain the NSIS or legacy journals. Restore pins in the old channel
   before switching. Uninstall removes package-local recovery data.
 
-**Not installed.** Demo status was uncertain. No desktop launch, capture, installation
-or uninstall was attempted. Installed startup consent, hotkeys, picker, Off-record,
-thumbnail and crash recovery parity, certification and hosted CI remain unverified.
+### Reserved Store product and installed parity · 2026-12-18
 
-**Next.** Copy Partner Center → reserved app → Product identity values into the
-three variables in the packaging guide. Build without `-DryRun` for submission.
-Run installed checks and the Windows App Certification Kit, export the listed PNG
-frames, confirm support links and complete IARC. **Site owner TODO** — write
-`site/privacy.html` and verify `https://pingleam.manveer.live/privacy` before submission.
+The owner reserved [PinGleam](https://apps.microsoft.com/detail/9PF1BBPR810R).
+Both the workflow and local builds read [the public Partner Center values](packaging/msix/identity.json).
+Run the same build command without `-DryRun` for the Store. No secrets or Actions
+variables are needed. Verified the manifest name, publisher, display name, x64
+version `1.1.0.0` and derived family `ManveerAnand.PinGleam_j5yg2k9v28awe`.
+
+- **Store upload** — `packaging/msix/out/store/PinGleam_0.1.0_x64.msixupload`,
+  5,057,790 bytes, SHA-256 `275971946030CF2A466FB138C6A810DD6E63DC2616172E0E85C242F1C74DDD03`.
+  The archive has one unsigned package. Its executable and all 80 PNGs matched
+  the signed local test package byte for byte. Executable SHA-256
+  `A6A4922BE36347B87B6B31A3E835726AA044F52200C56F0C236F6B6C5D3BCE26`.
+- **Installed test** — Windows first rejected the self-signed package with
+  `0x800B0109`. Temporarily trusted the exact one-day test signer in Local Machine
+  Trusted People, verified the signature, installed with `Add-AppxPackage` and
+  removed the trust entry immediately. Status was OK, Developer signature,
+  development mode false. Launched the installed app from AppsFolder.
+- **Tray and startup** — sent the installed tray's left and right click notifications,
+  checked flyout visibility and dismissal, then used real menu clicks. No updater
+  item. Start with Windows went unchecked → checked → unchecked. Windows recorded
+  `UserEnabledStartupOnce=1` and final `State=0`.
+- **Disposable windows** — picker and pin shortcut both produced alpha 204.
+  The opacity shortcut changed it to 191. Click-through delivered a real click to
+  the window below. In a 64 × 64 FFmpeg desktop capture the background RGB was
+  (32, 0, 64), the visible pin gave (199, 144, 36), and Off-record restored
+  (32, 0, 64). The host still occupied the source bounds and reported exclusion.
+- **Crash and cleanup** — terminated only the test app while the source was parked.
+  Its LocalState journal retained the original placement. Relaunch restored
+  (435, 410, 560, 320), exact extended style `0x100`, and cleared `restore.json`
+  to `[]`. Quit via the tray and uninstalled. Verified the registration, LocalState
+  directory and temporary certificate trust were gone.
+- **Listing** — five [1440 × 794 RGB screenshots](packaging/msix/listing/) extracted
+  from the recorded demo and reviewed. [Privacy page](site/privacy.html) and sitemap
+  entry added. Headless local checks at 360 and 1440 px passed in both themes with
+  no axe violations or overflow. Formatting, both locked test suites, UI syntax,
+  panels, accessibility and workflow lint passed again.
+
+**Pending.** Verify an actual sign-in launch, the published privacy URL, support
+destination, Windows App Certification Kit and hosted workflow. Complete IARC
+before submission. No Store submission, site deployment or push was made.
