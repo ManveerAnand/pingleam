@@ -1,0 +1,251 @@
+use crate::core::{Effect, Hwnd, Original, Result, Windows};
+use windows::{
+    Win32::{Foundation::*, Security::*, System::Threading::*, UI::WindowsAndMessaging::*},
+    core::{Error, HSTRING, PWSTR},
+};
+
+pub struct Desktop;
+const ADMIN: &str = "This app runs as administrator or restricts access. Cannot change it.";
+
+fn failure(e: Error) -> String {
+    if e.code() == E_ACCESSDENIED {
+        ADMIN.into()
+    } else {
+        e.to_string()
+    }
+}
+pub fn handle(id: Hwnd) -> HWND {
+    HWND(id as *mut _)
+}
+
+pub fn foreground() -> Hwnd {
+    unsafe { GetForegroundWindow().0 as usize }
+}
+
+pub fn title(id: Hwnd) -> String {
+    let mut buf = [0; 512];
+    let n = unsafe { GetWindowTextW(handle(id), &mut buf) };
+    String::from_utf16_lossy(&buf[..n as usize])
+}
+
+pub fn message(name: &str, detail: &str) {
+    unsafe {
+        MessageBoxW(
+            None,
+            &HSTRING::from(detail),
+            &HSTRING::from(name),
+            MB_OK | MB_ICONWARNING | MB_SETFOREGROUND,
+        );
+    }
+}
+
+fn identity(h: HWND) -> (u32, String) {
+    let mut pid = 0;
+    let mut buf = [0; 256];
+    unsafe {
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let n = GetClassNameW(h, &mut buf);
+        (pid, String::from_utf16_lossy(&buf[..n as usize]))
+    }
+}
+
+fn elevated(process: HANDLE) -> Result<bool> {
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(process, TOKEN_QUERY, &mut token).map_err(failure)?;
+        let mut level = TOKEN_ELEVATION::default();
+        let mut len = 0;
+        let result = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some((&raw mut level).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        );
+        let _ = CloseHandle(token);
+        result.map_err(failure)?;
+        Ok(level.TokenIsElevated != 0)
+    }
+}
+
+fn executable(pid: u32) -> Result<String> {
+    unsafe {
+        let process =
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_err(failure)?;
+        let mut buf = vec![0; 32768];
+        let mut n = buf.len() as u32;
+        let query = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut n,
+        );
+        let admin = elevated(process);
+        let _ = CloseHandle(process);
+        if admin? && !elevated(GetCurrentProcess())? {
+            return Err(ADMIN.into());
+        }
+        query.map_err(failure)?;
+        Ok(String::from_utf16_lossy(&buf[..n as usize]))
+    }
+}
+
+fn style(h: HWND) -> Result<u32> {
+    unsafe {
+        SetLastError(ERROR_SUCCESS);
+        let bits = GetWindowLongW(h, GWL_EXSTYLE);
+        if bits == 0 && GetLastError() != ERROR_SUCCESS {
+            return Err(failure(Error::from_thread()));
+        }
+        Ok(bits as u32)
+    }
+}
+
+fn set_style(h: HWND, bits: u32) -> Result<()> {
+    unsafe {
+        SetLastError(ERROR_SUCCESS);
+        if SetWindowLongW(h, GWL_EXSTYLE, bits as i32) == 0 && GetLastError() != ERROR_SUCCESS {
+            return Err(failure(Error::from_thread()));
+        }
+    }
+    Ok(())
+}
+
+fn topmost(h: HWND, on: bool) -> Result<()> {
+    unsafe {
+        SetWindowPos(
+            h,
+            Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+        )
+        .map_err(failure)
+    }
+}
+
+fn layer(h: HWND) -> Result<(u32, u8, u32)> {
+    let (mut key, mut alpha, mut flags) = Default::default();
+    unsafe {
+        GetLayeredWindowAttributes(h, Some(&mut key), Some(&mut alpha), Some(&mut flags))
+            .map_err(failure)?;
+    }
+    Ok((key.0, alpha, flags.0))
+}
+
+pub fn targetable(id: Hwnd) -> bool {
+    let h = handle(id);
+    let (pid, class_name) = identity(h);
+    !(pid == 0
+        || pid == std::process::id()
+        || class_name.is_empty()
+        || matches!(
+            class_name.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "#32768"
+        )
+        || unsafe {
+            h == GetDesktopWindow()
+                || h == GetShellWindow()
+                || GetAncestor(h, GA_ROOT) != h
+                || !IsWindowVisible(h).as_bool()
+                || IsIconic(h).as_bool()
+        })
+}
+
+impl Windows for Desktop {
+    fn snapshot(&self, id: Hwnd) -> Result<Original> {
+        if !targetable(id) {
+            return Err("Focus an app window first.".into());
+        }
+        let h = handle(id);
+        let (pid, class_name) = identity(h);
+        let exe = executable(pid)?;
+        let bits = style(h)?;
+        let (color_key, original_alpha, layer_flags) = if bits & WS_EX_LAYERED.0 != 0 {
+            let (key, alpha, flags) =
+                layer(h).map_err(|_| "Cannot safely restore this layered window.")?;
+            (key, Some(alpha), flags)
+        } else {
+            (0, None, 0)
+        };
+        Ok(Original {
+            hwnd: id,
+            pid,
+            exe,
+            class_name,
+            original_ex_style: bits,
+            was_topmost: bits & WS_EX_TOPMOST.0 != 0,
+            original_alpha,
+            color_key,
+            layer_flags,
+        })
+    }
+
+    fn matches(&self, s: &Original) -> bool {
+        let h = handle(s.hwnd);
+        if s.pid == 0 || s.pid == std::process::id() || !unsafe { IsWindow(Some(h)) }.as_bool() {
+            return false;
+        }
+        let (pid, class) = identity(h);
+        pid == s.pid && class == s.class_name
+    }
+
+    fn apply(&self, s: &Original, effect: Effect) -> Result<()> {
+        let h = handle(s.hwnd);
+        let mut bits = style(h)? | WS_EX_LAYERED.0;
+        if effect.click_through {
+            bits |= WS_EX_TRANSPARENT.0
+        } else {
+            bits &= !WS_EX_TRANSPARENT.0
+        }
+        set_style(h, bits)?;
+        let alpha = ((effect.opacity as u32 * 255 + 50) / 100) as u8;
+        unsafe {
+            SetLayeredWindowAttributes(
+                h,
+                COLORREF(s.color_key),
+                alpha,
+                LWA_ALPHA | LAYERED_WINDOW_ATTRIBUTES_FLAGS(s.layer_flags),
+            )
+            .map_err(failure)?;
+        }
+        topmost(h, true)?;
+        let mask = WS_EX_LAYERED.0 | WS_EX_TOPMOST.0 | WS_EX_TRANSPARENT.0;
+        if (style(h)? & mask) != ((bits | WS_EX_TOPMOST.0) & mask) || layer(h)?.1 != alpha {
+            return Err("Window rejected pinning. Check administrator privileges.".into());
+        }
+        Ok(())
+    }
+
+    fn restore(&self, s: &Original) -> Result<()> {
+        let h = handle(s.hwnd);
+        // Try all three even on partial failure. Keep the journal until readback succeeds.
+        let ex = set_style(h, s.original_ex_style);
+        let attrs = s.original_alpha.map_or(Ok(()), |alpha| unsafe {
+            SetLayeredWindowAttributes(
+                h,
+                COLORREF(s.color_key),
+                alpha,
+                LAYERED_WINDOW_ATTRIBUTES_FLAGS(s.layer_flags),
+            )
+            .map_err(failure)
+        });
+        let z = topmost(h, s.was_topmost);
+        ex.and(attrs).and(z)?;
+        if style(h)? != s.original_ex_style {
+            return Err("Window style restoration failed.".into());
+        }
+        if let Some(alpha) = s.original_alpha {
+            let (key, actual, flags) = layer(h)?;
+            if flags != s.layer_flags
+                || (flags & LWA_ALPHA.0 != 0 && alpha != actual)
+                || (flags & LWA_COLORKEY.0 != 0 && key != s.color_key)
+            {
+                return Err("Window transparency restoration failed.".into());
+            }
+        }
+        Ok(())
+    }
+}

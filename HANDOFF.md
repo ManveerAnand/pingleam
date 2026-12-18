@@ -1,7 +1,7 @@
 # Handoff: window pinner (spin-off from Alter)
 
 Written 2026-12-18 from the Alter repo, to be copied into the new project's folder as its first `HANDOFF.md`.
-**Phase 0a complete.** See [Spike results](#spike-results) for measured Windows behavior.
+**Phase 0a and Phase 1 complete (G1 and G4 passed).** See [Spike results](#spike-results) and [Phase 1 core app](#phase-1-core-app).
 [docs/PLAN.md](docs/PLAN.md) supersedes the original Electron stack, phases and package commands below.
 
 Working name: **Pinner** (owner to rename).
@@ -217,3 +217,105 @@ Keep mirror UI deferred until the owner verifies real sharing and the app has it
 **Gotchas.** Excluding the mirror leaves the real source visible wherever it is on the shared desktop.
 BitBlt results alone cannot establish what a meeting client transmits. Treat child wheel forwarding
 as app-specific. The probe's cleanup guard covers normal errors and unwinding, not forced termination.
+
+## Phase 1 core app
+
+**Status 2026-12-18 · Gate G4 passed.** Rust + Tauri 2 app in `src-tauri/` with a zero-build static
+placeholder page in `ui/`. Product name lives in one place (`src-tauri/tauri.conf.json` -> `"productName": "Pinner"`),
+read via `shell::app_name()` (`app.config().product_name`). No mirror/capture-hiding UI or code path yet (Phase 5).
+
+### Architecture & files
+
+- `src-tauri/src/core.rs` + `src-tauri/src/core/tests.rs`: `Board<W, J>` state/restore machine behind `Windows`
+  and `Journal` traits; `Settings` defaults (`defaultOpacity: 80`, `minOpacity: 15`, `maxOpacity: 100`, `step: 5`,
+  hotkeys `Ctrl+Alt+Shift+P/U/ArrowUp/ArrowDown/T/Backspace`).
+- `src-tauri/src/win.rs`: Win32 `Desktop` implementation (`GetForegroundWindow`, `SetWindowLongW`,
+  `SetLayeredWindowAttributes`, `SetWindowPos`, `GetLayeredWindowAttributes`, elevation check via
+  `OpenProcessToken`/`TokenElevation`, skips own windows, desktop, taskbar, popup menus, minimized/child windows).
+- `src-tauri/src/store.rs`: atomic `settings.json` and `restore.json` writes (write `.tmp`, `sync_all`, rename with
+  Windows `ERROR_ACCESS_DENIED`/`ERROR_SHARING_VIOLATION`/`ERROR_LOCK_VIOLATION` retry).
+- `src-tauri/src/icon.rs`: extracts target window/app icon as a 32×32 RGBA PNG (for tray submenus and UI data URLs).
+- `src-tauri/src/shell.rs` + `src-tauri/src/main.rs`: single-instance guard, tray icon + dynamic menu listing
+  pinned windows (per-window opacity +/-, click-through toggle, unpin, plus Pin foreground, Unpin all, Quit),
+  global hotkeys (reserving `unpin_all` first), startup crash recovery before applying settings, background 350 ms
+  closed-window prune and last-targetable-foreground tracker, restore-all on `ExitRequested` / `Exit`.
+- `ui/`: bare placeholder (`index.html`, `app.js`, `app.css`) with no JS build step.
+
+### Tauri commands & events (Phase 2 UI contract)
+
+Commands (`window.__TAURI__.core.invoke` / `@tauri-apps/api/core`):
+
+| Command | Arguments | Returns | Notes |
+|---|---|---|---|
+| `list_pinned` | none | `Row[]` | `{ hwnd: number, title: string, exe: string, icon: string ("data:image/png;base64,..."), opacity: number, clickThrough: boolean }` |
+| `set_opacity` | `{ hwnd: number, opacity: number }` | `void` | Clamped to `settings.minOpacity..=settings.maxOpacity` |
+| `toggle_click_through` | `{ hwnd: number }` | `void` | Toggles `WS_EX_TRANSPARENT` on the pinned window |
+| `unpin` | `{ hwnd: number }` | `void` | Restores exact original ex-style, topmost, and layered attributes |
+| `unpin_all` | none | `void` | Always works regardless of click-through state |
+| `pin_foreground` | none | `void` | Pins foreground window, or last targetable window if focus is on tray/own window |
+| `product_name` | none | `string` | Reads `productName` from `tauri.conf.json` |
+
+Events (`window.__TAURI__.event.listen` / `@tauri-apps/api/event`):
+
+- `pins-changed`: payload `Row[]` — emitted after any pin/unpin/opacity/click-through/prune update.
+- `pin-error`: payload `string` — emitted when a pin/unpin/style operation fails (e.g., elevated target).
+
+### Build, test, and run commands (from `src-tauri/`)
+
+```powershell
+# Run the desktop app in dev/debug mode
+cargo run --locked
+
+# Format, lint, and unit tests (no Win32 required for core state tests)
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+
+# Interactive smoke test (run on an unlocked desktop with no normal tray instance open)
+cargo test --locked --test smoke -- --ignored --nocapture
+```
+
+### Verified (2026-12-18)
+
+- `cargo fmt --check` — passed.
+- `cargo clippy --locked --all-targets -- -D warnings` — passed (0 warnings).
+- `cargo test --locked` — passed: 9/9 unit tests in 0.01 s (`pin_persists_before_apply_and_unpin_restores_exact_state`,
+  `crash_restore_restores_matching_windows_and_clears_journal`, `hwnd_reuse_with_different_pid_or_class_is_skipped`,
+  `restore_originally_layered_window_preserves_alpha_and_topmost`,
+  `unpin_all_from_click_through_state_restores_all_and_handles_partial_error`, `opacity_step_clamps_to_min_and_max`,
+  `closed_window_pruned_and_failures_roll_back`, `settings_validation_rejects_bad_ranges`,
+  `settings_and_journal_roundtrip_atomically`).
+- Interactive smoke test (`cargo test --locked --test smoke -- --ignored --nocapture`) — passed in 2.03 s:
+  - Fixture window pinned by `Ctrl+Alt+Shift+P` (`0x00040100 -> 0x000c0108`, alpha 204, `restore.json` written)
+    and unpinned by `Ctrl+Alt+Shift+U` (restored `0x00040100`, journal cleared).
+  - Opacity down/up (`Ctrl+Alt+Shift+ArrowDown` / `ArrowUp`: alpha `191`/`204`) and click-through toggle
+    (`Ctrl+Alt+Shift+T`: `0x000c0128`).
+  - Simulated crash (`child.kill()` without cleanup) left `0x000c0128` + journal entry; relaunch immediately
+    restored `0x00040100` and cleared `restore.json`.
+  - `Ctrl+Alt+Shift+Backspace` (unpin-all) and clean exit from click-through state both restored `0x00040100`.
+- Real Notepad hotkey test (`TEST_NOTEPAD_HWND` against a fresh Windows 11 Notepad window) — passed in 0.96 s:
+  pinned `0x00000110 -> 0x00080118` (alpha 204) by `Ctrl+Alt+Shift+P` and restored `0x00000110` by `Ctrl+Alt+Shift+U`.
+
+### Built but not verified
+
+- Live manual interaction with the tray menu UI, placeholder WebView2 window buttons, and single-instance second-launch
+  focus handoff (implemented and compiled; not manually clicked in a live desktop session).
+- Live elevated (admin) target window rejection dialog (elevation check and access-denied mapping are implemented;
+  only unit-tested via mock apply failure, not run against an actual elevated process).
+- Live app-icon extraction rendering across multiple apps (implemented in `icon.rs`; not visually inspected).
+- Zoom/Meet/Teams whole-screen share check from Phase 0 still needs owner.
+
+### Next
+
+- Phase 2 (after G2 owner approval): port the glass prototype from `design/` into `ui/` wired to the commands/events
+  above, and add the click-to-pick overlay (`WindowFromPoint` + `GetAncestor(GA_ROOT)` + `DWMWA_EXTENDED_FRAME_BOUNDS`).
+- Keep mirror/capture-hiding deferred to Phase 5 until owner share verification passes.
+
+### Gotchas
+
+- `tests/smoke.rs` requires an unlocked desktop and no already-running `window-pinner.exe` tray instance (single-instance
+  causes the test child to exit immediately).
+- In `SendInput` tests on Windows, arrow keys (`VK_UP`/`VK_DOWN`) must set `KEYEVENTF_EXTENDEDKEY` + scan codes, and
+  background test runners need an input tap (`VK_MENU`) before `SetForegroundWindow` can claim focus.
+- `app.package_info().name` returns the Cargo package name (`window-pinner`), not `tauri.conf.json`'s `productName`
+  (`Pinner`). Always use `shell::app_name(app)` for user-facing strings.

@@ -3,3 +3,5 @@ out/
 dist/
 .smoke/
 *.log
+src-tauri/target/
+src-tauri/gen/

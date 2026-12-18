@@ -1,0 +1,117 @@
+use crate::core::{Journal, Original, Result, Settings};
+use serde::{Serialize, de::DeserializeOwned};
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+pub struct Store(pub PathBuf);
+
+fn error(e: impl std::fmt::Display) -> String {
+    format!("Cannot save or load window settings: {e}")
+}
+
+fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(error),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(error(e)),
+    }
+}
+
+fn write(path: &Path, value: impl Serialize) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut file = File::create(&tmp).map_err(error)?;
+    file.write_all(&serde_json::to_vec_pretty(&value).map_err(error)?)
+        .map_err(error)?;
+    file.sync_all().map_err(error)?;
+    drop(file);
+    for attempt in 1.. {
+        match fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) if attempt <= 5 && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
+                std::thread::sleep(Duration::from_millis(25 * attempt));
+            }
+            Err(e) => return Err(error(e)),
+        }
+    }
+    unreachable!()
+}
+
+impl Store {
+    pub fn load(&self) -> Result<Vec<Original>> {
+        Ok(read(&self.0.join("restore.json"))?.unwrap_or_default())
+    }
+    pub fn settings(&self) -> Result<Settings> {
+        let path = self.0.join("settings.json");
+        let settings: Settings = match read(&path)? {
+            Some(existing) => existing,
+            None => {
+                let defaults = Settings::default();
+                write(&path, &defaults)?;
+                defaults
+            }
+        };
+        settings.validate()?;
+        Ok(settings)
+    }
+}
+impl Journal for Store {
+    fn save(&self, entries: &[&Original]) -> Result<()> {
+        write(&self.0.join("restore.json"), entries)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "window-pinner-store-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn settings_and_journal_roundtrip_atomically() {
+        let dir = temp_dir("roundtrip");
+        let store = Store(dir.clone());
+
+        let defaults = store.settings().unwrap();
+        assert_eq!(defaults.default_opacity, 80);
+        assert!(dir.join("settings.json").exists());
+        assert!(!dir.join("settings.tmp").exists());
+
+        let loaded = store.settings().unwrap();
+        assert_eq!(loaded.hotkeys.unpin_all, defaults.hotkeys.unpin_all);
+
+        let entry = Original {
+            hwnd: 42,
+            pid: 1234,
+            exe: "C:\\Windows\\System32\\notepad.exe".into(),
+            class_name: "Notepad".into(),
+            original_ex_style: 0x0000_0110,
+            was_topmost: false,
+            original_alpha: Some(200),
+            color_key: 0,
+            layer_flags: 2,
+        };
+        store.save(&[&entry]).unwrap();
+        assert!(!dir.join("restore.tmp").exists());
+        assert_eq!(store.load().unwrap(), vec![entry]);
+
+        store.save(&[]).unwrap();
+        assert!(store.load().unwrap().is_empty());
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
