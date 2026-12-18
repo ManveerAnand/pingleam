@@ -951,3 +951,29 @@ Lighthouse desktop 96/100/100/100. Accessibility, best practices and SEO were 10
 - Mobile Lighthouse scored 73-79 here with a heavy machine load. The previous commit's site scored 69-74 under the
   same load, so it is the machine, not this change (mobile was 98 on an idle machine). Re-run when idle.
 - The placeholder URL is not a real page yet. Also add the real account to the repository's Sponsor settings if wanted.
+
+## Release demo capture · 2026-12-18
+
+**Verified on Windows 11.** [The recording guide](media/README.md) covers the one-command
+capture, offline encoding and checks. The release binary in `D:/cargo-target/pingleam-demo`
+ran at 2560 × 1600, 150% scaling with no debug hooks. The real picker pinned classic
+Notepad, the board slider changed its layered alpha, two clicks reached the eclipse deck
+through the notes, and Unpin all restored both windows. The heart clears Unpin all on
+the actual acrylic board. Both themes and the native compact flyout are in `media/`.
+The flyout was positioned directly for its still. No support link or tray icon was clicked.
+
+The Off-record host moved and returned under caption drags. Windows reported exclusion
+before and after the drags. Both FFmpeg and the local Chrome monitor stream omitted the
+notes during the same run. The left side is a separate pass with Off-record off. The
+script closed the disposable windows and the release journal ended empty. Raw takes,
+including the full monitor WebM, stay in ignored output directories.
+
+**Checks.** `demo/record.ps1 -Test` passed three tests including FFmpeg testsrc. The
+offline encode and `python -B demo/verify.py` passed on all 18 assets, including the
+notes-region check on 706 comparison frames. Reviewed the four stills and sampled
+frames from each GIF and MP4. `cargo test --locked` passed 34 unit and four smoke
+helper tests with five ignored. Headless `ui/tests/panels.cjs` and Node syntax checks passed.
+
+**Next.** Sync the site assets with `site/sync-media.ps1` and match the root README
+alt text to the single pinned notes row. A real meeting with a remote viewer, mixed DPI
+and alternate capture software remain separate checks.

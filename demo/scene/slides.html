@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Totality</title>
+<meta name="theme-color" content="#281633">
+<link rel="icon" href="data:,">
+<style>
+  /* Standalone adaptation of the site's three-slide eclipse deck. */
+  body {
+    margin: 0;
+    height: 100vh;
+    color: #fff9f5;
+    background: linear-gradient(175deg, #24132f 4%, #532a5b 29%, #b0587d 46%, #ffad75 64%, #fec59d);
+    font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+    user-select: none;
+    cursor: pointer;
+  }
+  body::before {
+    position: absolute;
+    inset: 0;
+    content: "";
+    background: url(../../site/assets/horizon.svg) center / 100% 100%;
+  }
+  .eclipse {
+    position: absolute;
+    top: 24%;
+    left: 77%;
+    translate: -50% -50%;
+    width: 18%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #fffadb;
+    box-shadow: 0 0 5px #fffeef, 0 0 16px 3px #ffbf6e, 0 0 40px 8px #ff984cbd, 0 0 92px 30px #fb778750;
+  }
+  .eclipse::before {
+    content: "";
+    position: absolute;
+    inset: 1.5%;
+    border-radius: 50%;
+    background: linear-gradient(#231129, #34142e);
+    box-shadow: inset 0 -2px 5px #ff8e3694;
+  }
+  [data-slide="1"] { background: linear-gradient(#180c24, #69366d 45%, #ef8d92 72%); }
+  [data-slide="1"] .eclipse { box-shadow: 0 0 12px 4px #fff9ed, 0 0 50px 14px #ffdbddaa, 0 0 80px 40px #d781fc77; }
+  [data-slide="2"] { background: linear-gradient(#3c1638, #9a4458 38%, #ffb276 66%); }
+  [data-slide="2"] .eclipse::before { translate: 7% -6%; }
+  [data-slide="2"] .eclipse::after {
+    content: "";
+    position: absolute;
+    bottom: 10%;
+    left: 11%;
+    width: 10%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 0 15px 10px #fff9c5, 0 0 28px 18px #ff9833;
+  }
+  h1, span { position: absolute; left: 7%; margin: 0; }
+  h1 { top: 19%; font-size: 8vw; font-weight: 600; letter-spacing: -.045em; }
+  span { top: 13%; font: 600 2.2vw 'Segoe UI Variable', sans-serif; letter-spacing: .16em; color: #ffd1ab; }
+  b { position: absolute; left: 7%; bottom: 10%; font: 500 5vw 'Segoe UI Symbol'; }
+</style>
+<body data-slide="0">
+<div class="eclipse"></div>
+<span>01 / 03</span>
+<h1>Totality</h1>
+<b>→</b>
+<script>
+  const slides = ['Totality', 'The corona', 'First light'];
+  document.body.onclick = () => {
+    const i = (+document.body.dataset.slide + 1) % slides.length;
+    document.body.dataset.slide = i;
+    document.title = document.querySelector('h1').textContent = slides[i];
+    document.querySelector('span').textContent = '0' + (i + 1) + ' / 03';
+  };
+</script>
+</html>
