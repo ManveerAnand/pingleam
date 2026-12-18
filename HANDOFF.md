@@ -219,6 +219,56 @@ Keep mirror UI deferred until the owner verifies real sharing and the app has it
 BitBlt results alone cannot establish what a meeting client transmits. Treat child wheel forwarding
 as app-specific. The probe's cleanup guard covers normal errors and unwinding, not forced termination.
 
+## Phase 5 Off-record core · 2026-12-18
+
+**Built, desktop behavior unverified.** `src-tauri/src/mirror.rs` implements option A. The source stays restored
+outside the full virtual desktop. Before moving it, the board saves physical bounds, normal workspace bounds and
+show state in the existing restore journal. Off, unpin, quit and startup recovery retry failed placement repairs.
+Each pin gets a borderless layered host with its own message pump, DWM thumbnail opacity, click-through, mapped
+child wheel posts and resize tracking. Touch returns the real source for editing and suspends click-through.
+**The real window is visible to the share while editing.** The board attempts to resume on loss of focus.
+
+**Alter reference.** The owner reports Meet omitted Alter's own window. Its `src/main/windows.ts` and
+`src/main/index.ts` set content protection at creation before first show and on a setting change. PinGleam calls
+`SetWindowDisplayAffinity(host, WDA_EXCLUDEFROMCAPTURE)` on each enable, checks readback before and after
+showing, and destroys the host on disable. It requests topmost at creation and again with `HWND_TOPMOST`
+when showing or resizing, following Alter's `alwaysOnTop` and Electron `screen-saver` intent. Full-screen
+ordering still needs testing. Alter's `harden()` handles browser navigation. This native host has no browser.
+
+**Verified.** In `src-tauri/`, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and
+`cargo test --locked --bin pingleam` passed (20 passed, one ignored). Six new unit tests cover physical layouts,
+DPI scaling, signed wheel mapping, old and mixed journals, failed writes, startup rollback and recovery retries.
+No app launch, capture, desktop fixture or input during the owner's recording.
+
+**Lead wiring after the UI lands.** `core.rs` already includes the module. Add `off_record: bool` to
+`shell::Row` and `off_record: pin.off_record(),` to its initializer (`offRecord` on the wire). Add these commands
+in `shell.rs`, register `shell::set_off_record, shell::touch_source,` in the handler in `main.rs`, and remove the
+temporary `#[allow(dead_code)]` on `Board::touch_source`. In the existing prune loop use
+`Err(e) => { refresh(&app); warn(&app, &e) }` to clear a stopped host's indicator. No new hotkey.
+
+```rust
+#[tauri::command]
+pub fn set_off_record(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
+    change(&app, |b| b.set_off_record(hwnd, on))
+}
+#[tauri::command]
+pub fn touch_source(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    change(&app, |b| b.touch_source(hwnd))
+}
+```
+
+Place **Off-record** below each pinned row's opacity slider. Tooltip exactly “Windows leaves this out of screen
+shares and recordings. Cameras and phones still see it.” Warn before Touch that the shared screen shows the
+window while editing. Keep the switch off while editing until `pins-changed` confirms resumption.
+
+**Next and gotchas.** After recording, on an idle desktop, run
+`cargo test --locked --bin pingleam mirror_capture -- --ignored --nocapture` from `src-tauri/`. This opens visible
+fixtures and samples a small desktop region via BitBlt, including a separate unprotected thumbnail control for
+live off-screen repaints. Parking is provisional. Neither parking nor alpha 1/255 could be measured this session.
+Test real apps, mixed DPI, maximized restore, wheel, click-through, crash recovery and a remote viewer in
+Meet/Zoom/Teams before release. An app or display change can put the source back on screen before the next
+350 ms board check. Separate windows, direct sharing of the source and non-OS capture are outside this control.
+
 ## Phase 1 core app
 
 **Status 2026-12-18 · Gate G4 passed.** Rust + Tauri 2 app in `src-tauri/` with a zero-build static
@@ -568,3 +618,117 @@ Before publication, clarify the README and site privacy copy to mention this Git
    submit as `manifests/m/ManveerAnand/PinGleam/0.1.0/ManveerAnand.PinGleam.yaml` to microsoft/winget-pkgs.
    GitHub and WinGet are free and unsigned and may show SmartScreen. Follow the
    [Store checklist](brand/seo/microsoft-store.md) for a separate free, Microsoft-signed MSIX.
+
+## Hidden-desktop smoke tests
+
+**2026-12-18.** Updated `src-tauri/tests/smoke.rs` so `cargo test --locked --test smoke -- --ignored` is safe to run
+while the owner is working or recording (zero new dependencies; `src-tauri/src/` and `ui/` untouched).
+
+### How to run (from `src-tauri/`)
+
+```powershell
+# Pure unit tests (including smoke guard/env-block/shortcut-id unit tests; opens no windows)
+cargo test --locked
+
+# Hidden-desktop smoke tests (safe while working/recording; skips if PinGleam or hotkeys are active)
+cargo test --locked --test smoke -- --ignored --nocapture
+
+# Opt-in visible-desktop interactive test (only when unlocked, not working/recording, and PinGleam is closed)
+$env:WINDOW_PIN_VISIBLE_SMOKE = '1'
+cargo test --locked --test smoke visible_desktop_interactive -- --ignored --nocapture
+Remove-Item Env:WINDOW_PIN_VISIBLE_SMOKE
+```
+
+### Safety guard and hidden-desktop isolation
+
+- **Safety guard first (all `--ignored` smoke tests):** Before creating a desktop, window, or child process,
+  `safety_guard_skip_reason()` checks (1) `CreateToolhelp32Snapshot` for any running `pingleam.exe` or
+  `CARGO_BIN_EXE_pingleam` process, (2) `OpenMutexW("dev.windowtools.pingleam-sim")` for the single-instance lock, and
+  (3) `RegisterHotKey` + immediate `UnregisterHotKey` for all 7 default `Ctrl+Alt+Shift+*` shortcuts (only probed when
+  no PinGleam process/mutex is found). On any conflict it prints `SKIPPED <test>: <reason>` and returns without
+  killing, focusing, or messaging the running instance.
+- **Hidden Win32 desktop:** `HiddenDesktop` calls `CreateDesktopW` with `HIDDEN_DESKTOP_ACCESS` (`0x000F_00CF`,
+  deliberately omitting `DESKTOP_SWITCHDESKTOP`), attaches a fresh worker thread via `SetThreadDesktop`, creates all
+  fixture windows on that thread, and spawns `pingleam.exe` via `CreateProcessW` with
+  `STARTUPINFOW.lpDesktop = "<winsta>\\PinGleamSmoke-..."` and `WINDOW_PIN_TEST_DIR` in a Unicode environment block.
+  `SwitchDesktop`, `SendInput`, and `SetCursorPos` are never called in hidden-desktop tests.
+
+### What it covers vs. what stays opt-in visible-desktop
+
+- **Covered on the hidden desktop (`tray_startup_and_restore`, `hidden_desktop_recovery_and_hotkeys`):**
+  - Tray app launch (`App::start`), `ready` handshake, and clean `quit` exit on a private desktop with no `explorer.exe`.
+  - Unobstructed `WindowFromPoint` hit-testing on the hidden desktop (no other app's topmost window can cover fixtures).
+  - Crash recovery (`restore.json`) and legacy identifier journal drain (`legacy/restore.json`) restoring exact ex-styles
+    from `WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT` + alpha 204/191.
+  - Direct `PostMessageW(WM_HOTKEY)` dispatch to the child's `global_hotkey_app` window on the hidden desktop (using
+    `tauri_plugin_global_shortcut::Shortcut::id()`), with zero `SendInput`.
+- **Kept in opt-in `visible_desktop_interactive` (`WINDOW_PIN_VISIBLE_SMOKE=1`) and why:**
+  1. **Hotkey pin / opacity / click-through / unpin / unpin-all / live kill-relaunch / flyout blur:** Win32
+     `GetForegroundWindow()` returns `NULL` on any non-active desktop (`ptiCurrent->rpdesk != grpdeskRitInput`).
+     Because `src-tauri/src/win.rs` (`win::foreground()`) calls `GetForegroundWindow()`, `"hotpin"`
+     (`shell.rs:366`) fails with `"Focus an app window first."` and the 350 ms tick (`shell.rs:547`) immediately hides
+     the flyout (`0 != flyout_id`).
+  2. **Picker overlay hover outline, Escape cancel, right-click cancel, left-click pin:** Win32 `GetCursorPos()` and
+     `SetCursorPos()` fail with `ERROR_ACCESS_DENIED` on a non-active desktop, so `src-tauri/src/picker.rs:200`
+     (`GetCursorPos(&mut cursor)?`) aborts `picker::run()` before overlays even appear. `GetAsyncKeyState(VK_ESCAPE)`
+     also returns `0`, and `SendInput` targets only the active visible desktop.
+  3. **Real OS input delivery to WebView2** (`ui/picker/picker.js` click/contextmenu/keydown, `win::flyout_escape`
+     `AcceleratorKeyPressed`, optional `WINDOW_PIN_SHOTS`, and `TEST_NOTEPAD_HWND`) requires an active input desktop.
+
+### Optional minimal `src/` hooks to move pin/opacity/unpin/picker logic onto the hidden desktop
+
+If the lead wants live hotkey pinning, opacity, click-through, unpin, unpin-all, crash-after-pin, flyout blur, and
+picker hit-testing/cancel/select to run inside the hidden-desktop suite without `WINDOW_PIN_VISIBLE_SMOKE=1`, add
+these two `#[cfg(debug_assertions)]` fallbacks (no release-build impact):
+
+1. **`src-tauri/src/win.rs` (`pub fn foreground() -> Hwnd`):** fall back to `WINDOW_PIN_TEST_DIR/foreground` only when
+   `GetForegroundWindow()` returns `0`:
+
+   ```rust
+   pub fn foreground() -> Hwnd {
+       let real = unsafe { GetForegroundWindow().0 as usize };
+       #[cfg(debug_assertions)]
+       if real == 0
+           && let Some(dir) = std::env::var_os("WINDOW_PIN_TEST_DIR")
+           && let Ok(raw) = std::fs::read_to_string(std::path::Path::new(&dir).join("foreground"))
+           && let Ok(id) = raw.trim().parse::<usize>()
+           && unsafe { IsWindow(Some(handle(id))).as_bool() }
+       {
+           return id;
+       }
+       real
+   }
+   ```
+
+2. **`src-tauri/src/picker.rs`:** replace both `GetCursorPos(&mut cursor)?` calls (lines 200 and 218) with a
+   `cursor_pos()` helper that, in `#[cfg(debug_assertions)]` when `WINDOW_PIN_TEST_DIR` is set and `GetCursorPos`
+   returns `Err`, reads `x,y` from `WINDOW_PIN_TEST_DIR/cursor` (defaulting to `(0, 0)`), and poll a one-shot
+   `WINDOW_PIN_TEST_DIR/picker-action` file (`"cancel"` -> `Ok(None)`, `"click"` -> `hit_test(overlays, cursor)`).
+   Even with these hooks, keep `visible_desktop_interactive` for true OS `SendInput` -> WebView2 DOM/accelerator checks.
+
+### Verified (2026-12-18)
+
+- `rustfmt --edition 2024 --check tests/smoke.rs` — passed.
+- `cargo clippy --locked --all-targets -- -D warnings` — passed (0 warnings).
+- `cargo test --locked` — passed: 20/20 unit tests in `src/main.rs` + 4/4 unit tests in `tests/smoke.rs`
+  (`process_entry_layout_matches_win32`, `matches_pingleam_release_and_debug_executables`,
+  `env_block_overrides_test_dir_case_insensitively`, `desktop_path_and_default_shortcut_ids_are_valid`).
+- `cargo test --locked --test smoke -- --ignored --nocapture` while owner's release `pingleam.exe` (PID 28028) was
+  running — passed in 0.02 s: `visible_desktop_interactive` skipped on missing `WINDOW_PIN_VISIBLE_SMOKE=1`, and both
+  `tray_startup_and_restore` and `hidden_desktop_recovery_and_hotkeys` detected PID 28028 and printed clear `SKIPPED`
+  messages without creating any desktop/window or touching the running instance.
+- `WINDOW_PIN_VISIBLE_SMOKE=1 cargo test --locked --test smoke visible_desktop_interactive -- --ignored --nocapture`
+  while PID 28028 was running — passed in 0.01 s: safety guard detected PID 28028 and skipped cleanly.
+
+### Built but not verified
+
+- **Full hidden-desktop pass (`tray_startup_and_restore` and `hidden_desktop_recovery_and_hotkeys` actually executing
+  on `CreateDesktopW`):** not run because the owner's `pingleam.exe` is currently running while recording. The lead
+  needs to close `pingleam.exe` and run `cargo test --locked --test smoke -- --ignored --nocapture` to verify WebView2
+  initialization, `WindowFromPoint`, journal recovery, and `PostMessageW(WM_HOTKEY)` inside the private desktop.
+- **Full `visible_desktop_interactive` pass (`WINDOW_PIN_VISIBLE_SMOKE=1`)** and the live hotkey-conflict branch of the
+  safety guard (when `pingleam.exe` is closed but another app holds one of the 7 hotkeys) are built but not yet run.
+- **Gotcha:** WebView2 spawns `msedgewebview2.exe` child processes that inherit the hidden desktop from
+  `STARTUPINFOW.lpDesktop`; if WebView2 initialization ever fails on a private desktop without `explorer.exe` on a
+  future Windows/WebView2 build, that will show up during the lead's hidden-desktop run (as `DesktopApp::start` timing
+  out waiting for `ready`).
