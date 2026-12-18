@@ -5,7 +5,7 @@
   --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --solid: linear-gradient(152deg, #321d43, #20142e 65%, #301c39);
+  --solid: linear-gradient(152deg, #321d43, #20142e 65%, #301c39) #20142e;
   --tint: rgb(26 15 36 / 54%);
   --highlight: rgb(255 255 255 / 14%);
   --ink: #fffaff;
@@ -25,7 +25,7 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --solid: linear-gradient(152deg, #fffaff, #f3e9fb 65%, #f9efff);
+  --solid: linear-gradient(152deg, #fffaff, #f3e9fb 65%, #f9efff) #f3e9fb;
   --tint: rgb(250 244 255 / 60%);
   --highlight: rgb(255 255 255 / 60%);
   --ink: #211629;

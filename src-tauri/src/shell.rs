@@ -484,6 +484,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
             .and_then(|builder| builder.build())
             .map_err(|e| e.to_string())?;
         win::corners(window.hwnd().map_err(|e| e.to_string())?, true);
+        crate::panel::watch_settings(&window).map_err(|e| e.to_string())?;
     }
     let initial = menu(app, &lock(app).rows()).map_err(|e| e.to_string())?;
     TrayIconBuilder::with_id("main")

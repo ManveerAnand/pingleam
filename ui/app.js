@@ -5,8 +5,10 @@
   const STORAGE_ONBOARDING = 'pingleam.onboardingDone';
   const MIN_OPACITY = 15;
   const MAX_OPACITY = 100;
+  const OPACITY_PAGE_STEP = 10;
   const TOAST_MS = 4500;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const forcedColors = matchMedia('(forced-colors: active)');
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -26,10 +28,13 @@
 
   const state = {
     rows: [],
+    hasLoaded: false,
+    lastAction: null,
     hotkeys: null,
     onboardingStep: 1,
     showingOnboarding: false,
     toastTimer: 0,
+    announceRaf: 0,
     draggingHwnds: new Set(),
     opacityInFlight: new Set(),
     opacityPending: new Map()
@@ -86,9 +91,14 @@
   }
 
   function announce(message) {
-    if (!els.srStatus) return;
+    if (!els.srStatus || !message) return;
+    if (state.announceRaf) {
+      cancelAnimationFrame(state.announceRaf);
+      state.announceRaf = 0;
+    }
     els.srStatus.textContent = '';
-    requestAnimationFrame(() => {
+    state.announceRaf = requestAnimationFrame(() => {
+      state.announceRaf = 0;
       els.srStatus.textContent = message;
     });
   }
@@ -99,7 +109,7 @@
   async function updateMaterial() {
     const dark = els.root.dataset.theme === 'dark';
     const enabled = await invokeCommand('set_material', { dark }, { silent: true });
-    els.root.classList.toggle('acrylic', enabled === true);
+    els.root.classList.toggle('acrylic', !forcedColors.matches && enabled === true);
   }
 
   function applyTheme(theme, persist) {
@@ -118,7 +128,7 @@
   function toggleTheme() {
     const next = els.root.dataset.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next, true);
-    announce(`Switched to ${next} Orchid glass`);
+    announce(next === 'dark' ? 'Dark theme' : 'Light theme');
   }
 
   function showToast(message) {
@@ -235,21 +245,33 @@
 
     const ghostBase = clickThrough ? 'Click-through on' : 'Click-through';
     const ghostTip = toggleKey ? `${ghostBase} · ${toggleKey}` : ghostBase;
-    const ghostAria = toggleKey
-      ? `${ghostBase} for ${title} (${toggleKey})`
-      : `${ghostBase} for ${title}`;
+    const ghostAria = `Click-through for ${title}`;
 
     const unpinTip = unpinKey ? `Unpin · ${unpinKey}` : 'Unpin';
-    const unpinAria = unpinKey
-      ? `Unpin ${title} (${unpinKey})`
-      : `Unpin ${title}`;
+    const unpinAria = `Unpin ${title}`;
 
     const opacityTip = opacityKeys ? `Opacity · ${opacityKeys}` : 'Opacity';
-    const opacityAria = opacityKeys
-      ? `Opacity for ${title} (${opacityKeys})`
-      : `Opacity for ${title}`;
+    const opacityAria = `Opacity for ${title}`;
 
-    return { ghostTip, ghostAria, unpinTip, unpinAria, opacityTip, opacityAria };
+    return {
+      ghostTip,
+      ghostAria,
+      ghostDesc: toggleKey,
+      unpinTip,
+      unpinAria,
+      unpinDesc: unpinKey,
+      opacityTip,
+      opacityAria,
+      opacityDesc: opacityKeys
+    };
+  }
+
+  function rowTitle(row) {
+    return (row && row.title && row.title.trim()) ? row.title.trim() : ((row && row.exe) || 'Window');
+  }
+
+  function sliderValueText(opacity) {
+    return `Opacity ${opacity} percent`;
   }
 
   /* ------------------------------------------------------------------------
@@ -394,10 +416,14 @@
 
   function buildCard(row) {
     const hwnd = Number(row.hwnd);
+    const titleId = `${isFlyout ? 'flyout' : 'board'}-card-title-${hwnd}`;
 
-    const card = document.createElement('article');
+    const card = document.createElement('div');
     card.className = 'pinned-card';
     card.setAttribute('role', 'listitem');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-labelledby', titleId);
+    card.setAttribute('aria-keyshortcuts', 'Delete');
     card.dataset.hwnd = String(hwnd);
 
     const top = document.createElement('div');
@@ -411,6 +437,7 @@
     titleWrap.className = 'card-title-wrap';
     const titleEl = document.createElement('span');
     titleEl.className = 'card-title';
+    titleEl.id = titleId;
     titleWrap.appendChild(titleEl);
 
     const actions = document.createElement('div');
@@ -419,6 +446,8 @@
     const ghostBtn = document.createElement('button');
     ghostBtn.type = 'button';
     ghostBtn.className = 'icon-btn ghost-btn';
+    ghostBtn.setAttribute('role', 'switch');
+    ghostBtn.setAttribute('aria-checked', 'false');
     ghostBtn.appendChild(makeGhostIcon());
 
     const unpinBtn = document.createElement('button');
@@ -442,6 +471,7 @@
 
     const readout = document.createElement('span');
     readout.className = 'opacity-value';
+    readout.setAttribute('aria-hidden', 'true');
 
     sliderRow.append(slider, readout);
     const offRecordBtn = makeOffRecordSwitch();
@@ -472,7 +502,16 @@
     });
 
     unpinBtn.addEventListener('click', () => {
+      state.lastAction = 'unpin';
       invokeCommand('unpin', { hwnd });
+    });
+
+    card.addEventListener('keydown', e => {
+      if (e.key === 'Delete') {
+        e.preventDefault();
+        state.lastAction = 'unpin';
+        invokeCommand('unpin', { hwnd });
+      }
     });
 
     const endDrag = () => {
@@ -485,13 +524,33 @@
     slider.addEventListener('pointercancel', endDrag);
     slider.addEventListener('blur', endDrag);
 
-    slider.addEventListener('input', () => {
-      const val = clampOpacity(slider.value);
+    function commitOpacity(raw) {
+      const val = clampOpacity(raw);
+      slider.value = String(val);
       slider.style.setProperty('--val', `${opacityToPercent(val)}%`);
-      slider.setAttribute('aria-valuetext', `${val}%`);
+      slider.setAttribute('aria-valuetext', sliderValueText(val));
       readout.textContent = `${val}%`;
       card._row.opacity = val;
       sendOpacity(hwnd, val);
+    }
+
+    slider.addEventListener('input', () => {
+      commitOpacity(slider.value);
+    });
+
+    slider.addEventListener('keydown', e => {
+      const current = clampOpacity(slider.value);
+      let next = null;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = current + 1;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = current - 1;
+      else if (e.key === 'PageUp') next = current + OPACITY_PAGE_STEP;
+      else if (e.key === 'PageDown') next = current - OPACITY_PAGE_STEP;
+      else if (e.key === 'Home') next = MIN_OPACITY;
+      else if (e.key === 'End') next = MAX_OPACITY;
+      if (next === null) return;
+      e.preventDefault();
+      const clamped = clampOpacity(next);
+      if (clamped !== current) commitOpacity(clamped);
     });
 
     updateCard(card, row);
@@ -501,7 +560,7 @@
   function updateCard(card, row) {
     const refs = card._refs;
     const hwnd = Number(row.hwnd);
-    const title = (row.title && row.title.trim()) ? row.title.trim() : (row.exe || 'Window');
+    const title = rowTitle(row);
     const opacity = clampOpacity(row.opacity);
     const clickThrough = Boolean(row.clickThrough);
 
@@ -515,7 +574,7 @@
       ? `${row.title} (${row.exe})`
       : title;
 
-    refs.ghostBtn.setAttribute('aria-pressed', clickThrough ? 'true' : 'false');
+    refs.ghostBtn.setAttribute('aria-checked', String(clickThrough));
     refs.offRecordBtn.setAttribute('aria-label', `Off-record for ${title}`);
     refs.offRecordBtn.setAttribute('aria-checked', String(offRecord));
     refs.touchBtn.setAttribute('aria-label', `Touch to edit ${title}`);
@@ -524,16 +583,22 @@
     const labels = getCardTooltipLabels(title, clickThrough);
     refs.ghostBtn.setAttribute('data-tooltip', labels.ghostTip);
     refs.ghostBtn.setAttribute('aria-label', labels.ghostAria);
+    if (labels.ghostDesc) refs.ghostBtn.setAttribute('aria-description', labels.ghostDesc);
+    else refs.ghostBtn.removeAttribute('aria-description');
     refs.unpinBtn.setAttribute('data-tooltip', labels.unpinTip);
     refs.unpinBtn.setAttribute('aria-label', labels.unpinAria);
+    if (labels.unpinDesc) refs.unpinBtn.setAttribute('aria-description', labels.unpinDesc);
+    else refs.unpinBtn.removeAttribute('aria-description');
 
     refs.slider.dataset.tooltip = labels.opacityTip;
     refs.slider.setAttribute('aria-label', labels.opacityAria);
+    if (labels.opacityDesc) refs.slider.setAttribute('aria-description', labels.opacityDesc);
+    else refs.slider.removeAttribute('aria-description');
 
     if (!state.draggingHwnds.has(hwnd)) {
       refs.slider.value = String(opacity);
       refs.slider.style.setProperty('--val', `${opacityToPercent(opacity)}%`);
-      refs.slider.setAttribute('aria-valuetext', `${opacity}%`);
+      refs.slider.setAttribute('aria-valuetext', sliderValueText(opacity));
       refs.readout.textContent = `${opacity}%`;
     }
   }
@@ -546,11 +611,55 @@
       const labels = getCardTooltipLabels(child._row.title, child._row.clickThrough);
       child._refs.ghostBtn.setAttribute('data-tooltip', labels.ghostTip);
       child._refs.ghostBtn.setAttribute('aria-label', labels.ghostAria);
+      if (labels.ghostDesc) child._refs.ghostBtn.setAttribute('aria-description', labels.ghostDesc);
+      else child._refs.ghostBtn.removeAttribute('aria-description');
       child._refs.unpinBtn.setAttribute('data-tooltip', labels.unpinTip);
       child._refs.unpinBtn.setAttribute('aria-label', labels.unpinAria);
+      if (labels.unpinDesc) child._refs.unpinBtn.setAttribute('aria-description', labels.unpinDesc);
+      else child._refs.unpinBtn.removeAttribute('aria-description');
 
       child._refs.slider.dataset.tooltip = labels.opacityTip;
       child._refs.slider.setAttribute('aria-label', labels.opacityAria);
+      if (labels.opacityDesc) child._refs.slider.setAttribute('aria-description', labels.opacityDesc);
+      else child._refs.slider.removeAttribute('aria-description');
+    }
+  }
+
+  function announceRowDiff(prevRows, nextRows) {
+    if (!state.hasLoaded) return;
+    const action = state.lastAction;
+    state.lastAction = null;
+    if (prevRows.length > 0 && nextRows.length === 0) {
+      announce(prevRows.length > 1 || action === 'unpin-all' ? 'All windows unpinned' : 'Unpinned');
+      return;
+    }
+    const prevByHwnd = new Map(prevRows.map(r => [Number(r.hwnd), r]));
+    const nextByHwnd = new Map(nextRows.map(r => [Number(r.hwnd), r]));
+    const added = nextRows.filter(r => !prevByHwnd.has(Number(r.hwnd)));
+    if (added.length === 1) {
+      announce(`Pinned ${rowTitle(added[0])}`);
+      return;
+    }
+    if (added.length > 1) {
+      announce(`Pinned ${added.length} windows`);
+      return;
+    }
+    const removed = prevRows.filter(r => !nextByHwnd.has(Number(r.hwnd)));
+    if (removed.length > 0) {
+      announce('Unpinned');
+      return;
+    }
+    for (const next of nextRows) {
+      const prev = prevByHwnd.get(Number(next.hwnd));
+      if (!prev) continue;
+      if (Boolean(prev.offRecord) !== Boolean(next.offRecord)) {
+        announce(next.offRecord ? 'Off-record on' : 'Off-record off');
+        return;
+      }
+      if (Boolean(prev.clickThrough) !== Boolean(next.clickThrough)) {
+        announce(next.clickThrough ? 'Click-through on' : 'Click-through off');
+        return;
+      }
     }
   }
 
@@ -610,15 +719,37 @@
       // A newer pin event owns the list if it arrived during the fade.
       if (version !== renderVersion) return;
     }
-    const resized = state.rows.length !== count || lastHeight === 0 || version === 1;
+    const prevRows = state.rows;
+    const focusedCard = document.activeElement && document.activeElement.closest('.pinned-card');
+    const focusedIndex = focusedCard && focusedCard.parentElement === cards
+      ? Array.from(cards.children).indexOf(focusedCard)
+      : -1;
+    const focusedHwnd = focusedCard ? focusedCard.dataset.hwnd : null;
+    const resized = prevRows.length !== count || lastHeight === 0 || version === 1;
     state.rows = list;
     panel.classList.toggle('empty', isEmpty);
-    label.textContent = isEmpty ? '' : `${count} pinned`;
+    if (isEmpty) {
+      label.textContent = '';
+      label.setAttribute('aria-label', document.title || 'PinGleam');
+    } else {
+      label.removeAttribute('aria-label');
+      label.textContent = `${count} pinned`;
+    }
     els.hint.hidden = !isEmpty || !els.hint.textContent;
     unpin.hidden = isEmpty;
     if (!isFlyout) unpin.parentElement.hidden = isEmpty;
     cards.hidden = isEmpty;
     reconcileCardList(cards, list, animate);
+    if (focusedHwnd && !list.some(r => String(r.hwnd) === focusedHwnd)) {
+      if (cards.children.length > 0) {
+        const target = cards.children[Math.min(focusedIndex, cards.children.length - 1)];
+        target.focus();
+      } else {
+        (isFlyout ? els.flyoutPickBtn : els.boardPickBtn).focus();
+      }
+    }
+    if (!panel.hidden) announceRowDiff(prevRows, list);
+    state.hasLoaded = true;
     if (resized) fitPanel();
     positionTooltip();
   }
@@ -740,6 +871,7 @@
 
   function unpinAll() {
     if (state.rows.length === 0) return;
+    state.lastAction = 'unpin-all';
     invokeCommand('unpin_all');
   }
 
@@ -808,6 +940,7 @@
     }
 
     systemLight.addEventListener('change', () => applyTheme(preferredTheme, false));
+    forcedColors.addEventListener('change', () => updateMaterial());
     window.addEventListener('focus', () => {
       updateMaterial();
       lastHeight = 0;
@@ -838,6 +971,14 @@
       try {
         await tauriListen('pin-error', event => {
           showToast(event && event.payload ? String(event.payload) : 'Pin operation failed.');
+        });
+      } catch {
+        // Ignore if event permission is unavailable.
+      }
+
+      try {
+        await tauriListen('material-changed', event => {
+          els.root.classList.toggle('acrylic', !forcedColors.matches && event && event.payload === true);
         });
       } catch {
         // Ignore if event permission is unavailable.

@@ -21,15 +21,18 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
   cursor: crosshair;
   user-select: none;
-  font: 600 13px "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
 }
-body { background: var(--scrim); }
+body {
+  font: 600 0.8125rem/1.35 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  background: var(--scrim);
+}
 #frame {
   position: fixed;
   pointer-events: none;
@@ -62,9 +65,9 @@ i:last-child { bottom: -3px; left: -3px; rotate: 270deg; }
   position: fixed;
   display: flex;
   align-items: center;
-  height: 40px;
+  min-height: 40px;
   gap: 9px;
-  padding: 0 11px 0 8px;
+  padding: 6px 11px 6px 8px;
   color: var(--ink);
   background: var(--glass);
   backdrop-filter: blur(22px) saturate(190%);
@@ -76,17 +79,19 @@ i:last-child { bottom: -3px; left: -3px; rotate: 270deg; }
 strong { font-weight: 600; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 b {
   color: var(--action);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 600;
   border-left: 1px solid var(--rim);
   padding-left: 9px;
+  flex-shrink: 0;
 }
 kbd {
   font: inherit;
-  font-size: 11px;
+  font-size: 0.6875rem;
   padding: 4px 8px;
   border-radius: 99px;
   border: 1px solid var(--rim);
+  flex-shrink: 0;
 }
 button {
   left: 50%;
@@ -97,3 +102,55 @@ button {
   padding-left: 16px;
 }
 button:hover, button:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (forced-colors: active) {
+  html, body {
+    forced-color-adjust: none;
+    background: transparent;
+  }
+  #frame {
+    forced-color-adjust: none;
+    border: 3px solid Highlight;
+    outline: 1px solid Canvas;
+    background: transparent;
+    box-shadow: none;
+    animation: none;
+  }
+  #frame i { border-color: Highlight; }
+  #chip {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    border: 2px solid CanvasText;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  #chip b {
+    color: Highlight;
+    border-left-color: CanvasText;
+  }
+  kbd {
+    border-color: CanvasText;
+    color: inherit;
+  }
+  button {
+    forced-color-adjust: none;
+    background: ButtonFace;
+    color: ButtonText;
+    border: 2px solid ButtonBorder;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  button:hover, button:focus-visible {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
