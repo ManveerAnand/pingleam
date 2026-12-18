@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/ManveerAnand/pingleam/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ManveerAnand/pingleam?color=8b5fbf"></a>
   <a href="https://github.com/ManveerAnand/pingleam/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ManveerAnand/pingleam/total?color=8b5fbf"></a>
-  <img alt="License: to be decided" src="https://img.shields.io/badge/license-to%20be%20decided-lightgrey">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-orange">
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-8b5fbf">
 </p>
 
@@ -179,4 +179,4 @@ PinGleam is free and stays free. If it saves you time, you can [buy me a coffee]
 
 ## License
 
-License: to be decided.
+[MIT](LICENSE). Free to use, change and share; keep the copyright notice.
