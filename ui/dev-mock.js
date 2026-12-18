@@ -73,7 +73,8 @@
     opacityDown: 'Ctrl+Alt+Shift+ArrowDown',
     clickThrough: 'Ctrl+Alt+Shift+T',
     unpinAll: 'Ctrl+Alt+Shift+Backspace',
-    picker: 'Ctrl+Alt+Shift+W'
+    picker: 'Ctrl+Alt+Shift+W',
+    peek: 'Ctrl+Alt+Shift+Space'
   };
 
   const listeners = new Map();
@@ -172,6 +173,9 @@
             return;
           }
           case 'pin_foreground':
+            return;
+          case 'set_peek':
+            emit('peek-changed', Boolean(args && args.on));
             return;
           case 'open_main':
             return;

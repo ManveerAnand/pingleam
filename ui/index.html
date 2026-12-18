@@ -16,6 +16,10 @@
       <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="cross" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24">
+      <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/>
+      <circle cx="12" cy="12" r="2.8"/>
+    </symbol>
   </svg>
   <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
@@ -43,11 +47,15 @@
     <p class="hint" id="board-hint"></p>
     <div class="card-list" id="board-card-list" role="list" aria-label="Pinned windows"></div>
     <footer>
-      <button class="unpin-all" id="board-unpin-all">
+      <button class="peek-btn" id="board-peek-btn" type="button" aria-pressed="false">
+        <svg aria-hidden="true"><use href="#eye"/></svg>
+        Peek
+      </button>
+      <button class="unpin-all" id="board-unpin-all" type="button">
         <svg aria-hidden="true"><use href="#cross"/></svg>
         Unpin all
       </button>
-      <button class="icon-btn support" id="board-support-btn" data-tooltip="Support PinGleam" aria-label="Support PinGleam">
+      <button class="icon-btn support" id="board-support-btn" type="button" data-tooltip="Support PinGleam" aria-label="Support PinGleam">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-8-4.7-8-10.3A4.6 4.6 0 0 1 12 7.4a4.6 4.6 0 0 1 8 2.8c0 5.6-8 10.3-8 10.3Z"/></svg>
       </button>
     </footer>
@@ -65,11 +73,14 @@
     </header>
     <div class="card-list" id="flyout-card-list" role="list" aria-label="Pinned windows"></div>
     <footer>
-      <button class="pick" id="flyout-pick-btn">
+      <button class="pick" id="flyout-pick-btn" type="button">
         <svg aria-hidden="true"><use href="#target"/></svg>
         Pick a window
       </button>
-      <button class="unpin-all" id="flyout-unpin-all">
+      <button class="icon-btn peek-btn" id="flyout-peek-btn" type="button" aria-label="Peek" aria-pressed="false">
+        <svg aria-hidden="true"><use href="#eye"/></svg>
+      </button>
+      <button class="unpin-all" id="flyout-unpin-all" type="button">
         <svg aria-hidden="true"><use href="#cross"/></svg>
         Unpin all
       </button>

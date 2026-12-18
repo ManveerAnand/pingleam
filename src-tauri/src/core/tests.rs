@@ -491,10 +491,245 @@ fn closed_window_pruned_and_failures_roll_back() {
 fn older_hotkey_settings_keep_custom_bindings_and_default_picker() {
     let mut json = serde_json::to_value(Settings::default()).unwrap();
     json["hotkeys"].as_object_mut().unwrap().remove("picker");
+    json["hotkeys"].as_object_mut().unwrap().remove("peek");
     json["hotkeys"]["pin"] = "Ctrl+Alt+F7".into();
     let settings: Settings = serde_json::from_value(json).unwrap();
     assert_eq!(settings.hotkeys.pin, "Ctrl+Alt+F7");
     assert_eq!(settings.hotkeys.picker, "Ctrl+Alt+Shift+W");
+    assert_eq!(settings.hotkeys.peek, "Ctrl+Alt+Shift+Space");
+}
+
+#[test]
+fn peek_fades_all_pins_and_restores_each_exact_state() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(101, FakeWindow::plain(10, "a.exe", "A", 0x0000_0110));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(102, FakeWindow::plain(20, "b.exe", "B", 0x0000_0200));
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(101).unwrap();
+    board.pin(102).unwrap();
+    board.opacity(102, 45).unwrap();
+    board.toggle(102).unwrap();
+
+    assert!(!board.is_peeking());
+    assert!(board.start_peek().unwrap());
+    assert!(board.is_peeking());
+
+    {
+        let s = shared.borrow();
+        // Both pins drop to ~10% (alpha 26) and become click-through while peeking.
+        assert_eq!(s.windows[&101].alpha, Some(26));
+        assert_ne!(s.windows[&101].ex_style & EX_TRANSPARENT, 0);
+        assert_eq!(s.windows[&102].alpha, Some(26));
+        assert_ne!(s.windows[&102].ex_style & EX_TRANSPARENT, 0);
+        // Journal retains real pre-pin styles, never peek values.
+        assert_eq!(s.journal[0].original_ex_style, 0x0000_0110);
+        assert_eq!(s.journal[0].original_alpha, None);
+        assert_eq!(s.journal[1].original_ex_style, 0x0000_0200);
+        assert_eq!(s.journal[1].original_alpha, None);
+    }
+    // Saved user effects on pins are untouched while peeking.
+    assert_eq!(
+        board.pins()[0].effect,
+        Effect {
+            opacity: 80,
+            click_through: false
+        }
+    );
+    assert_eq!(
+        board.pins()[1].effect,
+        Effect {
+            opacity: 45,
+            click_through: true
+        }
+    );
+
+    assert!(board.end_peek().unwrap());
+    assert!(!board.is_peeking());
+    let s = shared.borrow();
+    assert_eq!(s.windows[&101].alpha, Some(204));
+    assert_eq!(s.windows[&101].ex_style & EX_TRANSPARENT, 0);
+    assert_eq!(s.windows[&102].alpha, Some(115));
+    assert_ne!(s.windows[&102].ex_style & EX_TRANSPARENT, 0);
+}
+
+#[test]
+fn peek_double_press_and_duplicate_release_do_not_corrupt_state() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(101, FakeWindow::plain(10, "a.exe", "A", 0x100));
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(101).unwrap();
+    board.opacity(101, 70).unwrap();
+    shared.borrow_mut().log.clear();
+
+    assert!(board.start_peek().unwrap());
+    // Second press while already peeking is a no-op and never overwrites saved state.
+    assert!(!board.start_peek().unwrap());
+    assert_eq!(shared.borrow().log, vec!["apply:101:10:true"]);
+    assert_eq!(board.pins()[0].effect.opacity, 70);
+    assert!(!board.pins()[0].effect.click_through);
+
+    assert!(board.end_peek().unwrap());
+    // Duplicate release (e.g., both ShortcutState::Released and watchdog) is a no-op.
+    assert!(!board.end_peek().unwrap());
+    assert_eq!(
+        shared.borrow().log,
+        vec!["apply:101:10:true", "apply:101:70:false"]
+    );
+    assert_eq!(shared.borrow().windows[&101].alpha, Some(179));
+    assert_eq!(shared.borrow().windows[&101].ex_style & EX_TRANSPARENT, 0);
+}
+
+#[test]
+fn peek_handles_pin_added_removed_and_closed_mid_peek() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(101, FakeWindow::plain(10, "a.exe", "A", 0x100));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(102, FakeWindow::plain(20, "b.exe", "B", 0x200));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(103, FakeWindow::plain(30, "c.exe", "C", 0x300));
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(101).unwrap();
+    board.pin(102).unwrap();
+    board.toggle(102).unwrap();
+
+    board.start_peek().unwrap();
+    // Pin added mid-peek enters peeked visual state while retaining normal saved effect.
+    board.pin(103).unwrap();
+    assert_eq!(shared.borrow().windows[&103].alpha, Some(26));
+    assert_ne!(shared.borrow().windows[&103].ex_style & EX_TRANSPARENT, 0);
+    assert_eq!(board.pins()[2].effect.opacity, 80);
+    assert!(!board.pins()[2].effect.click_through);
+
+    // Pin removed mid-peek restores its exact pre-pin state immediately.
+    board.unpin(102).unwrap();
+    assert_eq!(shared.borrow().windows[&102].ex_style, 0x200);
+    assert_eq!(shared.borrow().windows[&102].alpha, None);
+    assert!(!shared.borrow().windows[&102].topmost);
+
+    // Window closed externally mid-peek does not break end_peek.
+    shared.borrow_mut().windows.remove(&101);
+    board.end_peek().unwrap();
+
+    // Unpinned 102 stayed untouched; newly added 103 restored to its normal pinned state.
+    let s = shared.borrow();
+    assert_eq!(s.windows[&102].ex_style, 0x200);
+    assert_eq!(s.windows[&102].alpha, None);
+    assert_eq!(s.windows[&103].alpha, Some(204));
+    assert_eq!(s.windows[&103].ex_style & EX_TRANSPARENT, 0);
+    drop(s);
+
+    assert!(board.prune().unwrap());
+    assert_eq!(board.pins().len(), 1);
+    assert_eq!(board.pins()[0].saved.hwnd, 103);
+}
+
+#[test]
+fn peek_crash_recovery_restores_original_styles_not_peek_values() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    let layered_style = 0x100 | EX_TOPMOST | EX_LAYERED;
+    shared
+        .borrow_mut()
+        .windows
+        .insert(101, FakeWindow::plain(10, "a.exe", "A", 0x110));
+    shared.borrow_mut().windows.insert(
+        102,
+        FakeWindow::layered(20, "hud.exe", "Hud", layered_style, 180, 0x00FF00, 3),
+    );
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(101).unwrap();
+    board.pin(102).unwrap();
+    board.start_peek().unwrap();
+    assert_eq!(shared.borrow().windows[&101].alpha, Some(26));
+    assert_eq!(shared.borrow().windows[&102].alpha, Some(26));
+
+    // Simulate process crash mid-peek: drop board without end_peek or unpin_all.
+    drop(board);
+    let journal_snapshot = shared.borrow().journal.clone();
+    let mut recovered = make_board(&shared, Settings::default(), journal_snapshot);
+    recovered.unpin_all().unwrap();
+
+    let s = shared.borrow();
+    assert!(s.journal.is_empty());
+    assert_eq!(s.windows[&101].ex_style, 0x110);
+    assert_eq!(s.windows[&101].alpha, None);
+    assert!(!s.windows[&101].topmost);
+    assert_eq!(s.windows[&102].ex_style, layered_style);
+    assert_eq!(s.windows[&102].alpha, Some(180));
+    assert!(s.windows[&102].topmost);
+}
+
+#[test]
+fn peek_unpin_all_partial_error_and_touch_editing_behave_safely() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(101, FakeWindow::plain(10, "a.exe", "A", 0x100));
+    shared
+        .borrow_mut()
+        .windows
+        .insert(102, FakeWindow::plain(20, "b.exe", "B", 0x200));
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(101).unwrap();
+    board.pin(102).unwrap();
+    board.toggle(101).unwrap();
+    board.pins[0].editing = true;
+
+    board.start_peek().unwrap();
+    assert_ne!(shared.borrow().windows[&101].ex_style & EX_TRANSPARENT, 0);
+    board.end_peek().unwrap();
+    // Editing pin keeps click-through suspended on the real source after peek ends.
+    assert_eq!(shared.borrow().windows[&101].ex_style & EX_TRANSPARENT, 0);
+    assert!(board.pins()[0].effect.click_through);
+
+    // Partial failure on one pin during end_peek must not strand other pins at 10%.
+    board.pins[0].editing = false;
+    board.start_peek().unwrap();
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&101)
+        .unwrap()
+        .fail_apply = Some("denied".into());
+    assert!(board.end_peek().is_err());
+    assert!(!board.is_peeking());
+    assert_eq!(shared.borrow().windows[&102].alpha, Some(204));
+    assert_eq!(shared.borrow().windows[&102].ex_style & EX_TRANSPARENT, 0);
+
+    // Unpin all mid-peek clears peek state and restores every pin.
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&101)
+        .unwrap()
+        .fail_apply = None;
+    board.start_peek().unwrap();
+    board.unpin_all().unwrap();
+    assert!(!board.is_peeking());
+    assert!(board.pins().is_empty());
+    assert_eq!(shared.borrow().windows[&101].ex_style, 0x100);
+    assert_eq!(shared.borrow().windows[&102].ex_style, 0x200);
 }
 
 #[test]

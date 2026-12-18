@@ -26,6 +26,12 @@ pub struct Original {
     pub layer_flags: u32,
 }
 
+pub const PEEK_OPACITY: u8 = 10;
+pub const PEEK_EFFECT: Effect = Effect {
+    opacity: PEEK_OPACITY,
+    click_through: true,
+};
+
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Effect {
     pub opacity: u8,
@@ -91,10 +97,16 @@ pub struct Hotkeys {
     pub unpin_all: String,
     #[serde(default = "picker_key")]
     pub picker: String,
+    #[serde(default = "peek_key")]
+    pub peek: String,
 }
 
 fn picker_key() -> String {
     "Ctrl+Alt+Shift+W".into()
+}
+
+fn peek_key() -> String {
+    "Ctrl+Alt+Shift+Space".into()
 }
 
 impl Default for Settings {
@@ -112,6 +124,7 @@ impl Default for Settings {
                 toggle: "Ctrl+Alt+Shift+T".into(),
                 unpin_all: "Ctrl+Alt+Shift+Backspace".into(),
                 picker: picker_key(),
+                peek: peek_key(),
             },
         }
     }
@@ -145,6 +158,7 @@ pub struct Board<W, J> {
     pub move_wake: Option<std::sync::mpsc::SyncSender<()>>,
     pub settings: Settings,
     pins: Vec<Pin>,
+    peeking: bool,
 }
 
 impl<W: Windows, J: Journal> Board<W, J> {
@@ -176,11 +190,31 @@ impl<W: Windows, J: Journal> Board<W, J> {
             move_wake: None,
             settings,
             pins,
+            peeking: false,
         }
     }
 
     pub fn pins(&self) -> &[Pin] {
         &self.pins
+    }
+
+    pub fn is_peeking(&self) -> bool {
+        self.peeking
+    }
+
+    fn source_effect(&self, effect: Effect, editing: bool) -> Effect {
+        if self.peeking {
+            PEEK_EFFECT
+        } else {
+            Effect {
+                click_through: effect.click_through && !editing,
+                ..effect
+            }
+        }
+    }
+
+    pub(super) fn mirror_effect(&self, effect: Effect) -> Effect {
+        if self.peeking { PEEK_EFFECT } else { effect }
     }
 
     pub fn target(&self, foreground: Hwnd) -> Result<Hwnd> {
@@ -269,13 +303,13 @@ impl<W: Windows, J: Journal> Board<W, J> {
         }
         // Touch temporarily makes the real source editable. An opacity hotkey
         // must not re-enable click-through before the mirror resumes.
-        let source_effect = Effect {
-            click_through: effect.click_through && !self.pins[i].editing,
-            ..effect
-        };
+        // Peek temporarily overrides both opacity and click-through without
+        // mutating the pin's real effect or recovery journal.
+        let source_effect = self.source_effect(effect, self.pins[i].editing);
+        let mirror_effect = self.mirror_effect(effect);
         if let Some(host) = &self.pins[i].mirror {
             // A failed slider change must never bring a parked source back into a share.
-            host.update(effect)?;
+            host.update(mirror_effect)?;
         } else if self.pins[i].placement.is_some() {
             return Err("Restore this window before changing its pin.".into());
         } else if let Err(e) = self.windows.apply(saved, source_effect) {
@@ -287,6 +321,47 @@ impl<W: Windows, J: Journal> Board<W, J> {
         }
         self.pins[i].effect = effect;
         Ok(())
+    }
+
+    fn apply_all_visual(&self) -> Result<()> {
+        let mut errors = Vec::new();
+        for pin in &self.pins {
+            if !self.windows.matches(&pin.saved) {
+                continue;
+            }
+            let result = if let Some(host) = &pin.mirror {
+                host.update(self.mirror_effect(pin.effect))
+            } else if pin.placement.is_some() {
+                continue;
+            } else {
+                let effect = self.source_effect(pin.effect, pin.editing);
+                self.windows.apply(&pin.saved, effect)
+            };
+            if let Err(e) = result {
+                errors.push(e);
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("\n"))
+        }
+    }
+
+    pub fn start_peek(&mut self) -> Result<bool> {
+        if self.peeking {
+            return Ok(false);
+        }
+        self.peeking = true;
+        self.apply_all_visual().map(|()| true)
+    }
+
+    pub fn end_peek(&mut self) -> Result<bool> {
+        if !self.peeking {
+            return Ok(false);
+        }
+        self.peeking = false;
+        self.apply_all_visual().map(|()| true)
     }
 
     pub fn opacity(&mut self, hwnd: Hwnd, value: u8) -> Result<()> {
@@ -344,6 +419,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
     }
 
     pub fn unpin_all(&mut self) -> Result<()> {
+        self.peeking = false;
         if self.pins.is_empty() {
             return Ok(());
         }

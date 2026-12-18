@@ -4,6 +4,10 @@ All notable changes to PinGleam are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- **Peek** (`Ctrl+Alt+Shift+Space`, hold): temporarily fades every pinned window and Off-record mirror to ~10% opacity and click-through while held, then restores each pin's exact previous opacity and click-through state on release.
+
 ## [0.1.0] - date set when the lead tags the release
 
 First release. Windows 11, per-user installer, about 4 MB.

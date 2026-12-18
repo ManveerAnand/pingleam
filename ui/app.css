@@ -116,7 +116,7 @@ h1, #ob-step-pill {
   text-align: center;
   overflow-wrap: anywhere;
 }
-footer { justify-content: center; min-height: 50px; padding-block: 8px; position: relative; }
+footer { justify-content: center; gap: 4px; min-height: 50px; padding-block: 8px; position: relative; }
 footer::before, .pinned-card + .pinned-card::before {
   content: "";
   position: absolute;
@@ -132,6 +132,8 @@ footer::before, .pinned-card + .pinned-card::before {
 .compact.empty footer::before { display: none; }
 .compact.empty .hint { padding: 8px var(--pad) 14px; }
 .unpin-all svg, .close-btn svg { width: 14px; height: 14px; }
+.peek-btn svg { width: 15px; height: 15px; }
+.peek-btn[aria-pressed="true"] { color: var(--ink); background: var(--line); }
 .unpin-all:hover, .close-btn:hover { color: var(--rose); }
 .support { position: absolute; right: calc(var(--pad) - 5px); color: var(--muted); }
 .support svg { width: 15px; height: 15px; }
@@ -332,7 +334,7 @@ h2, #ob-title {
   .card-actions .unpin-btn:hover {
     color: inherit;
   }
-  .ghost-btn[aria-checked="true"] {
+  .ghost-btn[aria-checked="true"], .peek-btn[aria-pressed="true"] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;

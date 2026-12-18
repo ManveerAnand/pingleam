@@ -44,7 +44,7 @@ const MAX_PATH_LEN: usize = 260;
 // cannot be passed to SwitchDesktop even accidentally.
 const HIDDEN_DESKTOP_ACCESS: u32 = 0x000F_00CF;
 
-const DEFAULT_HOTKEYS: [(&str, VIRTUAL_KEY); 7] = [
+const DEFAULT_HOTKEYS: [(&str, VIRTUAL_KEY); 8] = [
     ("Ctrl+Alt+Shift+Backspace", VK_BACK),
     ("Ctrl+Alt+Shift+P", VK_P),
     ("Ctrl+Alt+Shift+U", VK_U),
@@ -52,6 +52,7 @@ const DEFAULT_HOTKEYS: [(&str, VIRTUAL_KEY); 7] = [
     ("Ctrl+Alt+Shift+ArrowDown", VK_DOWN),
     ("Ctrl+Alt+Shift+T", VK_T),
     ("Ctrl+Alt+Shift+W", VK_W),
+    ("Ctrl+Alt+Shift+Space", VK_SPACE),
 ];
 
 #[repr(C)]
@@ -653,7 +654,7 @@ fn clean_directory(dir: PathBuf) {
     for name in ["ready", "quit", "settings.json", "restore.json"] {
         fs::remove_file(dir.join(name)).unwrap();
     }
-    for optional in ["foreground", "off-record", "off-record-result"] {
+    for optional in ["foreground", "off-record", "off-record-result", "peek-hold"] {
         let _ = fs::remove_file(dir.join(optional));
     }
     let legacy = dir.join("legacy");
@@ -1099,6 +1100,138 @@ fn hidden_desktop_off_record_resize_and_minimize() {
         assert_eq!(style(src), orig_style);
         println!(
             "hidden desktop Off-record resize (640x420), maximize ({max_w}x{max_h}), minimize/restore, Off-record restore, clean exit"
+        );
+    });
+    clean_directory(dir);
+}
+
+#[test]
+#[ignore = "runs on hidden Win32 desktop; skips if PinGleam or hotkeys are already active"]
+fn hidden_desktop_peek_and_crash_recovery() {
+    let _guard = TRAY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(reason) = safety_guard_skip_reason() {
+        println!("SKIPPED hidden_desktop_peek_and_crash_recovery: {reason}");
+        return;
+    }
+    let dir = test_directory();
+    let dir_for_thread = dir.clone();
+    HiddenDesktop::create("peek").run(move |desktop_path| {
+        unsafe {
+            let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
+        let f1 = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("STATIC"),
+                w!("PinGleam hidden peek fixture 1"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE | WINDOW_STYLE(0x100),
+                80,
+                90,
+                360,
+                240,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let f2 = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("STATIC"),
+                w!("PinGleam hidden peek fixture 2"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE | WINDOW_STYLE(0x100),
+                480,
+                90,
+                360,
+                240,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let h1 = f1.0;
+        let h2 = f2.0;
+        let orig1 = style(h1);
+        let orig2 = style(h2);
+        let app = DesktopApp::start(&dir_for_thread, desktop_path);
+
+        // Pin h1 at 80% non-click-through and h2 at 75% click-through + Off-record.
+        fs::write(dir_for_thread.join("foreground"), (h1.0 as usize).to_string()).unwrap();
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+P", VK_P);
+        wait("h1 pinned at 80%", || {
+            style(h1) & WS_EX_TOPMOST.0 != 0 && alpha(h1) == Some(204)
+        });
+        fs::write(dir_for_thread.join("foreground"), (h2.0 as usize).to_string()).unwrap();
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+P", VK_P);
+        wait("h2 pinned at 80%", || {
+            style(h2) & WS_EX_TOPMOST.0 != 0 && alpha(h2) == Some(204)
+        });
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+ArrowDown", VK_DOWN);
+        wait("h2 opacity 75%", || alpha(h2) == Some(191));
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+T", VK_T);
+        wait("h2 click-through on", || style(h2) & WS_EX_TRANSPARENT.0 != 0);
+
+        let started = off_record_cmd(&dir_for_thread, h2, "on");
+        assert_eq!(started["ok"], true, "off-record on failed: {started}");
+        let host = HWND(started["host"].as_u64().unwrap() as usize as *mut _);
+        assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
+
+        // Hold peek via debug hook + WM_HOTKEY and verify both real window and mirror host.
+        fs::write(dir_for_thread.join("peek-hold"), b"1").unwrap();
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+Space", VK_SPACE);
+        wait("h1 peeked to ~10% and click-through", || {
+            alpha(h1) == Some(26) && style(h1) & WS_EX_TRANSPARENT.0 != 0
+        });
+        wait("mirror host peeked to ~10% and click-through", || {
+            let status = off_record_cmd(&dir_for_thread, h2, "status");
+            status["peeking"] == true
+                && status["opacity"] == 26
+                && style(host) & WS_EX_TRANSPARENT.0 != 0
+        });
+        assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
+        // Journal still holds original pre-pin styles, never peek values.
+        let j = journal(&dir_for_thread);
+        assert_eq!(j.len(), 2);
+        assert_eq!(j[0]["originalExStyle"], orig1);
+        assert_eq!(j[1]["originalExStyle"], orig2);
+
+        // Release peek-hold -> 50 ms watchdog restores each pin's exact previous state.
+        fs::remove_file(dir_for_thread.join("peek-hold")).unwrap();
+        wait("h1 restored to 80% non-click-through", || {
+            alpha(h1) == Some(204) && style(h1) & WS_EX_TRANSPARENT.0 == 0
+        });
+        wait("mirror host restored to 75% click-through", || {
+            let status = off_record_cmd(&dir_for_thread, h2, "status");
+            status["peeking"] == false
+                && status["opacity"] == 191
+                && style(host) & WS_EX_TRANSPARENT.0 != 0
+        });
+        assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
+
+        // Crash mid-peek: terminate child while peeking, relaunch, verify original styles restored.
+        fs::write(dir_for_thread.join("peek-hold"), b"1").unwrap();
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+Space", VK_SPACE);
+        wait("h1 re-peeked before crash", || {
+            alpha(h1) == Some(26) && style(h1) & WS_EX_TRANSPARENT.0 != 0
+        });
+        unsafe {
+            let _ = TerminateProcess(app.process, 1);
+            let _ = WaitForSingleObject(app.process, 5_000);
+        }
+        fs::remove_file(dir_for_thread.join("peek-hold")).unwrap();
+        drop(app);
+
+        let mut recovered = DesktopApp::start(&dir_for_thread, desktop_path);
+        assert_eq!(style(h1), orig1);
+        assert_eq!(style(h2), orig2);
+        assert!(journal(&dir_for_thread).is_empty());
+        recovered.stop();
+        println!(
+            "hidden desktop Peek (alpha 204->26->204, WS_EX_TRANSPARENT, Off-record mirror, mid-peek crash recovery)"
         );
     });
     clean_directory(dir);

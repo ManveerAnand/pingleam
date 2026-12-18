@@ -35,6 +35,7 @@
   const state = {
     rows: [],
     hasLoaded: false,
+    peeking: false,
     lastAction: null,
     hotkeys: null,
     onboardingStep: 1,
@@ -59,12 +60,14 @@
     boardHideBtn: document.getElementById('board-hide-btn'),
     boardPickBtn: document.getElementById('board-pick-btn'),
     boardCardList: document.getElementById('board-card-list'),
+    boardPeekBtn: document.getElementById('board-peek-btn'),
     boardUnpinAll: document.getElementById('board-unpin-all'),
     boardSupport: document.getElementById('board-support-btn'),
     flyoutCountLabel: document.getElementById('flyout-count-label'),
     flyoutOpenBoard: document.getElementById('flyout-open-board'),
     flyoutCardList: document.getElementById('flyout-card-list'),
     flyoutPickBtn: document.getElementById('flyout-pick-btn'),
+    flyoutPeekBtn: document.getElementById('flyout-peek-btn'),
     flyoutUnpinAll: document.getElementById('flyout-unpin-all'),
     obStage: document.getElementById('ob-stage'),
     obStepPill: document.getElementById('ob-step-pill'),
@@ -216,7 +219,8 @@
       opacityUp: formatKey(raw.opacityUp || raw.increase || ''),
       opacityDown: formatKey(raw.opacityDown || raw.decrease || ''),
       clickThrough: formatKey(raw.clickThrough || raw.toggle || ''),
-      unpinAll: formatKey(raw.unpinAll || '')
+      unpinAll: formatKey(raw.unpinAll || ''),
+      peek: formatKey(raw.peek || '')
     };
   }
 
@@ -224,11 +228,16 @@
     const hk = state.hotkeys;
     const pickKey = hk ? (hk.picker || hk.pin) : '';
     const unpinAllKey = hk ? hk.unpinAll : '';
+    const peekKey = hk ? hk.peek : '';
 
     const shortcut = (text, key) => key ? `${text} · ${key}` : text;
     for (const button of [els.boardPickBtn, els.flyoutPickBtn]) {
       button.dataset.tooltip = shortcut('Pick a window', pickKey);
       button.setAttribute('aria-description', pickKey);
+    }
+    for (const button of [els.boardPeekBtn, els.flyoutPeekBtn]) {
+      button.dataset.tooltip = shortcut('Peek', peekKey);
+      button.setAttribute('aria-description', peekKey);
     }
     for (const button of [els.boardUnpinAll, els.flyoutUnpinAll]) {
       button.dataset.tooltip = shortcut('Unpin all', unpinAllKey);
@@ -716,6 +725,7 @@
     const panel = isFlyout ? els.viewFlyout : els.viewBoard;
     const label = isFlyout ? els.flyoutCountLabel : els.boardCount;
     const cards = isFlyout ? els.flyoutCardList : els.boardCardList;
+    const peek = isFlyout ? els.flyoutPeekBtn : els.boardPeekBtn;
     const unpin = isFlyout ? els.flyoutUnpinAll : els.boardUnpinAll;
     const animate = version > 1 && !reducedMotion.matches && document.hasFocus() && !panel.hidden;
     if (animate && count < state.rows.length) {
@@ -743,7 +753,9 @@
       label.textContent = `${count} pinned`;
     }
     els.hint.hidden = !isEmpty || !els.hint.textContent;
+    peek.hidden = isEmpty;
     unpin.hidden = isEmpty;
+    if (isEmpty && state.peeking) setPeekingUi(false);
     if (!isFlyout) unpin.parentElement.hidden = isEmpty;
     cards.hidden = isEmpty;
     reconcileCardList(cards, list, animate);
@@ -876,6 +888,51 @@
     invokeCommand('start_picker');
   }
 
+  function setPeekingUi(active) {
+    state.peeking = Boolean(active);
+    for (const button of [els.boardPeekBtn, els.flyoutPeekBtn]) {
+      button.setAttribute('aria-pressed', String(state.peeking));
+    }
+  }
+
+  function startPeek() {
+    if (state.rows.length === 0 || state.peeking) return;
+    setPeekingUi(true);
+    invokeCommand('set_peek', { on: true });
+  }
+
+  function endPeek() {
+    if (!state.peeking) return;
+    setPeekingUi(false);
+    invokeCommand('set_peek', { on: false }, { silent: true });
+  }
+
+  function bindPeekButton(button) {
+    button.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      if (typeof button.setPointerCapture === 'function') {
+        try { button.setPointerCapture(e.pointerId); } catch {}
+      }
+      startPeek();
+    });
+    button.addEventListener('pointerup', endPeek);
+    button.addEventListener('pointercancel', endPeek);
+    button.addEventListener('lostpointercapture', endPeek);
+    button.addEventListener('blur', endPeek);
+    button.addEventListener('keydown', e => {
+      if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+        e.preventDefault();
+        startPeek();
+      }
+    });
+    button.addEventListener('keyup', e => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        endPeek();
+      }
+    });
+  }
+
   function unpinAll() {
     if (state.rows.length === 0) return;
     state.lastAction = 'unpin-all';
@@ -897,10 +954,12 @@
     bindTooltips();
     els.boardUnpinAll.addEventListener('click', unpinAll);
     els.boardSupport.addEventListener('click', () => invokeCommand('open_support'));
+    bindPeekButton(els.boardPeekBtn);
 
     els.flyoutOpenBoard.addEventListener('click', expandFromFlyout);
     els.flyoutPickBtn.addEventListener('click', startPicker);
     els.flyoutUnpinAll.addEventListener('click', unpinAll);
+    bindPeekButton(els.flyoutPeekBtn);
 
     els.obSkip.addEventListener('click', finishOnboarding);
     els.obNext.addEventListener('click', () => {
@@ -941,6 +1000,7 @@
       }
     });
 
+    window.addEventListener('blur', endPeek);
     if (isFlyout) {
       window.addEventListener('blur', () => {
         invokeCommand('hide_flyout', undefined, { silent: true });
@@ -987,6 +1047,14 @@
       try {
         await tauriListen('material-changed', event => {
           els.root.classList.toggle('acrylic', !forcedColors.matches && event && event.payload === true);
+        });
+      } catch {
+        // Ignore if event permission is unavailable.
+      }
+
+      try {
+        await tauriListen('peek-changed', event => {
+          setPeekingUi(Boolean(event && event.payload));
         });
       } catch {
         // Ignore if event permission is unavailable.

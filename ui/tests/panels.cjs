@@ -78,6 +78,22 @@ async function checkHostControls(page) {
   await activate(page.locator('#toast-close'));
   await activate(toggle);
   await state(true, false);
+
+  // Peek button exposes its hotkey tooltip and toggles set_peek on press/release.
+  const peekBtn = page.locator('.panel:not([hidden]) .peek-btn');
+  assert.equal(await peekBtn.getAttribute('data-tooltip'), 'Peek · Ctrl+Alt+Shift+Space');
+  assert.equal(await peekBtn.getAttribute('aria-pressed'), 'false');
+  await peekBtn.dispatchEvent('pointerdown', { button: 0 });
+  assert.equal(await peekBtn.getAttribute('aria-pressed'), 'true');
+  await peekBtn.dispatchEvent('pointerup');
+  assert.equal(await peekBtn.getAttribute('aria-pressed'), 'false');
+  const peekCalls = await page.evaluate(() => window.__PINGLEAM_MOCK__.callLog
+    .filter(({ cmd }) => cmd === 'set_peek')
+    .slice(-2));
+  assert.deepEqual(peekCalls, [
+    { cmd: 'set_peek', args: { on: true } },
+    { cmd: 'set_peek', args: { on: false } }
+  ]);
 }
 
 async function check(page, { label, width }, theme) {

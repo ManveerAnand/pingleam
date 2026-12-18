@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::{Mutex, MutexGuard},
-    time::Duration,
+    time::{Duration, Instant, SystemTime},
 };
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition,
@@ -28,6 +28,8 @@ pub(crate) mod updates;
 
 /// Placeholder until the owner's account exists. Also in README, site, FUNDING.yml and docs.
 const SUPPORT_URL: &str = "https://buymeacoffee.com/manveeranand";
+const PEEK_POLL_INTERVAL: Duration = Duration::from_millis(50);
+const PEEK_HARD_TIMEOUT: Duration = Duration::from_secs(30);
 
 type Pins = Board<Desktop, Store>;
 type State = Mutex<Session>;
@@ -36,6 +38,7 @@ pub struct Session {
     board: Pins,
     icons: HashMap<Hwnd, Vec<u8>>,
     previous: Option<Hwnd>,
+    peek_generation: u64,
 }
 
 #[derive(Serialize, Clone)]
@@ -67,6 +70,58 @@ fn row_reports_click_through_and_off_record_independently() {
         assert_eq!(json["offRecord"], enabled);
         assert_eq!(json["clickThrough"], true);
     }
+}
+
+#[test]
+fn peek_watchdog_ends_on_lost_release_timeout_or_sleep() {
+    let timeout = Duration::from_secs(30);
+    // Still held within timeout -> keep peeking.
+    assert!(!should_end_peek(
+        Some(0x20),
+        |_| true,
+        Duration::from_secs(2),
+        Some(Duration::from_secs(2)),
+        timeout,
+    ));
+    // Lost ShortcutState::Released: GetAsyncKeyState shows key is up -> end peek.
+    assert!(should_end_peek(
+        Some(0x20),
+        |_| false,
+        Duration::from_millis(50),
+        Some(Duration::from_millis(50)),
+        timeout,
+    ));
+    // Hard monotonic timeout reached even if key still reads down -> end peek.
+    assert!(should_end_peek(
+        Some(0x20),
+        |_| true,
+        timeout,
+        Some(Duration::from_secs(1)),
+        timeout,
+    ));
+    // Sleep/hibernate: wall clock advanced past timeout even if monotonic did not -> end peek.
+    assert!(should_end_peek(
+        Some(0x20),
+        |_| true,
+        Duration::from_secs(1),
+        Some(timeout),
+        timeout,
+    ));
+    // UI-triggered peek (vk = None) stays active until released or hard timeout.
+    assert!(!should_end_peek(
+        None,
+        |_| false,
+        Duration::from_secs(5),
+        Some(Duration::from_secs(5)),
+        timeout,
+    ));
+    assert!(should_end_peek(
+        None,
+        |_| false,
+        timeout,
+        Some(timeout),
+        timeout,
+    ));
 }
 
 impl Session {
@@ -128,7 +183,7 @@ pub fn get_hotkeys(app: AppHandle) -> serde_json::Value {
     serde_json::json!({
         "pin": keys.pin, "unpin": keys.unpin, "opacityUp": keys.increase,
         "opacityDown": keys.decrease, "clickThrough": keys.toggle,
-        "unpinAll": keys.unpin_all, "picker": keys.picker
+        "unpinAll": keys.unpin_all, "picker": keys.picker, "peek": keys.peek
     })
 }
 
@@ -182,6 +237,92 @@ pub fn unpin_all(app: AppHandle) -> Result<()> {
 #[tauri::command]
 pub fn pin_foreground(app: AppHandle) -> Result<()> {
     pin_previous(&app)
+}
+
+#[tauri::command]
+pub fn set_peek(app: AppHandle, on: bool) -> Result<()> {
+    if on {
+        start_peek_mode(&app, None)
+    } else {
+        end_peek_mode(&app, None)
+    }
+}
+
+fn should_end_peek(
+    vk: Option<i32>,
+    key_down: impl FnOnce(i32) -> bool,
+    monotonic_elapsed: Duration,
+    wall_elapsed: Option<Duration>,
+    timeout: Duration,
+) -> bool {
+    if monotonic_elapsed >= timeout || wall_elapsed.is_some_and(|d| d >= timeout) {
+        return true;
+    }
+    vk.is_some_and(|key| !key_down(key))
+}
+
+fn start_peek_mode(app: &AppHandle, vk: Option<i32>) -> Result<()> {
+    let (result, generation) = {
+        let mut session = lock(app);
+        if session.board.is_peeking() {
+            return Ok(());
+        }
+        let result = session.board.start_peek();
+        if !session.board.is_peeking() {
+            return result.map(|_| ());
+        }
+        session.peek_generation = session.peek_generation.wrapping_add(1);
+        (result, session.peek_generation)
+    };
+    let _ = app.emit("peek-changed", true);
+    let app_watch = app.clone();
+    let started_mono = Instant::now();
+    let started_wall = SystemTime::now();
+    let _ = std::thread::Builder::new()
+        .name("peek-watchdog".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(PEEK_POLL_INTERVAL);
+                let still_active = {
+                    let session = lock(&app_watch);
+                    session.peek_generation == generation && session.board.is_peeking()
+                };
+                if !still_active {
+                    break;
+                }
+                if should_end_peek(
+                    vk,
+                    win::key_down,
+                    started_mono.elapsed(),
+                    started_wall.elapsed().ok(),
+                    PEEK_HARD_TIMEOUT,
+                ) {
+                    if let Err(e) = end_peek_mode(&app_watch, Some(generation)) {
+                        warn(&app_watch, &e);
+                    }
+                    break;
+                }
+            }
+        });
+    result.map(|_| ())
+}
+
+fn end_peek_mode(app: &AppHandle, expected_generation: Option<u64>) -> Result<()> {
+    let result = {
+        let mut session = lock(app);
+        if let Some(generation) = expected_generation
+            && session.peek_generation != generation
+        {
+            return Ok(());
+        }
+        if !session.board.is_peeking() {
+            return Ok(());
+        }
+        session.peek_generation = session.peek_generation.wrapping_add(1);
+        session.board.end_peek()
+    };
+    let _ = app.emit("peek-changed", false);
+    result.map(|_| ())
 }
 
 fn pin_previous(app: &AppHandle) -> Result<()> {
@@ -293,7 +434,19 @@ fn toggle_autostart(app: &AppHandle) -> Result<()> {
 }
 
 fn change(app: &AppHandle, f: impl FnOnce(&mut Pins) -> Result<()>) -> Result<()> {
-    let result = f(&mut lock(app).board);
+    let (result, peek_ended) = {
+        let mut session = lock(app);
+        let was_peeking = session.board.is_peeking();
+        let result = f(&mut session.board);
+        let peek_ended = was_peeking && !session.board.is_peeking();
+        if peek_ended {
+            session.peek_generation = session.peek_generation.wrapping_add(1);
+        }
+        (result, peek_ended)
+    };
+    if peek_ended {
+        let _ = app.emit("peek-changed", false);
+    }
     refresh(app);
     if let Err(e) = &result {
         let _ = app.emit("pin-error", e);
@@ -399,6 +552,29 @@ fn hotkeys(app: &AppHandle, settings: &Settings) -> Result<()> {
             })
             .map_err(|e| format!("Cannot register {key}. Check settings.json. {e}"))?;
     }
+    let peek_key = keys.peek.as_str();
+    let peek_vk = peek_key
+        .parse::<tauri_plugin_global_shortcut::Shortcut>()
+        .ok()
+        .and_then(|s| win::code_to_vk(s.key));
+    app.global_shortcut()
+        .on_shortcut(peek_key, move |app, _, event| match event.state {
+            ShortcutState::Pressed => {
+                if let Err(e) = start_peek_mode(app, peek_vk) {
+                    warn(app, &e);
+                }
+            }
+            ShortcutState::Released => {
+                #[cfg(debug_assertions)]
+                if win::smoke_peek_hold() {
+                    return;
+                }
+                if let Err(e) = end_peek_mode(app, None) {
+                    warn(app, &e);
+                }
+            }
+        })
+        .map_err(|e| format!("Cannot register {peek_key}. Check settings.json. {e}"))?;
     Ok(())
 }
 
@@ -480,6 +656,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         board,
         icons: HashMap::new(),
         previous: None,
+        peek_generation: 0,
     }));
     let name = app_name(app);
     // WebView2 pumps messages while building the second window. Initialize Session
@@ -592,20 +769,25 @@ pub fn setup(app: &AppHandle) -> Result<()> {
                     (Some(_), "status") => Ok(()),
                     _ => Err("Invalid off-record smoke command.".into()),
                 };
-                let info = target.and_then(|id| {
-                    lock(&app)
-                        .board
-                        .pins()
-                        .iter()
-                        .find(|p| p.saved.hwnd == id)
-                        .map(|p| (p.off_record(), p.mirror_debug_info()))
-                });
+                let (info, peeking) = {
+                    let s = lock(&app);
+                    let info = target.and_then(|id| {
+                        s.board
+                            .pins()
+                            .iter()
+                            .find(|p| p.saved.hwnd == id)
+                            .map(|p| (p.off_record(), p.mirror_debug_info()))
+                    });
+                    (info, s.board.is_peeking())
+                };
                 let payload = serde_json::json!({
                     "ok": result.is_ok(),
                     "error": result.err(),
                     "offRecord": info.as_ref().is_some_and(|(on, _)| *on),
-                    "host": info.as_ref().and_then(|(_, d)| d.map(|(h, _)| h)),
-                    "thumb": info.as_ref().and_then(|(_, d)| d.map(|(_, t)| t)),
+                    "host": info.as_ref().and_then(|(_, d)| d.map(|(h, _, _)| h)),
+                    "thumb": info.as_ref().and_then(|(_, d)| d.map(|(_, t, _)| t)),
+                    "opacity": info.as_ref().and_then(|(_, d)| d.map(|(_, _, o)| o)),
+                    "peeking": peeking,
                 });
                 let _ = std::fs::write(directory.join("off-record-result"), payload.to_string());
             }

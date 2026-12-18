@@ -131,6 +131,7 @@ Hold `Ctrl + Alt + Shift` and press:
 | `U` | Unpin |
 | `Up` / `Down` | Opacity up / down |
 | `T` | Toggle click-through |
+| `Space` (hold) | Peek behind all pins |
 | `Backspace` | Unpin all (always works) |
 
 Off-record and Touch are buttons on each pinned card, in the board and the tray flyout. Right-click the tray icon for **Pick a window**, **Unpin all** and **Start with Windows** (off by default).

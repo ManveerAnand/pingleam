@@ -6,7 +6,11 @@ use serde::{Deserialize, Serialize};
 use std::{
     cell::Cell,
     ffi::c_void,
-    sync::{Arc, Mutex, OnceLock, mpsc},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicU8, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -416,6 +420,7 @@ struct Tracking {
     tool_window: bool,
     placement: Mutex<Placement>,
     thumbnail_rect: Mutex<[i32; 4]>,
+    thumbnail_opacity: AtomicU8,
     wake: Option<mpsc::SyncSender<()>>,
 }
 
@@ -432,6 +437,7 @@ impl Tracking {
             tool_window: source.original_ex_style & WS_EX_TOOLWINDOW.0 != 0,
             placement: Mutex::new(placement),
             thumbnail_rect: Mutex::new([0, 0, r - l, b - t]),
+            thumbnail_opacity: AtomicU8::new(0),
             wake,
         })
     }
@@ -452,6 +458,15 @@ impl Tracking {
             .thumbnail_rect
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = edges(r);
+    }
+
+    fn set_thumbnail_opacity(&self, opacity: u8) {
+        self.thumbnail_opacity.store(opacity, Ordering::Relaxed);
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    fn thumbnail_opacity(&self) -> u8 {
+        self.thumbnail_opacity.load(Ordering::Relaxed)
     }
 
     #[cfg(any(test, debug_assertions))]
@@ -1062,6 +1077,7 @@ impl Host {
             let thumbnail = self.state().thumbnail.get();
             DwmUpdateThumbnailProperties(thumbnail, &props).map_err(error)?;
             self.state().tracking.set_thumbnail_rect(dest);
+            self.state().tracking.set_thumbnail_opacity(props.opacity);
             let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED;
             if bounds(self.hwnd).ok() == Some(target) {
                 flags |= SWP_NOMOVE | SWP_NOSIZE;
@@ -1291,7 +1307,18 @@ impl Mirror {
             .as_ref()
             .unwrap()
             .send(effect)
-            .map_err(|_| "The Off-record window closed.".into())
+            .map_err(|_| "The Off-record window closed.".to_string())?;
+        if self.hwnd != 0 {
+            let host = handle(self.hwnd);
+            let mut pid = 0;
+            unsafe {
+                GetWindowThreadProcessId(host, Some(&mut pid));
+                if pid == std::process::id() {
+                    let _ = PostMessageW(Some(host), WM_NULL, WPARAM(0), LPARAM(0));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn active(&self) -> bool {
@@ -1344,11 +1371,17 @@ impl Pin {
     }
 
     #[cfg(debug_assertions)]
-    pub fn mirror_debug_info(&self) -> Option<(Hwnd, [i32; 4])> {
+    pub fn mirror_debug_info(&self) -> Option<(Hwnd, [i32; 4], u8)> {
         self.mirror
             .as_ref()
             .filter(|m| m.active() && m.hwnd != 0)
-            .map(|m| (m.hwnd, m.tracking.thumbnail_rect()))
+            .map(|m| {
+                (
+                    m.hwnd,
+                    m.tracking.thumbnail_rect(),
+                    m.tracking.thumbnail_opacity(),
+                )
+            })
     }
 
     pub fn off_record(&self) -> bool {
@@ -1399,6 +1432,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
         }
         let placement = snapshot(handle(hwnd))?;
         let wake = self.move_wake.clone();
+        let initial_effect = self.mirror_effect(pin.effect);
         self.begin_mirror(i, placement, |windows, pin| {
             let initial = park(handle(hwnd))?;
             // The thumbnail alone owns opacity and pointer transparency.
@@ -1413,7 +1447,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
             if !windows.matches(&pin.saved) || !outside(bounds(handle(hwnd))?, desktop()) {
                 return Err("The window did not stay outside the shared desktop.".into());
             }
-            Mirror::start(pin.saved.clone(), placement, initial, pin.effect, wake)
+            Mirror::start(pin.saved.clone(), placement, initial, initial_effect, wake)
         })
     }
 
@@ -1449,6 +1483,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
 
     // Editing restores the real window. It IS visible to the share until focus leaves.
     pub fn touch_source(&mut self, hwnd: Hwnd) -> Result<()> {
+        let _ = self.end_peek();
         let i = self.find(hwnd)?;
         if !self.pins[i].off_record() {
             return Err("Off-record is not active.".into());

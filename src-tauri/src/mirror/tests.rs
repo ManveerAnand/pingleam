@@ -1225,3 +1225,214 @@ fn hidden_desktop_mirror_resize_maximize_and_minimize() {
         std::panic::resume_unwind(payload);
     }
 }
+
+#[test]
+fn hidden_desktop_peek_real_window_and_off_record_mirror() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateDesktopW(
+            lpsz_desktop: *const u16,
+            lpsz_device: *const u16,
+            p_devmode: *const c_void,
+            dw_flags: u32,
+            dw_desired_access: u32,
+            lpsa: *const c_void,
+        ) -> *mut c_void;
+        fn CloseDesktop(h_desktop: *mut c_void) -> i32;
+    }
+
+    struct MultiFixtures(Vec<Fixture>);
+    impl Windows for MultiFixtures {
+        fn matches(&self, s: &Original) -> bool {
+            let h = handle(s.hwnd);
+            self.0.iter().any(|f| f.0 == h) && unsafe { IsWindow(Some(h)) }.as_bool()
+        }
+        fn snapshot(&self, id: Hwnd) -> Result<Original> {
+            let h = handle(id);
+            assert!(self.0.iter().any(|f| f.0 == h));
+            let original_ex_style = unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32;
+            Ok(Original {
+                original_ex_style,
+                was_topmost: original_ex_style & WS_EX_TOPMOST.0 != 0,
+                ..entry(id)
+            })
+        }
+        fn apply(&self, s: &Original, effect: Effect) -> Result<()> {
+            Desktop.apply(s, effect)
+        }
+        fn restore(&self, s: &Original) -> Result<()> {
+            Desktop.restore(s)
+        }
+    }
+
+    const HIDDEN_DESKTOP_ACCESS: u32 = 0x000F_00CF;
+    let name = format!(
+        "PinGleamPeekUnit-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    let hdesk = unsafe {
+        CreateDesktopW(
+            wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            HIDDEN_DESKTOP_ACCESS,
+            std::ptr::null(),
+        )
+    };
+    assert!(!hdesk.is_null(), "CreateDesktopW failed: {:?}", unsafe {
+        GetLastError()
+    });
+    let raw_desk = hdesk as usize;
+
+    let result = thread::Builder::new()
+        .name("peek-hidden-desktop".into())
+        .spawn(move || {
+            let ok = unsafe { SetThreadDesktop(raw_desk as *mut c_void) };
+            assert!(ok != 0, "SetThreadDesktop failed: {:?}", unsafe {
+                GetLastError()
+            });
+            let _dpi = Physical::enter().unwrap();
+
+            fn style_of(h: HWND) -> u32 {
+                unsafe { GetWindowLongW(h, GWL_EXSTYLE) as u32 }
+            }
+            fn alpha_of(h: HWND) -> Option<u8> {
+                let mut value = 0;
+                unsafe {
+                    GetLayeredWindowAttributes(h, None, Some(&mut value), None)
+                        .ok()
+                        .map(|_| value)
+                }
+            }
+            fn wait(label: &str, mut cond: impl FnMut() -> bool) {
+                let start = Instant::now();
+                while !cond() {
+                    assert!(
+                        start.elapsed() < Duration::from_secs(10),
+                        "timed out waiting for {label}"
+                    );
+                    unsafe {
+                        let mut msg = MSG::default();
+                        while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                            DispatchMessageW(&msg);
+                        }
+                    }
+                    thread::sleep(Duration::from_millis(15));
+                }
+            }
+
+            let make = |x, title| unsafe {
+                Fixture(
+                    CreateWindowExW(
+                        WS_EX_APPWINDOW,
+                        w!("STATIC"),
+                        title,
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE | WINDOW_STYLE(0x100),
+                        x,
+                        100,
+                        360,
+                        240,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .unwrap(),
+                )
+            };
+            let f1 = make(80, w!("PinGleam peek real fixture"));
+            let f2 = make(480, w!("PinGleam peek mirror fixture"));
+            let h1 = f1.0;
+            let h2 = f2.0;
+            let orig1 = style_of(h1);
+            let orig2 = style_of(h2);
+            let id1 = h1.0 as usize;
+            let id2 = h2.0 as usize;
+
+            let dir = std::env::temp_dir().join(format!(
+                "pingleam-peek-unit-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            let store = Store(dir.clone());
+
+            let mut board = Board::new(
+                MultiFixtures(vec![f1, f2]),
+                store,
+                Settings::default(),
+                Vec::<Original>::new(),
+            );
+            board.pin(id1).unwrap();
+            board.pin(id2).unwrap();
+            board.opacity(id2, 65).unwrap();
+            board.set_off_record(id2, true).unwrap();
+
+            let mirror = board.pins()[1].mirror.as_ref().unwrap();
+            let host = handle(mirror.hwnd);
+            let tracking = mirror.tracking.clone();
+            protected(host).unwrap();
+            wait("mirror initial opacity 166", || {
+                tracking.thumbnail_opacity() == 166 && style_of(host) & WS_EX_TRANSPARENT.0 == 0
+            });
+
+            // Start peek -> real window drops to alpha 26 + click-through, mirror drops to 26 + click-through + stays excluded.
+            assert!(board.start_peek().unwrap());
+            assert_eq!(alpha_of(h1), Some(26));
+            assert_ne!(style_of(h1) & WS_EX_TRANSPARENT.0, 0);
+            assert_ne!(style_of(h1) & WS_EX_TOPMOST.0, 0);
+            wait("mirror host peeked", || {
+                tracking.thumbnail_opacity() == 26 && style_of(host) & WS_EX_TRANSPARENT.0 != 0
+            });
+            protected(host).unwrap();
+            let hr = bounds(host).unwrap();
+            let center = LPARAM(
+                ((((hr.top + hr.bottom) / 2) as u16 as usize) << 16
+                    | (((hr.left + hr.right) / 2) as u16 as usize)) as isize,
+            );
+            assert_eq!(
+                unsafe { SendMessageW(host, WM_NCHITTEST, None, Some(center)) },
+                LRESULT(HTTRANSPARENT as isize)
+            );
+
+            // End peek -> both return to exact previous opacity & click-through, mirror stays excluded.
+            assert!(board.end_peek().unwrap());
+            assert_eq!(alpha_of(h1), Some(204));
+            assert_eq!(style_of(h1) & WS_EX_TRANSPARENT.0, 0);
+            wait("mirror host restored after peek", || {
+                tracking.thumbnail_opacity() == 166 && style_of(host) & WS_EX_TRANSPARENT.0 == 0
+            });
+            protected(host).unwrap();
+
+            // Simulate crash mid-peek: leave h1 at 10% + click-through and h2 parked, then recover from disk journal.
+            assert!(board.start_peek().unwrap());
+            assert_eq!(alpha_of(h1), Some(26));
+            let fixtures = board.windows;
+            let saved = Store(dir.clone()).load().unwrap();
+            let mut recovered =
+                Board::new(fixtures, Store(dir.clone()), Settings::default(), saved);
+            recovered.unpin_all().unwrap();
+            assert_eq!(style_of(h1), orig1);
+            assert_eq!(style_of(h2), orig2);
+            assert!(Store(dir.clone()).load().unwrap().is_empty());
+            let _ = std::fs::remove_dir_all(&dir);
+        })
+        .unwrap()
+        .join();
+
+    unsafe {
+        let _ = CloseDesktop(hdesk);
+    }
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}

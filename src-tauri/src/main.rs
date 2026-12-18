@@ -37,6 +37,7 @@ fn main() {
             shell::unpin,
             shell::unpin_all,
             shell::pin_foreground,
+            shell::set_peek,
             shell::product_name,
             shell::get_hotkeys,
             #[cfg(not(feature = "store"))]
