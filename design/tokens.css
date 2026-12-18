@@ -1,0 +1,484 @@
+/* ==========================================================================
+   Pinner Design System — Glass Tokens
+   --------------------------------------------------------------------------
+   Import directly into the Tauri 2 WebView2 UI (`ui/`) or static prototype.
+   Supports OS `prefers-color-scheme` automatically, with explicit override
+   via `[data-theme="dark"]` or `[data-theme="light"]` on `:root` / `html`.
+
+   Typography:
+   Primary font is Plus Jakarta Sans (SIL OFL 1.1, free & open-source).
+   In `ui/`, bundle local `.woff2` files (or `@fontsource-variable/plus-jakarta-sans`);
+   falls back cleanly to Windows 11 native Segoe UI Variable.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark light;
+
+  /* ------------------------------------------------------------------------
+     Typography
+     ------------------------------------------------------------------------ */
+  --font-sans: 'Plus Jakarta Sans', 'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+
+  --text-2xs: 0.6875rem;  /* 11px — keycaps, micro-chips */
+  --text-xs:  0.75rem;    /* 12px — tooltips, counts, tabular % */
+  --text-sm:  0.8125rem;  /* 13px — compact card titles, secondary actions */
+  --text-md:  0.875rem;   /* 14px — primary card titles, buttons */
+  --text-lg:  1rem;       /* 16px — empty / onboarding step label */
+  --text-xl:  1.1875rem;  /* 19px — hero onboarding title */
+
+  --leading-tight:  1.2;
+  --leading-snug:   1.35;
+  --leading-normal: 1.45;
+
+  --tracking-tight: -0.02em;
+  --tracking-ui:    -0.01em;
+  --tracking-wide:   0.04em;
+
+  --weight-regular:  400;
+  --weight-medium:   500;
+  --weight-semibold: 600;
+  --weight-bold:     700;
+
+  /* ------------------------------------------------------------------------
+     Spacing Scale (4px optical grid)
+     ------------------------------------------------------------------------ */
+  --space-1:  0.25rem;  /*  4px */
+  --space-2:  0.5rem;   /*  8px */
+  --space-3:  0.75rem;  /* 12px */
+  --space-4:  1rem;     /* 16px */
+  --space-5:  1.25rem;  /* 20px */
+  --space-6:  1.5rem;   /* 24px */
+  --space-8:  2rem;     /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+
+  /* ------------------------------------------------------------------------
+     Radii (concentric nesting: pane = card + inset padding)
+     ------------------------------------------------------------------------ */
+  --radius-xs:   6px;
+  --radius-sm:   10px;
+  --radius-md:   14px;
+  --radius-lg:   18px;
+  --radius-xl:   22px;
+  --radius-2xl:  28px;
+  --radius-pill: 9999px;
+
+  /* ------------------------------------------------------------------------
+     Glass Blur & Saturation Levels
+     ------------------------------------------------------------------------ */
+  --blur-subtle:   12px;
+  --blur-card:     20px;
+  --blur-surface:  32px;
+  --blur-heavy:    48px;
+
+  --saturate-glass:  190%;
+  --saturate-chrome: 205%;
+
+  /* Procedural SVG fractal noise for tactile Windows 11 Acrylic micro-grain */
+  --glass-noise-url: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  --glass-noise-opacity: 0.032;
+
+  /* ------------------------------------------------------------------------
+     Motion — Spring Curves & Durations
+     ------------------------------------------------------------------------ */
+  --ease-spring-snappy: cubic-bezier(0.22, 1.06, 0.36, 1);
+  --ease-spring-bouncy: cubic-bezier(0.32, 1.28, 0.44, 1);
+  --ease-spring-gentle: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-linear-out:    cubic-bezier(0, 0, 0.2, 1);
+
+  --dur-instant: 90ms;
+  --dur-fast:    160ms;
+  --dur-medium:  260ms;
+  --dur-slow:    420ms;
+  --dur-ambient: 2600ms;
+
+  /* ------------------------------------------------------------------------
+     Z-Index Layers
+     ------------------------------------------------------------------------ */
+  --z-base:    1;
+  --z-pane:    10;
+  --z-flyout:  20;
+  --z-picker:  30;
+  --z-tooltip: 50;
+
+  /* ------------------------------------------------------------------------
+     Default Theme: Dark Glass (Windows 11 Acrylic + visionOS luminance)
+     High blur + calibrated dark tint guarantees >= 4.5:1 text contrast over
+     arbitrary bright or high-contrast wallpapers.
+     ------------------------------------------------------------------------ */
+  --glass-surface:          rgba(16, 20, 29, 0.68);
+  --glass-surface-elevated: rgba(20, 25, 36, 0.76);
+  --glass-surface-chrome:   rgba(13, 17, 25, 0.74);
+
+  --glass-card:             rgba(255, 255, 255, 0.075);
+  --glass-card-hover:       rgba(255, 255, 255, 0.115);
+  --glass-card-active:      rgba(120, 198, 255, 0.12);
+  --glass-card-ghost:       rgba(167, 139, 250, 0.11);
+
+  --glass-control:          rgba(255, 255, 255, 0.085);
+  --glass-control-hover:    rgba(255, 255, 255, 0.15);
+  --glass-control-press:    rgba(255, 255, 255, 0.06);
+
+  --glass-scrim:            rgba(7, 10, 16, 0.36);
+  --glass-tooltip-bg:       rgba(12, 15, 23, 0.88);
+  --glass-keycap-bg:        rgba(255, 255, 255, 0.1);
+
+  /* Specular edge highlights & luminous hairlines */
+  --edge-pane:              rgba(255, 255, 255, 0.22);
+  --edge-pane-top:          rgba(255, 255, 255, 0.34);
+  --edge-card:              rgba(255, 255, 255, 0.14);
+  --edge-card-top:          rgba(255, 255, 255, 0.24);
+  --edge-control:           rgba(255, 255, 255, 0.15);
+  --edge-divider:           rgba(255, 255, 255, 0.1);
+
+  /* Inner specular refraction bevels */
+  --highlight-pane:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.10),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.10);
+
+  --highlight-card:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.18);
+
+  --highlight-pill:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.16);
+
+  /* Ambient + contact depth shadows */
+  --shadow-pane:
+    0 28px 72px -12px rgba(2, 6, 16, 0.62),
+    0 10px 26px -6px rgba(2, 6, 16, 0.44),
+    0 0 0 1px var(--edge-pane);
+
+  --shadow-flyout:
+    0 22px 54px -10px rgba(2, 6, 16, 0.66),
+    0 6px 18px -4px rgba(2, 6, 16, 0.42),
+    0 0 0 1px var(--edge-pane);
+
+  --shadow-card:
+    0 4px 14px -4px rgba(0, 0, 0, 0.28),
+    0 0 0 1px var(--edge-card);
+
+  --shadow-chip:
+    0 12px 32px -6px rgba(2, 6, 16, 0.58),
+    0 0 0 1px rgba(255, 255, 255, 0.24);
+
+  /* Ink / Text hierarchy (tuned for >= 7:1 primary, >= 4.8:1 secondary) */
+  --ink-primary:            rgba(248, 251, 255, 0.96);
+  --ink-secondary:          rgba(218, 228, 244, 0.80);
+  --ink-muted:              rgba(196, 210, 232, 0.62);
+  --ink-on-accent:          #FFFFFF;
+  --ink-shadow-glass:       0 1px 2px rgba(0, 0, 0, 0.34);
+
+  /* Accent: Optical Sapphire / Ice-Cyan Refraction */
+  --accent:                 #4FB8FF;
+  --accent-strong:          #7AD1FF;
+  --accent-surface:         rgba(79, 184, 255, 0.22);
+  --accent-surface-hover:   rgba(79, 184, 255, 0.30);
+  --accent-border:          rgba(122, 209, 255, 0.52);
+  --accent-glow:            rgba(38, 140, 255, 0.46);
+  --accent-gradient:        linear-gradient(135deg, rgba(28, 132, 246, 0.94) 0%, rgba(12, 98, 214, 0.96) 100%);
+
+  /* Click-through ("Ghost / Pass-through") state: Luminous Periwinkle */
+  --ghost:                  #C4B5FD;
+  --ghost-surface:          rgba(167, 139, 250, 0.24);
+  --ghost-border:           rgba(196, 181, 253, 0.50);
+  --ghost-glow:             rgba(167, 139, 250, 0.35);
+
+  /* Danger / Escape hatch ("Unpin all"): Frosted Coral-Ruby */
+  --danger:                 #FF7A8A;
+  --danger-surface:         rgba(255, 92, 114, 0.16);
+  --danger-surface-hover:   rgba(255, 92, 114, 0.28);
+  --danger-border:          rgba(255, 122, 138, 0.42);
+
+  /* Slider track & thumb */
+  --slider-track:           rgba(255, 255, 255, 0.16);
+  --slider-fill:            linear-gradient(90deg, rgba(102, 204, 255, 0.72), #8BD8FF);
+  --slider-thumb-bg:        #FFFFFF;
+  --slider-thumb-shadow:    0 2px 8px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.65);
+
+  /* Picker overlay glowing outline */
+  --picker-stroke:          #6FD0FF;
+  --picker-glow-inner:      rgba(111, 208, 255, 0.55);
+  --picker-glow-outer:      rgba(56, 166, 255, 0.38);
+  --picker-fill:            rgba(86, 194, 255, 0.08);
+
+  /* Accessible high-contrast dual focus ring */
+  --focus-ring-color:       #7FD4FF;
+  --focus-ring-offset:      rgba(8, 12, 20, 0.88);
+  --focus-ring:
+    0 0 0 2px var(--focus-ring-offset),
+    0 0 0 4px var(--focus-ring-color),
+    0 0 16px 1px rgba(127, 212, 255, 0.45);
+}
+
+/* ==========================================================================
+   Light Glass Theme (Automatic OS preference, unless overridden to dark)
+   ========================================================================== */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --glass-noise-opacity: 0.024;
+
+    --glass-surface:          rgba(244, 249, 255, 0.60);
+    --glass-surface-elevated: rgba(250, 252, 255, 0.72);
+    --glass-surface-chrome:   rgba(240, 246, 254, 0.68);
+
+    --glass-card:             rgba(255, 255, 255, 0.46);
+    --glass-card-hover:       rgba(255, 255, 255, 0.66);
+    --glass-card-active:      rgba(0, 114, 229, 0.09);
+    --glass-card-ghost:       rgba(109, 68, 232, 0.09);
+
+    --glass-control:          rgba(15, 23, 42, 0.055);
+    --glass-control-hover:    rgba(15, 23, 42, 0.105);
+    --glass-control-press:    rgba(15, 23, 42, 0.14);
+
+    --glass-scrim:            rgba(14, 22, 38, 0.22);
+    --glass-tooltip-bg:       rgba(15, 21, 34, 0.90);
+    --glass-keycap-bg:        rgba(15, 23, 42, 0.075);
+
+    --edge-pane:              rgba(255, 255, 255, 0.78);
+    --edge-pane-top:          rgba(255, 255, 255, 0.95);
+    --edge-card:              rgba(15, 23, 42, 0.09);
+    --edge-card-top:          rgba(255, 255, 255, 0.92);
+    --edge-control:           rgba(15, 23, 42, 0.11);
+    --edge-divider:           rgba(15, 23, 42, 0.09);
+
+    --highlight-pane:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.96),
+      inset 0 -1px 0 0 rgba(15, 23, 42, 0.08),
+      inset 1px 0 0 0 rgba(255, 255, 255, 0.65),
+      inset -1px 0 0 0 rgba(255, 255, 255, 0.65);
+
+    --highlight-card:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+      inset 0 -1px 0 0 rgba(15, 23, 42, 0.05);
+
+    --highlight-pill:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.45),
+      inset 0 -1px 0 0 rgba(0, 42, 102, 0.20);
+
+    --shadow-pane:
+      0 26px 64px -14px rgba(14, 24, 46, 0.26),
+      0 8px 22px -6px rgba(14, 24, 46, 0.14),
+      0 0 0 1px rgba(15, 23, 42, 0.10),
+      0 0 0 1.5px var(--edge-pane) inset;
+
+    --shadow-flyout:
+      0 20px 48px -10px rgba(14, 24, 46, 0.28),
+      0 6px 16px -4px rgba(14, 24, 46, 0.14),
+      0 0 0 1px rgba(15, 23, 42, 0.10);
+
+    --shadow-card:
+      0 2px 8px -2px rgba(14, 24, 46, 0.08),
+      0 0 0 1px var(--edge-card);
+
+    --shadow-chip:
+      0 14px 32px -8px rgba(14, 24, 46, 0.28),
+      0 0 0 1px rgba(255, 255, 255, 0.85);
+
+    --ink-primary:            rgba(11, 18, 32, 0.94);
+    --ink-secondary:          rgba(28, 40, 62, 0.78);
+    --ink-muted:              rgba(46, 62, 88, 0.64);
+    --ink-on-accent:          #FFFFFF;
+    --ink-shadow-glass:       0 1px 0 rgba(255, 255, 255, 0.55);
+
+    --accent:                 #006CE0;
+    --accent-strong:          #0058BD;
+    --accent-surface:         rgba(0, 108, 224, 0.12);
+    --accent-surface-hover:   rgba(0, 108, 224, 0.18);
+    --accent-border:          rgba(0, 108, 224, 0.36);
+    --accent-glow:            rgba(0, 118, 245, 0.28);
+    --accent-gradient:        linear-gradient(135deg, #1382F6 0%, #0062D1 100%);
+
+    --ghost:                  #6236E0;
+    --ghost-surface:          rgba(98, 54, 224, 0.14);
+    --ghost-border:           rgba(98, 54, 224, 0.38);
+    --ghost-glow:             rgba(98, 54, 224, 0.22);
+
+    --danger:                 #C81E3B;
+    --danger-surface:         rgba(200, 30, 59, 0.10);
+    --danger-surface-hover:   rgba(200, 30, 59, 0.18);
+    --danger-border:          rgba(200, 30, 59, 0.32);
+
+    --slider-track:           rgba(15, 23, 42, 0.14);
+    --slider-fill:            linear-gradient(90deg, #1B86F7, #0064D2);
+    --slider-thumb-bg:        #FFFFFF;
+    --slider-thumb-shadow:    0 2px 7px rgba(14, 24, 46, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.14);
+
+    --picker-stroke:          #0A84FF;
+    --picker-glow-inner:      rgba(10, 132, 255, 0.52);
+    --picker-glow-outer:      rgba(10, 132, 255, 0.34);
+    --picker-fill:            rgba(10, 132, 255, 0.09);
+
+    --focus-ring-color:       #005FCC;
+    --focus-ring-offset:      rgba(255, 255, 255, 0.95);
+    --focus-ring:
+      0 0 0 2px var(--focus-ring-offset),
+      0 0 0 4px var(--focus-ring-color),
+      0 0 12px 1px rgba(0, 95, 204, 0.28);
+  }
+}
+
+/* ==========================================================================
+   Explicit Light Theme Override (`[data-theme="light"]`)
+   ========================================================================== */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --glass-noise-opacity: 0.024;
+
+  --glass-surface:          rgba(244, 249, 255, 0.60);
+  --glass-surface-elevated: rgba(250, 252, 255, 0.72);
+  --glass-surface-chrome:   rgba(240, 246, 254, 0.68);
+
+  --glass-card:             rgba(255, 255, 255, 0.46);
+  --glass-card-hover:       rgba(255, 255, 255, 0.66);
+  --glass-card-active:      rgba(0, 114, 229, 0.09);
+  --glass-card-ghost:       rgba(109, 68, 232, 0.09);
+
+  --glass-control:          rgba(15, 23, 42, 0.055);
+  --glass-control-hover:    rgba(15, 23, 42, 0.105);
+  --glass-control-press:    rgba(15, 23, 42, 0.14);
+
+  --glass-scrim:            rgba(14, 22, 38, 0.22);
+  --glass-tooltip-bg:       rgba(15, 21, 34, 0.90);
+  --glass-keycap-bg:        rgba(15, 23, 42, 0.075);
+
+  --edge-pane:              rgba(255, 255, 255, 0.78);
+  --edge-pane-top:          rgba(255, 255, 255, 0.95);
+  --edge-card:              rgba(15, 23, 42, 0.09);
+  --edge-card-top:          rgba(255, 255, 255, 0.92);
+  --edge-control:           rgba(15, 23, 42, 0.11);
+  --edge-divider:           rgba(15, 23, 42, 0.09);
+
+  --highlight-pane:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 0 rgba(15, 23, 42, 0.08),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.65),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.65);
+
+  --highlight-card:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 0 rgba(15, 23, 42, 0.05);
+
+  --highlight-pill:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 0 rgba(0, 42, 102, 0.20);
+
+  --shadow-pane:
+    0 26px 64px -14px rgba(14, 24, 46, 0.26),
+    0 8px 22px -6px rgba(14, 24, 46, 0.14),
+    0 0 0 1px rgba(15, 23, 42, 0.10),
+    0 0 0 1.5px var(--edge-pane) inset;
+
+  --shadow-flyout:
+    0 20px 48px -10px rgba(14, 24, 46, 0.28),
+    0 6px 16px -4px rgba(14, 24, 46, 0.14),
+    0 0 0 1px rgba(15, 23, 42, 0.10);
+
+  --shadow-card:
+    0 2px 8px -2px rgba(14, 24, 46, 0.08),
+    0 0 0 1px var(--edge-card);
+
+  --shadow-chip:
+    0 14px 32px -8px rgba(14, 24, 46, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.85);
+
+  --ink-primary:            rgba(11, 18, 32, 0.94);
+  --ink-secondary:          rgba(28, 40, 62, 0.78);
+  --ink-muted:              rgba(46, 62, 88, 0.64);
+  --ink-on-accent:          #FFFFFF;
+  --ink-shadow-glass:       0 1px 0 rgba(255, 255, 255, 0.55);
+
+  --accent:                 #006CE0;
+  --accent-strong:          #0058BD;
+  --accent-surface:         rgba(0, 108, 224, 0.12);
+  --accent-surface-hover:   rgba(0, 108, 224, 0.18);
+  --accent-border:          rgba(0, 108, 224, 0.36);
+  --accent-glow:            rgba(0, 118, 245, 0.28);
+  --accent-gradient:        linear-gradient(135deg, #1382F6 0%, #0062D1 100%);
+
+  --ghost:                  #6236E0;
+  --ghost-surface:          rgba(98, 54, 224, 0.14);
+  --ghost-border:           rgba(98, 54, 224, 0.38);
+  --ghost-glow:             rgba(98, 54, 224, 0.22);
+
+  --danger:                 #C81E3B;
+  --danger-surface:         rgba(200, 30, 59, 0.10);
+  --danger-surface-hover:   rgba(200, 30, 59, 0.18);
+  --danger-border:          rgba(200, 30, 59, 0.32);
+
+  --slider-track:           rgba(15, 23, 42, 0.14);
+  --slider-fill:            linear-gradient(90deg, #1B86F7, #0064D2);
+  --slider-thumb-bg:        #FFFFFF;
+  --slider-thumb-shadow:    0 2px 7px rgba(14, 24, 46, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.14);
+
+  --picker-stroke:          #0A84FF;
+  --picker-glow-inner:      rgba(10, 132, 255, 0.52);
+  --picker-glow-outer:      rgba(10, 132, 255, 0.34);
+  --picker-fill:            rgba(10, 132, 255, 0.09);
+
+  --focus-ring-color:       #005FCC;
+  --focus-ring-offset:      rgba(255, 255, 255, 0.95);
+  --focus-ring:
+    0 0 0 2px var(--focus-ring-offset),
+    0 0 0 4px var(--focus-ring-color),
+    0 0 12px 1px rgba(0, 95, 204, 0.28);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   Reduced Transparency & High Contrast Accessibility Fallbacks
+   ========================================================================== */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-surface:          rgba(18, 22, 31, 0.96);
+    --glass-surface-elevated: rgba(24, 29, 41, 0.98);
+    --glass-card:             rgba(34, 41, 56, 0.96);
+    --blur-surface:           0px;
+    --blur-card:              0px;
+    --blur-heavy:             0px;
+  }
+
+  :root[data-theme="light"] {
+    --glass-surface:          rgba(246, 248, 252, 0.97);
+    --glass-surface-elevated: rgba(255, 255, 255, 0.99);
+    --glass-card:             rgba(255, 255, 255, 0.98);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --edge-pane:      rgba(255, 255, 255, 0.55);
+    --edge-card:      rgba(255, 255, 255, 0.38);
+    --ink-secondary:  rgba(240, 246, 255, 0.92);
+    --ink-muted:      rgba(220, 232, 248, 0.80);
+  }
+
+  :root[data-theme="light"] {
+    --edge-pane:      rgba(15, 23, 42, 0.42);
+    --edge-card:      rgba(15, 23, 42, 0.32);
+    --ink-secondary:  rgba(11, 18, 32, 0.90);
+    --ink-muted:      rgba(22, 34, 54, 0.80);
+  }
+}
+
+/* ==========================================================================
+   Reduced Motion
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0.01ms;
+    --dur-fast:    0.01ms;
+    --dur-medium:  0.01ms;
+    --dur-slow:    0.01ms;
+    --dur-ambient: 0.01ms;
+    --ease-spring-snappy: linear;
+    --ease-spring-bouncy: linear;
+    --ease-spring-gentle: linear;
+  }
+}

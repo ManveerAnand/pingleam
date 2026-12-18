@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinner — Glass UI Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Screen reader live status region -->
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Busy Desktop Stage (proves frosted glass & contrast over rich imagery) -->
+  <div class="desktop-stage" id="desktop-stage">
+    <!-- Multi-layered prismatic wallpaper -->
+    <div class="wallpaper" aria-hidden="true">
+      <div class="wp-mesh"></div>
+      <div class="wp-ribbon wp-ribbon-1"></div>
+      <div class="wp-ribbon wp-ribbon-2"></div>
+      <div class="wp-ribbon wp-ribbon-3"></div>
+      <div class="wp-orb wp-orb-1"></div>
+      <div class="wp-orb wp-orb-2"></div>
+      <div class="wp-orb wp-orb-3"></div>
+      <div class="wp-prism-grid"></div>
+    </div>
+
+    <!-- Simulated Desktop Windows (react live to board controls & picker hover) -->
+    <div class="desktop-windows" id="desktop-windows" aria-label="Simulated desktop windows">
+      <!-- Window 1: Video Call / Meeting (unpinned background context) -->
+      <article class="sim-win sim-win-meet" data-win-id="meet" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-win-dot-group" aria-hidden="true">
+            <span class="sim-app-dot" style="--dot:#22C55E"></span>
+          </span>
+          <span class="sim-win-title">Meet — Product Review</span>
+          <span class="sim-win-controls" aria-hidden="true"><span></span><span></span><span></span></span>
+        </header>
+        <div class="sim-win-body sim-meet-body">
+          <div class="sim-meet-stage">
+            <div class="sim-meet-slide">
+              <div class="sim-slide-badge">Q4 ROADMAP</div>
+              <div class="sim-slide-bars">
+                <span style="height:42%"></span>
+                <span style="height:68%"></span>
+                <span style="height:86%"></span>
+                <span style="height:58%"></span>
+                <span style="height:94%"></span>
+              </div>
+            </div>
+            <div class="sim-meet-cams">
+              <div class="sim-cam sim-cam-1"><span class="sim-avatar"></span></div>
+              <div class="sim-cam sim-cam-2"><span class="sim-avatar"></span></div>
+              <div class="sim-cam sim-cam-3"><span class="sim-avatar"></span></div>
+            </div>
+          </div>
+          <div class="sim-meet-dock" aria-hidden="true">
+            <span></span><span></span><span></span><span class="sim-dock-end"></span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Window 2: Obsidian Notes (pinned by default) -->
+      <article class="sim-win sim-win-obsidian" data-win-id="obsidian" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#A855F7" aria-hidden="true"></span>
+          <span class="sim-win-title">Keynote Script — Obsidian</span>
+          <span class="sim-pin-badge" aria-hidden="true">Pinned</span>
+        </header>
+        <div class="sim-win-body sim-doc-body">
+          <div class="sim-doc-h1">Opening Beat</div>
+          <div class="sim-doc-line">Start on slide 3 — hold 2 seconds before speaking.</div>
+          <div class="sim-doc-line">Mention latency drop from 410ms to 68ms.</div>
+          <div class="sim-doc-line dim">Transition: show live workspace demo.</div>
+          <div class="sim-doc-line dim">Q&amp;A buffer: keep 5 minutes clear.</div>
+        </div>
+      </article>
+
+      <!-- Window 3: PDF Viewer (pinned by default) -->
+      <article class="sim-win sim-win-pdf" data-win-id="pdf" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#EF4444" aria-hidden="true"></span>
+          <span class="sim-win-title">Q4 Metrics.pdf</span>
+          <span class="sim-pin-badge" aria-hidden="true">Pinned</span>
+        </header>
+        <div class="sim-win-body sim-pdf-body">
+          <div class="sim-pdf-kpis">
+            <div class="sim-kpi"><strong>99.4%</strong><span>Uptime</span></div>
+            <div class="sim-kpi"><strong>2.8x</strong><span>Velocity</span></div>
+          </div>
+          <div class="sim-pdf-lines">
+            <span style="width:92%"></span>
+            <span style="width:76%"></span>
+            <span style="width:84%"></span>
+            <span style="width:62%"></span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Window 4: Notepad (pinned by default) -->
+      <article class="sim-win sim-win-notepad" data-win-id="notepad" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#38BDF8" aria-hidden="true"></span>
+          <span class="sim-win-title">Call Notes — Notepad</span>
+          <span class="sim-pin-badge" aria-hidden="true">Pinned</span>
+        </header>
+        <div class="sim-win-body sim-notepad-body">
+          <div class="sim-mono-line">- Confirm Friday ship window</div>
+          <div class="sim-mono-line">- Share benchmark numbers</div>
+          <div class="sim-mono-line">- Follow up with design team</div>
+        </div>
+      </article>
+    </div>
+
+    <!-- ====================================================================
+         VIEW 1 & 2: MAIN BOARD & EMPTY STATE
+         ==================================================================== -->
+    <main class="view-layer" id="view-board" aria-label="Pinner main board">
+      <section class="glass-pane main-board" role="region" aria-label="Pinned windows">
+        <!-- Header -->
+        <header class="board-header">
+          <div class="brand-lockup">
+            <div class="brand-mark" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="7" width="12" height="12" rx="3.5" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="1.4" />
+                <rect x="8.5" y="3.5" width="12" height="12" rx="3.5" fill="url(#pinnerBrandGrad)" stroke="rgba(255,255,255,0.75)" stroke-width="1.2" />
+                <circle cx="14.5" cy="9.5" r="1.9" fill="#FFFFFF" />
+                <defs>
+                  <linearGradient id="pinnerBrandGrad" x1="8.5" y1="3.5" x2="20.5" y2="15.5" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#7AD1FF" />
+                    <stop offset="1" stop-color="#2584FF" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <h1 class="brand-name">Pinner</h1>
+            <span class="count-pill" id="board-count" aria-label="Pinned count">3</span>
+          </div>
+
+          <div class="header-actions">
+            <button
+              type="button"
+              class="icon-btn"
+              id="board-theme-btn"
+              data-tooltip="Switch theme"
+              aria-label="Switch light and dark theme"
+            >
+              <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.2" />
+                <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+              </svg>
+              <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Prominent Primary Action: Pick a window -->
+        <div class="board-primary-slot" id="board-primary-slot">
+          <button type="button" class="pick-cta" id="board-pick-btn">
+            <span class="pick-cta-left">
+              <span class="pick-cta-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" />
+                  <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span class="pick-cta-label">Pick a window</span>
+            </span>
+            <kbd class="keycap keycap-on-accent" aria-hidden="true">Ctrl+Shift+P</kbd>
+          </button>
+        </div>
+
+        <!-- Pinned Cards List -->
+        <div class="card-list" id="board-card-list" role="list" aria-label="Pinned windows list"></div>
+
+        <!-- Empty State (shown when 0 pinned windows) -->
+        <div class="empty-state" id="board-empty-state" hidden>
+          <div class="empty-visual" aria-hidden="true">
+            <div class="empty-pane empty-pane-back"></div>
+            <div class="empty-pane empty-pane-front">
+              <span class="empty-reticle"></span>
+            </div>
+          </div>
+          <p class="empty-title">No pinned windows</p>
+          <button type="button" class="pick-cta empty-pick-cta" id="empty-pick-btn">
+            <span class="pick-cta-left">
+              <span class="pick-cta-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" />
+                  <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span class="pick-cta-label">Pick a window</span>
+            </span>
+            <kbd class="keycap keycap-on-accent" aria-hidden="true">Ctrl+Shift+P</kbd>
+          </button>
+        </div>
+
+        <!-- Always-visible escape hatch footer -->
+        <footer class="board-footer">
+          <button type="button" class="unpin-all-btn" id="board-unpin-all">
+            <span class="unpin-all-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+              <span>Unpin all</span>
+            </span>
+            <kbd class="keycap" aria-hidden="true">Ctrl+Shift+Esc</kbd>
+          </button>
+        </footer>
+      </section>
+    </main>
+
+    <!-- ====================================================================
+         VIEW 3: TRAY FLYOUT + WINDOWS 11 GLASS TASKBAR
+         ==================================================================== -->
+    <div class="view-layer view-flyout" id="view-flyout" hidden>
+      <section class="glass-pane tray-flyout" role="dialog" aria-label="Pinner tray flyout">
+        <header class="flyout-header">
+          <div class="brand-lockup">
+            <div class="brand-mark brand-mark-sm" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="7" width="12" height="12" rx="3.5" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="1.4" />
+                <rect x="8.5" y="3.5" width="12" height="12" rx="3.5" fill="url(#pinnerFlyoutGrad)" stroke="rgba(255,255,255,0.75)" stroke-width="1.2" />
+                <circle cx="14.5" cy="9.5" r="1.9" fill="#FFFFFF" />
+                <defs>
+                  <linearGradient id="pinnerFlyoutGrad" x1="8.5" y1="3.5" x2="20.5" y2="15.5" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#7AD1FF" />
+                    <stop offset="1" stop-color="#2584FF" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <span class="flyout-title" id="flyout-count-label">3 pinned</span>
+          </div>
+          <button type="button" class="icon-btn icon-btn-sm" id="flyout-open-board" data-tooltip="Open board" aria-label="Open main board">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="card-list card-list-compact" id="flyout-card-list" role="list" aria-label="Pinned windows"></div>
+
+        <footer class="flyout-footer">
+          <button type="button" class="flyout-pick-btn" id="flyout-pick-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+            </svg>
+            <span>Pick</span>
+          </button>
+          <button type="button" class="flyout-unpin-btn" id="flyout-unpin-all">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+            <span>Unpin all</span>
+          </button>
+        </footer>
+      </section>
+
+      <!-- Simulated Windows 11 Frosted Glass Taskbar -->
+      <div class="win-taskbar" aria-hidden="true">
+        <div class="taskbar-center">
+          <span class="tb-icon tb-start"><span></span><span></span><span></span><span></span></span>
+          <span class="tb-icon tb-app" style="--tb:#22C55E"></span>
+          <span class="tb-icon tb-app" style="--tb:#A855F7"></span>
+          <span class="tb-icon tb-app" style="--tb:#38BDF8"></span>
+        </div>
+        <div class="taskbar-tray">
+          <span class="tray-chevron">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+          </span>
+          <span class="tray-pinner-icon active">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="7" width="12" height="12" rx="3.5" fill="currentColor" opacity="0.3" stroke="currentColor" stroke-width="1.5" />
+              <rect x="8.5" y="3.5" width="12" height="12" rx="3.5" fill="var(--accent)" stroke="#fff" stroke-width="1.1" />
+            </svg>
+            <span class="tray-active-dot"></span>
+          </span>
+          <span class="tray-sys-icons">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          </span>
+          <span class="tray-clock">
+            <span>10:42 AM</span>
+            <span class="tray-date">12/18/2026</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         VIEW 4: PICKER OVERLAY
+         ==================================================================== -->
+    <div class="view-layer view-picker" id="view-picker" hidden role="dialog" aria-modal="true" aria-label="Window picker overlay">
+      <div class="picker-scrim" aria-hidden="true"></div>
+
+      <!-- Glowing target outline snapping onto the hovered/focused desktop window -->
+      <div class="picker-frame" id="picker-frame" aria-hidden="true">
+        <span class="picker-corner tl"></span>
+        <span class="picker-corner tr"></span>
+        <span class="picker-corner bl"></span>
+        <span class="picker-corner br"></span>
+        <span class="picker-sheen"></span>
+      </div>
+
+      <!-- Tiny floating glass hint chip anchored to the targeted window -->
+      <div class="picker-chip" id="picker-chip" role="status" aria-live="polite">
+        <span class="picker-chip-icon" id="picker-chip-icon" aria-hidden="true"></span>
+        <span class="picker-chip-title" id="picker-chip-title">Keynote Script</span>
+        <span class="picker-chip-sep" aria-hidden="true"></span>
+        <span class="picker-chip-action">Click</span>
+        <kbd class="keycap" aria-hidden="true">Esc</kbd>
+      </div>
+
+      <!-- Accessible keyboard controls for picker target cycling -->
+      <div class="picker-kbd-hint">
+        <button type="button" class="picker-cancel-chip" id="picker-cancel-btn">
+          <span>Cancel</span>
+          <kbd class="keycap" aria-hidden="true">Esc</kbd>
+        </button>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         VIEW 5: 3-STEP FIRST RUN ONBOARDING (nearly wordless, kinetic)
+         ==================================================================== -->
+    <div class="view-layer view-onboarding" id="view-onboarding" hidden>
+      <section class="glass-pane onboarding-card" role="dialog" aria-label="First run guide">
+        <div class="ob-stage" id="ob-stage" data-step="1" aria-hidden="true">
+          <!-- Step 1 Visual: Pick any window (glowing outline + cursor) -->
+          <div class="ob-scene ob-scene-1">
+            <div class="ob-mini-desktop">
+              <div class="ob-mini-win ob-mini-back"></div>
+              <div class="ob-mini-win ob-mini-target">
+                <div class="ob-mini-lines"><span></span><span></span><span></span></div>
+                <div class="ob-mini-outline"></div>
+                <div class="ob-mini-pin-spark"></div>
+              </div>
+              <div class="ob-cursor">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <path d="M5 3.5 19 11l-6.2 1.8L10.5 19 5 3.5Z" fill="#FFFFFF" stroke="#0B1220" stroke-width="1.5" stroke-linejoin="round" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2 Visual: Fade & click through -->
+          <div class="ob-scene ob-scene-2">
+            <div class="ob-mini-desktop">
+              <div class="ob-mini-meeting">
+                <div class="ob-mini-cam"></div>
+                <div class="ob-mini-cam"></div>
+              </div>
+              <div class="ob-mini-glass-float">
+                <div class="ob-mini-lines"><span></span><span></span></div>
+                <span class="ob-ghost-ring"></span>
+              </div>
+              <div class="ob-mini-slider">
+                <span class="ob-mini-slider-fill"></span>
+                <span class="ob-mini-slider-knob"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3 Visual: Always one tap to unpin all -->
+          <div class="ob-scene ob-scene-3">
+            <div class="ob-mini-desktop">
+              <div class="ob-stack-win ob-stack-1">
+                <span class="ob-mini-dot" style="--d:#A855F7"></span>
+                <div class="ob-mini-lines"><span></span><span></span></div>
+              </div>
+              <div class="ob-stack-win ob-stack-2">
+                <span class="ob-mini-dot" style="--d:#F43F5E"></span>
+                <div class="ob-mini-lines"><span></span><span></span></div>
+              </div>
+              <div class="ob-stack-win ob-stack-3">
+                <span class="ob-mini-dot" style="--d:#38BDF8"></span>
+                <div class="ob-mini-lines"><span></span><span></span></div>
+              </div>
+              <div class="ob-escape-pill">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                <span>Unpin all</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-copy">
+          <h2 class="ob-title" id="ob-title">Pick any window</h2>
+          <div class="ob-keycap-slot" id="ob-keycap-slot">
+            <kbd class="keycap">Ctrl+Shift+P</kbd>
+          </div>
+        </div>
+
+        <footer class="ob-footer">
+          <button type="button" class="ghost-text-btn" id="ob-skip">Skip</button>
+
+          <div class="ob-dots" role="tablist" aria-label="Onboarding steps">
+            <button type="button" class="ob-dot" role="tab" data-step="1" aria-selected="true" aria-label="Step 1"></button>
+            <button type="button" class="ob-dot" role="tab" data-step="2" aria-selected="false" aria-label="Step 2"></button>
+            <button type="button" class="ob-dot" role="tab" data-step="3" aria-selected="false" aria-label="Step 3"></button>
+          </div>
+
+          <button type="button" class="ob-next-btn" id="ob-next">Next</button>
+        </footer>
+      </section>
+    </div>
+
+    <!-- ====================================================================
+         PROTOTYPE SWITCHER DOCK (hidden in ?shot=1 mode for clean captures)
+         ==================================================================== -->
+    <nav class="proto-dock" id="proto-dock" aria-label="Prototype views">
+      <div class="proto-pills" role="tablist" aria-label="Screen switcher">
+        <button type="button" class="proto-tab" role="tab" data-view="board" aria-selected="true">Board</button>
+        <button type="button" class="proto-tab" role="tab" data-view="empty" aria-selected="false">Empty</button>
+        <button type="button" class="proto-tab" role="tab" data-view="flyout" aria-selected="false">Tray</button>
+        <button type="button" class="proto-tab" role="tab" data-view="picker" aria-selected="false">Picker</button>
+        <button type="button" class="proto-tab" role="tab" data-view="onboarding" aria-selected="false">First run</button>
+      </div>
+      <span class="proto-sep" aria-hidden="true"></span>
+      <button type="button" class="proto-theme-toggle" id="proto-theme-btn" aria-label="Toggle dark or light glass">
+        <span id="proto-theme-label">Dark</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
