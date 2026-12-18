@@ -1,4 +1,4 @@
-# {NAME} · Search and launch copy
+# PinGleam · Search and launch copy
 
 Lead with **always on top for Windows** for people who know the feature. Show **notes while recording** for people who know the problem.
 
@@ -25,7 +25,7 @@ Evidence for language and workflows comes from [PowerToys](https://learn.microso
 
 ## Paste guide
 
-Replace `{NAME}` with the owner's choice and `{ORIGIN}` with the final HTTPS origin without a trailing slash. Confirm the release build supports each pictured action. Pricing, reviews, downloads and release dates are intentionally omitted.
+Replace `PinGleam` with the owner's choice and `{ORIGIN}` with the final HTTPS origin without a trailing slash. Confirm the release build supports each pictured action. Pricing, reviews, downloads and release dates are intentionally omitted.
 
 - [Website head](seo/head.html) includes title, description, canonical, Open Graph, Twitter card and SoftwareApplication JSON-LD. Publish the matching [social banner](chatgpt-prompts.md) at `/og.png`. The schema describes the app. [Google rich results](https://developers.google.com/search/docs/appearance/structured-data/software-app) additionally require an offer price and a real review or rating.
 - [Microsoft Store](seo/microsoft-store.md) includes ordered captions for the three [backdrops](chatgpt-prompts.md). Use the reserved name and enter each feature and keyword separately. See [MSIX fields](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info), [keyword limits](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-additional-information) and [MSI/EXE fields](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/add-and-edit-store-listing-info).

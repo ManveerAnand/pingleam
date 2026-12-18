@@ -4,7 +4,7 @@ Written 2026-12-18 from the Alter repo, to be copied into the new project's fold
 **Phase 0a and Phase 1 complete (G1 and G4 passed).** See [Spike results](#spike-results) and [Phase 1 core app](#phase-1-core-app).
 [docs/PLAN.md](docs/PLAN.md) supersedes the original Electron stack, phases and package commands below.
 
-Working name: **Pinner** (owner to rename).
+Product name: **PinGleam** (owner decision 2026-12-18; code still says "Pinner" until Phase 2 renames it).
 
 ## 1. The product in one paragraph
 

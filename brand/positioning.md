@@ -1,4 +1,4 @@
-# {NAME} · Positioning
+# PinGleam · Positioning
 
 **Lead with the speaker.** Someone recording a demo needs the next line in sight and the Record button within reach. Show their actual notes window above the preview, then a click passing through it. Extend that same idea to tutorials and reference work.
 
@@ -13,13 +13,13 @@ Launch drafts throughout `brand/` assume the described workflow passes Windows t
 
 ## 25 words
 
-Keep your notes on top with {NAME} for Windows. Pin a window, adjust its opacity, and click through to your slides or recording controls underneath.
+Keep your notes on top with PinGleam for Windows. Pin a window, adjust its opacity, and click through to your slides or recording controls underneath.
 
 ## 100 words
 
-Your next line is in Notepad. Your recording controls are in another window. With {NAME}, you can keep both in reach. Pin your notes directly below the camera, lower the opacity until you can see the preview, then enable click-through to reach the Record button.
+Your next line is in Notepad. Your recording controls are in another window. With PinGleam, you can keep both in reach. Pin your notes directly below the camera, lower the opacity until you can see the preview, then enable click-through to reach the Record button.
 
-Use the same trick to follow a browser tutorial while you code, keep a PDF diagram above a drawing, or check your running order during a stream. Your notes stay in the app where you wrote them. Manage pinned windows from the Windows system tray. {NAME} works locally, with no AI, transcription, or cloud service.
+Use the same trick to follow a browser tutorial while you code, keep a PDF diagram above a drawing, or check your running order during a stream. Your notes stay in the app where you wrote them. Manage pinned windows from the Windows system tray. PinGleam works locally, with no AI, transcription, or cloud service.
 
 ## Five benefits
 
@@ -27,11 +27,11 @@ Use the same trick to follow a browser tutorial while you code, keep a PDF diagr
 - **Stay near the lens.** Position a short outline just below the webcam.
 - **See both layers.** Fade a PDF until the drawing underneath comes into view.
 - **Keep clicking.** Advance slides or operate a recording control through the pinned window.
-- **Keep the workflow local.** Use your own apps without AI, transcription or a cloud service from {NAME}.
+- **Keep the workflow local.** Use your own apps without AI, transcription or a cloud service from PinGleam.
 
 ## Competitive context
 
-| Alternative | Documented workflow | Where to focus the {NAME} demo |
+| Alternative | Documented workflow | Where to focus the PinGleam demo |
 |---|---|---|
 | [DeskPins](https://efotinis.neocities.org/deskpins/) | Pick a tray pin or set automatic pinning rules. | Fade the pinned script until the preview is visible. |
 | [PowerToys Always On Top](https://learn.microsoft.com/en-us/windows/powertoys/always-on-top) | Toggle a window by shortcut. The documented opacity control adjusts the highlight border. | Adjust the whole window and click through it. |

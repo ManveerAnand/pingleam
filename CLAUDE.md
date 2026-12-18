@@ -1,4 +1,4 @@
-# Pinner (working name) — instructions for agents
+# PinGleam — instructions for agents
 
 Read [docs/PLAN.md](docs/PLAN.md) first (phases, gates, folder layout, stack), then [HANDOFF.md](HANDOFF.md)
 (the product, the Win32 facts, status). Design direction is in [docs/DESIGN.md](docs/DESIGN.md). Alter (the

@@ -1,4 +1,4 @@
-# {NAME} · Brand brief
+# PinGleam · Brand brief
 
 **Quiet, precise, useful.** A presenter can glance at the next line and keep talking. Show one task at a time. Let the glass explain how two windows can occupy the same space.
 

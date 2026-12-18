@@ -2,7 +2,7 @@
 
 ## About
 
-{NAME} pins windows above your work on Windows. Adjust opacity and click through floating notes, PDFs or browser windows while you record, present or code.
+PinGleam pins windows above your work on Windows. Adjust opacity and click through floating notes, PDFs or browser windows while you record, present or code.
 
 ## Topics
 
@@ -13,11 +13,11 @@ windows always-on-top window-pinning window-management system-tray opacity click
 ## README header
 
 ```markdown
-# {NAME}
+# PinGleam
 
 **Keep your notes on top and your controls in reach.**
 
-{NAME} is a Windows tray app that turns an open window into a floating pane.
+PinGleam is a Windows tray app that turns an open window into a floating pane.
 Use your notes as a teleprompter or keep a reference above your editor.
 
 1. Choose **Pick a window** and select your notes, PDF or browser.
@@ -31,7 +31,7 @@ Runs locally without AI, transcription or a cloud service.
 
 ## Name
 
-{NAME}
+PinGleam
 
 ## Tagline
 
@@ -39,4 +39,4 @@ Turn your notes window into a Windows teleprompter
 
 ## Description
 
-Switching to your recording preview can bury the next line of your script. With {NAME}, pin the notes you already have open, fade them until you can see both windows and click straight through to Record. It also works for slides, browser tutorials and PDF references. Everything runs locally on Windows, without AI or a cloud service.
+Switching to your recording preview can bury the next line of your script. With PinGleam, pin the notes you already have open, fade them until you can see both windows and click straight through to Record. It also works for slides, browser tutorials and PDF references. Everything runs locally on Windows, without AI or a cloud service.
