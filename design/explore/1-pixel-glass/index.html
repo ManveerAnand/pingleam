@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinner — 1. Pixel Glass</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-pixel-head: 'Silkscreen', 'Courier New', monospace;
+      --font-pixel-body: 'DotGothic16', 'Consolas', monospace;
+      --px: 2px;
+
+      /* Dark Pixel Smoked Plum Glass (no blue) */
+      --glass-surface: rgba(24, 14, 32, 0.58);
+      --glass-surface-elevated: rgba(31, 20, 40, 0.84);
+      --glass-chrome: rgba(18, 11, 24, 0.82);
+      --glass-card: rgba(255, 232, 204, 0.08);
+      --glass-card-hover: rgba(255, 232, 204, 0.14);
+      --glass-card-ghost: rgba(66, 245, 155, 0.13);
+      --glass-control: rgba(255, 238, 214, 0.11);
+      --glass-control-hover: rgba(255, 238, 214, 0.20);
+
+      --edge-light: rgba(255, 232, 198, 0.52);
+      --edge-mid: rgba(255, 214, 170, 0.28);
+      --edge-dark: rgba(9, 4, 14, 0.85);
+
+      --ink-primary: #FFF6E8;
+      --ink-secondary: #DECBB8;
+      --ink-muted: #AF9887;
+      --ink-on-accent: #1A0E05;
+
+      /* Arcade Amber-Tangerine Accent */
+      --accent: #FFB020;
+      --accent-hi: #FFD466;
+      --accent-lo: #D96B00;
+      --accent-surface: rgba(255, 176, 32, 0.22);
+      --accent-border: #FFB020;
+
+      /* Mint-Emerald Ghost / Click-through */
+      --ghost: #52FFA8;
+      --ghost-surface: rgba(82, 255, 168, 0.22);
+      --ghost-border: #52FFA8;
+
+      /* Arcade Coral-Red Danger */
+      --danger: #FF5C77;
+      --danger-surface: rgba(255, 92, 119, 0.22);
+      --danger-border: #FF5C77;
+
+      /* Dither 2x2 translucent checkerboard SVG */
+      --dither-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='2' height='2' fill='%23ffffff' fill-opacity='0.065'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23000000' fill-opacity='0.14'/%3E%3C/svg%3E");
+    }
+
+    :root[data-theme="light"] {
+      --glass-surface: rgba(252, 241, 226, 0.74);
+      --glass-surface-elevated: rgba(255, 247, 235, 0.86);
+      --glass-chrome: rgba(246, 231, 212, 0.84);
+      --glass-card: rgba(255, 255, 255, 0.48);
+      --glass-card-hover: rgba(255, 255, 255, 0.68);
+      --glass-card-ghost: rgba(16, 155, 96, 0.14);
+      --glass-control: rgba(48, 24, 16, 0.08);
+      --glass-control-hover: rgba(48, 24, 16, 0.16);
+
+      --edge-light: rgba(255, 255, 255, 0.90);
+      --edge-mid: rgba(62, 34, 24, 0.34);
+      --edge-dark: rgba(48, 22, 18, 0.72);
+
+      --ink-primary: #24131E;
+      --ink-secondary: #563742;
+      --ink-muted: #7C5A62;
+      --ink-on-accent: #1E0D04;
+
+      --accent: #F59E0B;
+      --accent-hi: #FCD34D;
+      --accent-lo: #B45309;
+      --accent-surface: rgba(245, 158, 11, 0.22);
+      --accent-border: #C26A00;
+
+      --ghost: #0D8A55;
+      --ghost-surface: rgba(13, 138, 85, 0.18);
+      --ghost-border: #0D8A55;
+
+      --danger: #D1254A;
+      --danger-surface: rgba(209, 37, 74, 0.16);
+      --danger-border: #D1254A;
+
+      --dither-url: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='2' height='2' fill='%23ffffff' fill-opacity='0.28'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%2324131e' fill-opacity='0.05'/%3E%3C/svg%3E");
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-pixel-body);
+      font-size: 16px;
+      color: var(--ink-primary);
+      user-select: none;
+      image-rendering: pixelated;
+    }
+
+    button, input { font-family: inherit; color: inherit; }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+
+    /* ======================================================================
+       Pixel Sunset Dusk Wallpaper (warm plum, coral, amber-gold — zero blue)
+       ====================================================================== */
+    .desktop-stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #1B0D22;
+    }
+
+    :root[data-theme="light"] .desktop-stage {
+      background: #F6D5B0;
+    }
+
+    .wallpaper {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    /* Stepped sunset sky bands */
+    .wp-sky {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        #220E2B 0%, #220E2B 14%,
+        #3A1438 14%, #3A1438 28%,
+        #5F1D45 28%, #5F1D45 42%,
+        #8F2D49 42%, #8F2D49 56%,
+        #C74A44 56%, #C74A44 70%,
+        #E67E3A 70%, #E67E3A 84%,
+        #F5B942 84%, #F5B942 100%
+      );
+    }
+
+    :root[data-theme="light"] .wp-sky {
+      background: linear-gradient(
+        180deg,
+        #FDE6C4 0%, #FDE6C4 18%,
+        #FBC89E 18%, #FBC89E 36%,
+        #F6A28B 36%, #F6A28B 54%,
+        #E88284 54%, #E88284 72%,
+        #C96A7D 72%, #C96A7D 88%,
+        #9F4E6C 88%, #9F4E6C 100%
+      );
+    }
+
+    /* Giant stepped pixel sun centered behind the glass board */
+    .wp-sun {
+      position: absolute;
+      width: 340px;
+      height: 340px;
+      left: 50%;
+      top: 44%;
+      transform: translate(-50%, -50%);
+      background: repeating-linear-gradient(
+        180deg,
+        #FFE478 0 18px,
+        #FFB838 18px 34px,
+        #FF7A38 34px 48px
+      );
+      clip-path: polygon(
+        28% 0%, 72% 0%, 72% 6%, 84% 6%, 84% 14%, 92% 14%, 92% 28%, 100% 28%,
+        100% 72%, 92% 72%, 92% 86%, 84% 86%, 84% 94%, 72% 94%, 72% 100%,
+        28% 100%, 28% 94%, 16% 94%, 16% 86%, 8% 86%, 8% 72%, 0% 72%,
+        0% 28%, 8% 28%, 8% 14%, 16% 14%, 16% 6%, 28% 6%
+      );
+      box-shadow: 0 0 0 16px rgba(255, 196, 82, 0.25);
+    }
+
+    /* Pixel clouds & mountain silhouette bands */
+    .wp-cloud {
+      position: absolute;
+      background: rgba(255, 224, 178, 0.34);
+      box-shadow:
+        24px -12px 0 0 rgba(255, 224, 178, 0.34),
+        56px -6px 0 0 rgba(255, 224, 178, 0.28),
+        -24px 6px 0 0 rgba(255, 192, 138, 0.26);
+    }
+    .wp-cloud-1 { width: 140px; height: 24px; top: 18%; left: 16%; }
+    .wp-cloud-2 { width: 170px; height: 22px; top: 24%; right: 14%; }
+    .wp-cloud-3 { width: 120px; height: 18px; top: 62%; left: 26%; opacity: 0.55; }
+
+    /* Stepped pixel mountain silhouette at bottom */
+    .wp-mountains {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 34vh;
+      background: #1D0B24;
+      opacity: 0.72;
+      clip-path: polygon(
+        0% 100%, 0% 42%, 6% 42%, 6% 32%, 12% 32%, 12% 20%, 18% 20%, 18% 34%,
+        24% 34%, 24% 48%, 32% 48%, 32% 38%, 38% 38%, 38% 26%, 44% 26%, 44% 40%,
+        52% 40%, 52% 54%, 60% 54%, 60% 34%, 66% 34%, 66% 18%, 72% 18%, 72% 30%,
+        78% 30%, 78% 44%, 86% 44%, 86% 28%, 93% 28%, 93% 40%, 100% 40%, 100% 100%
+      );
+    }
+
+    :root[data-theme="light"] .wp-mountains {
+      background: #6D2E46;
+      opacity: 0.45;
+    }
+
+    /* Crisp pixel grid + Bayer dither bands across wallpaper */
+    .wp-pixel-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255, 224, 180, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 224, 180, 0.08) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    /* ======================================================================
+       Simulated Desktop Windows (pixel-framed so backdrop feels cohesive)
+       ====================================================================== */
+    .desktop-windows {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .sim-win {
+      position: absolute;
+      background: rgba(22, 13, 29, 0.86);
+      border: 2px solid rgba(255, 214, 166, 0.34);
+      box-shadow: 6px 6px 0 rgba(10, 4, 16, 0.55);
+      color: #F8EBD8;
+      overflow: hidden;
+      transition: opacity 140ms steps(4);
+    }
+
+    :root[data-theme="light"] .sim-win {
+      background: rgba(255, 248, 238, 0.92);
+      border-color: rgba(54, 24, 34, 0.45);
+      box-shadow: 6px 6px 0 rgba(54, 24, 34, 0.22);
+      color: #24131E;
+    }
+
+    .sim-win.is-ghost {
+      border-style: dashed;
+      border-color: var(--ghost-border);
+    }
+
+    .sim-win:not(.is-pinned) .sim-pin-badge { opacity: 0; }
+
+    .sim-win-meet     { top: 6.5%;  left: 4%;    width: min(460px, 38vw); height: 296px; }
+    .sim-win-obsidian { top: 10.5%; right: 4.5%; width: min(345px, 29vw); height: 242px; }
+    .sim-win-pdf      { bottom: 9.5%; left: 5.5%; width: min(340px, 28vw); height: 224px; }
+    .sim-win-notepad  { bottom: 10.5%; right: 5.5%; width: min(325px, 27vw); height: 210px; }
+
+    .desktop-stage[data-view="flyout"] .sim-win-notepad {
+      right: 33%;
+      bottom: 13%;
+    }
+
+    .sim-win-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 32px;
+      padding: 0 10px;
+      background: rgba(255, 214, 166, 0.08);
+      border-bottom: 2px solid rgba(255, 214, 166, 0.16);
+      font-family: var(--font-pixel-body);
+      font-size: 13px;
+      letter-spacing: 0.02em;
+    }
+
+    :root[data-theme="light"] .sim-win-bar {
+      background: rgba(54, 24, 34, 0.07);
+      border-bottom-color: rgba(54, 24, 34, 0.18);
+    }
+
+    .sim-app-dot {
+      width: 10px; height: 10px;
+      background: var(--dot, #FFB020);
+      box-shadow: inset -2px -2px 0 rgba(0,0,0,0.35), inset 2px 2px 0 rgba(255,255,255,0.45);
+      flex-shrink: 0;
+    }
+
+    .sim-win-title {
+      flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      opacity: 0.9;
+    }
+
+    .sim-pin-badge {
+      font-family: var(--font-pixel-head);
+      font-size: 9px;
+      padding: 2px 6px;
+      background: var(--accent-surface);
+      color: var(--accent-hi);
+      border: 2px solid var(--accent-border);
+    }
+
+    :root[data-theme="light"] .sim-pin-badge { color: #7C3D00; }
+
+    .sim-win-controls { display: flex; gap: 4px; }
+    .sim-win-controls span { width: 8px; height: 8px; background: currentColor; opacity: 0.35; }
+
+    .sim-win-body { padding: 14px; }
+
+    .sim-meet-body { display: flex; flex-direction: column; gap: 10px; height: calc(100% - 32px); }
+    .sim-meet-stage { flex: 1; display: grid; grid-template-columns: 1.55fr 0.72fr; gap: 10px; }
+    .sim-meet-slide {
+      padding: 12px;
+      background: rgba(255, 138, 60, 0.16);
+      border: 2px solid rgba(255, 176, 32, 0.32);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .sim-slide-badge { font-family: var(--font-pixel-head); font-size: 10px; color: #FFD466; }
+    :root[data-theme="light"] .sim-slide-badge { color: #9A3412; }
+    .sim-slide-bars { display: flex; align-items: flex-end; gap: 8px; height: 104px; padding-top: 10px; }
+    .sim-slide-bars span {
+      flex: 1;
+      background: repeating-linear-gradient(180deg, #FFB020 0 8px, #E66A2C 8px 16px);
+      border-top: 2px solid #FFE48F;
+    }
+    .sim-meet-cams { display: flex; flex-direction: column; gap: 6px; }
+    .sim-cam {
+      flex: 1; display: grid; place-items: center;
+      background: rgba(255, 224, 188, 0.08);
+      border: 2px solid rgba(255, 224, 188, 0.16);
+    }
+    .sim-avatar { width: 22px; height: 22px; background: #FF8E72; box-shadow: inset -3px -3px 0 rgba(0,0,0,0.3); }
+    .sim-cam-2 .sim-avatar { background: #F5B942; }
+    .sim-cam-3 .sim-avatar { background: #52FFA8; }
+    .sim-meet-dock { display: flex; justify-content: center; gap: 8px; }
+    .sim-meet-dock span { width: 24px; height: 20px; background: rgba(255, 224, 188, 0.18); border: 2px solid rgba(255,224,188,0.22); }
+    .sim-meet-dock .sim-dock-end { width: 38px; background: #FF4D6D; border-color: #FF8FA3; }
+
+    .sim-doc-h1 { font-family: var(--font-pixel-head); font-size: 12px; color: #F4A3FF; margin-bottom: 10px; }
+    :root[data-theme="light"] .sim-doc-h1 { color: #7E22CE; }
+    .sim-doc-line { font-size: 14px; line-height: 1.45; margin-bottom: 5px; opacity: 0.9; }
+    .sim-doc-line.dim { opacity: 0.56; }
+
+    .sim-pdf-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .sim-kpi { padding: 8px 10px; background: rgba(255, 224, 188, 0.08); border: 2px solid rgba(255, 224, 188, 0.16); display: flex; flex-direction: column; gap: 2px; }
+    .sim-kpi strong { font-family: var(--font-pixel-head); font-size: 15px; color: #FFD466; }
+    :root[data-theme="light"] .sim-kpi strong { color: #B45309; }
+    .sim-kpi span { font-size: 12px; opacity: 0.72; }
+    .sim-pdf-lines { display: flex; flex-direction: column; gap: 8px; }
+    .sim-pdf-lines span { display: block; height: 6px; background: currentColor; opacity: 0.2; }
+
+    .sim-notepad-body { display: flex; flex-direction: column; gap: 8px; font-size: 14px; opacity: 0.88; }
+
+    /* ======================================================================
+       Pixel Glass Primitive (Stepped corners + Dither overlay + Real Blur)
+       ====================================================================== */
+    .pixel-shell {
+      position: relative;
+      filter: drop-shadow(0 18px 28px rgba(8, 2, 14, 0.58)) drop-shadow(6px 6px 0 rgba(10, 4, 16, 0.65));
+    }
+
+    :root[data-theme="light"] .pixel-shell {
+      filter: drop-shadow(0 16px 24px rgba(72, 26, 40, 0.25)) drop-shadow(6px 6px 0 rgba(54, 24, 34, 0.26));
+    }
+
+    .glass-pane {
+      position: relative;
+      background: var(--glass-surface);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      /* Stepped 8px pixel-chamfered corners */
+      clip-path: polygon(
+        8px 0, calc(100% - 8px) 0,
+        calc(100% - 8px) 4px, calc(100% - 4px) 4px,
+        calc(100% - 4px) 8px, 100% 8px,
+        100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px),
+        calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px),
+        calc(100% - 8px) 100%, 8px 100%,
+        8px calc(100% - 4px), 4px calc(100% - 4px),
+        4px calc(100% - 8px), 0 calc(100% - 8px),
+        0 8px, 4px 8px,
+        4px 4px, 8px 4px
+      );
+      /* Crisp stepped pixel bevel inside */
+      box-shadow:
+        inset 0 0 0 2px var(--edge-dark),
+        inset 2px 2px 0 2px var(--edge-light),
+        inset -2px -2px 0 2px rgba(0, 0, 0, 0.35);
+      isolation: isolate;
+    }
+
+    /* Dithered translucency layer */
+    .glass-pane::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: var(--dither-url);
+      background-repeat: repeat;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Top pixel specular band */
+    .glass-pane::after {
+      content: "";
+      position: absolute;
+      left: 6px; right: 6px; top: 4px;
+      height: 4px;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 240, 210, 0.35) 18%, rgba(255, 240, 210, 0.45) 82%, transparent 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .glass-pane > * { position: relative; z-index: 1; }
+
+    /* ======================================================================
+       View Layers
+       ====================================================================== */
+    .view-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .view-layer[hidden] { display: none !important; }
+
+    /* ======================================================================
+       Main Board
+       ====================================================================== */
+    .main-board {
+      width: 424px;
+      max-width: calc(100vw - 32px);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 18px 16px;
+      gap: 14px;
+    }
+
+    .board-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 2px dashed var(--edge-mid);
+    }
+
+    .brand-lockup { display: flex; align-items: center; gap: 10px; }
+
+    .brand-mark {
+      width: 34px; height: 34px;
+      display: grid; place-items: center;
+      background: var(--glass-control);
+      border: 2px solid var(--edge-light);
+      box-shadow: 2px 2px 0 var(--edge-dark);
+    }
+
+    .brand-mark-sm { width: 26px; height: 26px; }
+
+    .brand-name {
+      margin: 0;
+      font-family: var(--font-pixel-head);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+    }
+    :root[data-theme="light"] .brand-name { text-shadow: 2px 2px 0 rgba(255, 255, 255, 0.65); }
+
+    .count-pill {
+      min-width: 28px;
+      height: 24px;
+      padding: 0 7px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: var(--font-pixel-head);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-hi);
+      background: var(--accent-surface);
+      border: 2px solid var(--accent-border);
+      box-shadow: 2px 2px 0 var(--edge-dark);
+    }
+    :root[data-theme="light"] .count-pill { color: #7C3D00; }
+
+    /* Pixel Square Icon Buttons */
+    .icon-btn {
+      position: relative;
+      width: 32px; height: 32px;
+      border: 2px solid var(--edge-mid);
+      background: var(--glass-control);
+      box-shadow: inset 2px 2px 0 rgba(255,255,255,0.16), 2px 2px 0 var(--edge-dark);
+      color: var(--ink-secondary);
+      display: grid; place-items: center;
+      cursor: pointer;
+      transition: transform 80ms steps(2), background 80ms steps(2);
+    }
+    .icon-btn-sm { width: 28px; height: 28px; }
+    .icon-btn:hover {
+      background: var(--glass-control-hover);
+      color: var(--ink-primary);
+      border-color: var(--edge-light);
+      transform: translate(-1px, -1px);
+      box-shadow: inset 2px 2px 0 rgba(255,255,255,0.22), 3px 3px 0 var(--edge-dark);
+    }
+    .icon-btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--edge-dark); }
+
+    .icon-btn:focus-visible,
+    .pick-cta:focus-visible,
+    .unpin-all-btn:focus-visible,
+    .opacity-slider:focus-visible,
+    .flyout-pick-btn:focus-visible,
+    .flyout-unpin-btn:focus-visible {
+      outline: 2px solid var(--accent-hi);
+      outline-offset: 2px;
+    }
+
+    .icon-sun { display: block; }
+    .icon-moon { display: none; }
+    :root[data-theme="light"] .icon-sun { display: none; }
+    :root[data-theme="light"] .icon-moon { display: block; }
+
+    /* Primary Stepped Pixel CTA */
+    .pick-cta {
+      width: 100%;
+      height: 50px;
+      padding: 0 12px 0 14px;
+      border: 2px solid #FFE799;
+      background: linear-gradient(180deg, #FFC43D 0%, #FFB020 55%, #EB8600 100%);
+      color: var(--ink-on-accent);
+      box-shadow:
+        inset 2px 2px 0 #FFF1B8,
+        inset -2px -2px 0 #B85800,
+        4px 4px 0 var(--edge-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-pixel-head);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 80ms steps(2);
+    }
+    .pick-cta:hover {
+      filter: brightness(1.06);
+      transform: translate(-1px, -1px);
+      box-shadow: inset 2px 2px 0 #FFF6CC, inset -2px -2px 0 #B85800, 5px 5px 0 var(--edge-dark);
+    }
+    .pick-cta:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--edge-dark); }
+    .pick-cta-left { display: flex; align-items: center; gap: 10px; }
+    .pick-cta-icon { display: grid; place-items: center; }
+
+    /* Keycaps */
+    .keycap {
+      font-family: var(--font-pixel-head);
+      font-size: 9px;
+      line-height: 1;
+      padding: 5px 6px;
+      background: rgba(14, 8, 20, 0.55);
+      color: var(--ink-secondary);
+      border: 2px solid var(--edge-mid);
+      white-space: nowrap;
+    }
+    :root[data-theme="light"] .keycap {
+      background: rgba(255, 255, 255, 0.65);
+      color: var(--ink-primary);
+    }
+    .keycap-on-accent {
+      background: rgba(26, 14, 5, 0.82);
+      color: #FFE082;
+      border-color: #1A0E05;
+    }
+
+    /* ======================================================================
+       Pinned Cards (Stepped borders + Pixel Slider)
+       ====================================================================== */
+    .card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .card-list[hidden] { display: none; }
+
+    .pinned-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      padding: 12px 13px;
+      background: var(--glass-card);
+      border: 2px solid var(--edge-mid);
+      box-shadow:
+        inset 2px 2px 0 rgba(255, 240, 218, 0.14),
+        inset -2px -2px 0 rgba(0, 0, 0, 0.25),
+        3px 3px 0 rgba(10, 4, 16, 0.45);
+    }
+
+    .pinned-card:hover {
+      background: var(--glass-card-hover);
+      border-color: var(--edge-light);
+    }
+
+    .pinned-card.is-ghost {
+      background: var(--glass-card-ghost);
+      border-style: dashed;
+      border-color: var(--ghost-border);
+      box-shadow:
+        inset 2px 2px 0 rgba(82, 255, 168, 0.18),
+        3px 3px 0 rgba(8, 28, 18, 0.55);
+    }
+
+    .pinned-card.is-removing { opacity: 0; transform: translateX(8px); }
+
+    .card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .app-badge {
+      width: 32px; height: 32px;
+      display: grid; place-items: center;
+      flex-shrink: 0;
+      background: var(--app-bg);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.35), 2px 2px 0 var(--edge-dark);
+    }
+
+    .card-title-wrap {
+      flex: 1; min-width: 0;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .card-title {
+      font-family: var(--font-pixel-body);
+      font-size: 16px;
+      font-weight: 400;
+      letter-spacing: 0.02em;
+      color: var(--ink-primary);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
+    }
+    :root[data-theme="light"] .card-title { text-shadow: none; }
+
+    .ghost-tag {
+      font-family: var(--font-pixel-head);
+      font-size: 8px;
+      padding: 2px 5px;
+      background: var(--ghost-surface);
+      color: var(--ghost);
+      border: 2px solid var(--ghost-border);
+      flex-shrink: 0;
+    }
+
+    .card-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .ghost-btn[aria-pressed="true"] {
+      background: var(--ghost-surface);
+      color: var(--ghost);
+      border-color: var(--ghost-border);
+      box-shadow: inset 2px 2px 0 rgba(255,255,255,0.22), 2px 2px 0 var(--edge-dark);
+    }
+
+    .unpin-btn:hover {
+      background: var(--danger-surface);
+      color: var(--danger);
+      border-color: var(--danger-border);
+    }
+
+    /* Chunky Segmented Pixel Slider */
+    .card-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .slider-icon {
+      color: var(--ink-muted);
+      display: grid; place-items: center;
+      flex-shrink: 0;
+    }
+
+    .opacity-slider {
+      --val: 80%;
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 22px;
+      background: transparent;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .opacity-slider::-webkit-slider-runnable-track {
+      height: 12px;
+      border: 2px solid var(--edge-mid);
+      background:
+        /* Chunky 8px pixel blocks with 2px gaps */
+        repeating-linear-gradient(
+          90deg,
+          transparent 0 8px,
+          rgba(14, 8, 22, 0.72) 8px 10px
+        ),
+        linear-gradient(
+          90deg,
+          var(--accent) 0%,
+          var(--accent-hi) var(--val),
+          rgba(14, 8, 22, 0.48) var(--val)
+        );
+      box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    .pinned-card.is-ghost .opacity-slider::-webkit-slider-runnable-track {
+      background:
+        repeating-linear-gradient(
+          90deg,
+          transparent 0 8px,
+          rgba(14, 8, 22, 0.72) 8px 10px
+        ),
+        linear-gradient(
+          90deg,
+          var(--ghost) 0%,
+          var(--ghost) var(--val),
+          rgba(14, 8, 22, 0.48) var(--val)
+        );
+    }
+
+    .opacity-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 22px;
+      margin-top: -7px;
+      background: #FFF6E8;
+      border: 2px solid #1A0E05;
+      box-shadow:
+        inset 2px 2px 0 #FFFFFF,
+        inset -2px -2px 0 #C8B49A,
+        2px 2px 0 rgba(0, 0, 0, 0.55);
+    }
+
+    .opacity-slider:hover::-webkit-slider-thumb {
+      background: #FFE48F;
+    }
+
+    .opacity-value {
+      min-width: 44px;
+      text-align: right;
+      font-family: var(--font-pixel-head);
+      font-size: 11px;
+      color: var(--ink-primary);
+    }
+
+    /* Footer: Unpin all */
+    .board-footer {
+      padding-top: 10px;
+      border-top: 2px dashed var(--edge-mid);
+    }
+
+    .unpin-all-btn {
+      width: 100%;
+      height: 40px;
+      padding: 0 10px 0 12px;
+      border: 2px solid var(--edge-mid);
+      background: var(--glass-control);
+      box-shadow: inset 2px 2px 0 rgba(255,255,255,0.12), 3px 3px 0 var(--edge-dark);
+      color: var(--ink-secondary);
+      display: flex; align-items: center; justify-content: space-between;
+      font-family: var(--font-pixel-head);
+      font-size: 11px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 80ms steps(2);
+    }
+    .unpin-all-left { display: flex; align-items: center; gap: 8px; }
+    .unpin-all-btn:not(:disabled) .unpin-all-left svg,
+    .flyout-unpin-btn:not(:disabled) svg { color: var(--danger); }
+
+    .unpin-all-btn:not(:disabled):hover {
+      background: var(--danger-surface);
+      color: var(--danger);
+      border-color: var(--danger-border);
+      transform: translate(-1px, -1px);
+    }
+    .unpin-all-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Empty state */
+    .empty-state {
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+      padding: 20px 8px 12px; gap: 14px;
+    }
+    .empty-state[hidden] { display: none; }
+    .empty-title {
+      margin: 0; font-family: var(--font-pixel-head); font-size: 12px; color: var(--ink-secondary);
+    }
+
+    /* ======================================================================
+       Tray Flyout + Retro Pixel Glass Taskbar
+       ====================================================================== */
+    .view-flyout {
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 0 18px 66px;
+    }
+
+    .tray-flyout {
+      width: 344px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .flyout-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 2px dashed var(--edge-mid);
+    }
+
+    .flyout-title {
+      font-family: var(--font-pixel-head);
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+    }
+
+    .card-list-compact { gap: 8px; }
+    .card-list-compact .pinned-card { padding: 9px 10px; gap: 8px; }
+    .card-list-compact .app-badge { width: 26px; height: 26px; }
+    .card-list-compact .card-title { font-size: 14px; }
+    .card-list-compact .icon-btn { width: 26px; height: 26px; }
+
+    .flyout-footer {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      padding-top: 8px;
+      border-top: 2px dashed var(--edge-mid);
+    }
+
+    .flyout-pick-btn, .flyout-unpin-btn {
+      height: 36px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-family: var(--font-pixel-head);
+      font-size: 10px;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .flyout-pick-btn {
+      border: 2px solid #FFE799;
+      background: linear-gradient(180deg, #FFC43D 0%, #EB8600 100%);
+      color: var(--ink-on-accent);
+      box-shadow: inset 2px 2px 0 #FFF1B8, 2px 2px 0 var(--edge-dark);
+    }
+    .flyout-unpin-btn {
+      border: 2px solid var(--edge-mid);
+      background: var(--glass-control);
+      color: var(--ink-secondary);
+      box-shadow: 2px 2px 0 var(--edge-dark);
+    }
+    .flyout-unpin-btn:not(:disabled):hover {
+      background: var(--danger-surface); color: var(--danger); border-color: var(--danger-border);
+    }
+
+    /* Pixel Glass Taskbar */
+    .win-taskbar {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      height: 50px; padding: 0 14px;
+      background: var(--glass-chrome);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border-top: 2px solid var(--edge-light);
+      box-shadow: inset 0 2px 0 rgba(255, 240, 210, 0.14);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 25;
+    }
+    .win-taskbar::before {
+      content: ""; position: absolute; inset: 0;
+      background-image: var(--dither-url); pointer-events: none;
+    }
+
+    .taskbar-center { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; }
+    .tb-icon {
+      width: 34px; height: 34px;
+      display: grid; place-items: center;
+      background: var(--glass-control);
+      border: 2px solid var(--edge-mid);
+      box-shadow: 2px 2px 0 var(--edge-dark);
+    }
+    .tb-start {
+      grid-template-columns: repeat(2, 7px);
+      grid-template-rows: repeat(2, 7px);
+      gap: 2px; place-content: center;
+      background: rgba(255, 176, 32, 0.18);
+      border-color: var(--accent-border);
+    }
+    .tb-start span { width: 100%; height: 100%; background: var(--accent); }
+    .tb-app::after { content: ""; width: 14px; height: 14px; background: var(--tb); box-shadow: inset -2px -2px 0 rgba(0,0,0,0.35); }
+
+    .taskbar-tray {
+      position: absolute; right: 14px; z-index: 1;
+      display: flex; align-items: center; gap: 10px;
+      color: var(--ink-primary);
+    }
+    .tray-pinner-icon {
+      position: relative; width: 34px; height: 34px;
+      display: grid; place-items: center;
+      background: var(--accent-surface);
+      border: 2px solid var(--accent-border);
+      box-shadow: 2px 2px 0 var(--edge-dark);
+    }
+    .tray-active-dot {
+      position: absolute; bottom: 2px; width: 12px; height: 3px; background: var(--accent-hi);
+    }
+    .tray-clock {
+      display: flex; flex-direction: column; align-items: flex-end;
+      font-family: var(--font-pixel-head); font-size: 9px; line-height: 1.35;
+    }
+    .tray-date { opacity: 0.72; }
+
+    /* Prototype switcher dock */
+    .proto-dock {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 60; display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+      background: var(--glass-surface-elevated);
+      border: 2px solid var(--edge-light);
+      box-shadow: 4px 4px 0 var(--edge-dark);
+    }
+    body.shot-mode .proto-dock { display: none; }
+    .proto-tab, .proto-theme-toggle {
+      height: 26px; padding: 0 9px; border: 2px solid transparent; background: transparent;
+      font-family: var(--font-pixel-head); font-size: 10px; color: var(--ink-secondary); cursor: pointer;
+    }
+    .proto-tab[aria-selected="true"] {
+      background: var(--accent-surface); color: var(--accent-hi); border-color: var(--accent-border);
+    }
+    .proto-sep { width: 2px; height: 16px; background: var(--edge-mid); }
+  </style>
+</head>
+<body>
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="desktop-stage" id="desktop-stage" data-view="board">
+    <div class="wallpaper" aria-hidden="true">
+      <div class="wp-sky"></div>
+      <div class="wp-sun"></div>
+      <div class="wp-cloud wp-cloud-1"></div>
+      <div class="wp-cloud wp-cloud-2"></div>
+      <div class="wp-cloud wp-cloud-3"></div>
+      <div class="wp-mountains"></div>
+      <div class="wp-pixel-grid"></div>
+    </div>
+
+    <div class="desktop-windows" id="desktop-windows" aria-label="Simulated desktop windows">
+      <article class="sim-win sim-win-meet" data-win-id="meet" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#52FFA8" aria-hidden="true"></span>
+          <span class="sim-win-title">Meet — Product Review</span>
+          <span class="sim-win-controls" aria-hidden="true"><span></span><span></span><span></span></span>
+        </header>
+        <div class="sim-win-body sim-meet-body">
+          <div class="sim-meet-stage">
+            <div class="sim-meet-slide">
+              <div class="sim-slide-badge">Q4 ROADMAP</div>
+              <div class="sim-slide-bars">
+                <span style="height:44%"></span>
+                <span style="height:68%"></span>
+                <span style="height:88%"></span>
+                <span style="height:56%"></span>
+                <span style="height:94%"></span>
+              </div>
+            </div>
+            <div class="sim-meet-cams">
+              <div class="sim-cam sim-cam-1"><span class="sim-avatar"></span></div>
+              <div class="sim-cam sim-cam-2"><span class="sim-avatar"></span></div>
+              <div class="sim-cam sim-cam-3"><span class="sim-avatar"></span></div>
+            </div>
+          </div>
+          <div class="sim-meet-dock" aria-hidden="true">
+            <span></span><span></span><span></span><span class="sim-dock-end"></span>
+          </div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-obsidian" data-win-id="obsidian" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#C084FC" aria-hidden="true"></span>
+          <span class="sim-win-title">Keynote Script — Obsidian</span>
+          <span class="sim-pin-badge" aria-hidden="true">PIN</span>
+        </header>
+        <div class="sim-win-body sim-doc-body">
+          <div class="sim-doc-h1">Opening Beat</div>
+          <div class="sim-doc-line">Start on slide 3 — hold 2 seconds before speaking.</div>
+          <div class="sim-doc-line">Mention latency drop from 410ms to 68ms.</div>
+          <div class="sim-doc-line dim">Transition: show live workspace demo.</div>
+          <div class="sim-doc-line dim">Q&amp;A buffer: keep 5 minutes clear.</div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-pdf" data-win-id="pdf" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#FF5C77" aria-hidden="true"></span>
+          <span class="sim-win-title">Q4 Metrics.pdf</span>
+          <span class="sim-pin-badge" aria-hidden="true">PIN</span>
+        </header>
+        <div class="sim-win-body sim-pdf-body">
+          <div class="sim-pdf-kpis">
+            <div class="sim-kpi"><strong>99.4%</strong><span>Uptime</span></div>
+            <div class="sim-kpi"><strong>2.8x</strong><span>Velocity</span></div>
+          </div>
+          <div class="sim-pdf-lines">
+            <span style="width:92%"></span>
+            <span style="width:76%"></span>
+            <span style="width:84%"></span>
+            <span style="width:62%"></span>
+          </div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-notepad" data-win-id="notepad" tabindex="-1">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#FFB020" aria-hidden="true"></span>
+          <span class="sim-win-title">Call Notes — Notepad</span>
+          <span class="sim-pin-badge" aria-hidden="true">PIN</span>
+        </header>
+        <div class="sim-win-body sim-notepad-body">
+          <div class="sim-mono-line">- Confirm Friday ship window</div>
+          <div class="sim-mono-line">- Share benchmark numbers</div>
+          <div class="sim-mono-line">- Follow up with design team</div>
+        </div>
+      </article>
+    </div>
+
+    <!-- MAIN BOARD -->
+    <main class="view-layer" id="view-board" aria-label="Pinner main board">
+      <div class="pixel-shell">
+        <section class="glass-pane main-board" role="region" aria-label="Pinned windows">
+          <header class="board-header">
+            <div class="brand-lockup">
+              <div class="brand-mark" aria-hidden="true">
+                <!-- Crisp 16x16 pixel-art overlapping panes -->
+                <svg width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges">
+                  <rect x="1" y="5" width="9" height="9" fill="currentColor" opacity="0.32" />
+                  <rect x="1" y="5" width="9" height="1" fill="currentColor" />
+                  <rect x="1" y="13" width="9" height="1" fill="currentColor" />
+                  <rect x="1" y="5" width="1" height="9" fill="currentColor" />
+                  <rect x="9" y="5" width="1" height="9" fill="currentColor" />
+                  <rect x="6" y="2" width="9" height="9" fill="#FFB020" />
+                  <rect x="6" y="2" width="9" height="1" fill="#FFF3C4" />
+                  <rect x="6" y="2" width="1" height="9" fill="#FFF3C4" />
+                  <rect x="14" y="2" width="1" height="9" fill="#9A4800" />
+                  <rect x="6" y="10" width="9" height="1" fill="#9A4800" />
+                  <rect x="9" y="5" width="3" height="3" fill="#1A0E05" />
+                </svg>
+              </div>
+              <h1 class="brand-name">Pinner</h1>
+              <span class="count-pill" id="board-count">3</span>
+            </div>
+
+            <button type="button" class="icon-btn" id="board-theme-btn" aria-label="Switch theme" title="Switch theme">
+              <svg class="icon-sun" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor">
+                <rect x="7" y="1" width="2" height="2"/><rect x="7" y="13" width="2" height="2"/>
+                <rect x="1" y="7" width="2" height="2"/><rect x="13" y="7" width="2" height="2"/>
+                <rect x="3" y="3" width="2" height="2"/><rect x="11" y="3" width="2" height="2"/>
+                <rect x="3" y="11" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/>
+                <rect x="5" y="5" width="6" height="6"/>
+              </svg>
+              <svg class="icon-moon" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor">
+                <rect x="6" y="2" width="4" height="2"/><rect x="4" y="4" width="4" height="2"/>
+                <rect x="3" y="6" width="3" height="4"/><rect x="4" y="10" width="4" height="2"/>
+                <rect x="6" y="12" width="6" height="2"/><rect x="10" y="10" width="3" height="2"/>
+              </svg>
+            </button>
+          </header>
+
+          <div id="board-primary-slot">
+            <button type="button" class="pick-cta" id="board-pick-btn">
+              <span class="pick-cta-left">
+                <span class="pick-cta-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor">
+                    <rect x="1" y="1" width="4" height="2"/><rect x="1" y="1" width="2" height="4"/>
+                    <rect x="11" y="1" width="4" height="2"/><rect x="13" y="1" width="2" height="4"/>
+                    <rect x="1" y="13" width="4" height="2"/><rect x="1" y="11" width="2" height="4"/>
+                    <rect x="11" y="13" width="4" height="2"/><rect x="13" y="11" width="2" height="4"/>
+                    <rect x="6" y="6" width="4" height="4"/>
+                  </svg>
+                </span>
+                <span>Pick a window</span>
+              </span>
+              <kbd class="keycap keycap-on-accent">CTRL+SHIFT+P</kbd>
+            </button>
+          </div>
+
+          <div class="card-list" id="board-card-list" role="list"></div>
+
+          <div class="empty-state" id="board-empty-state" hidden>
+            <p class="empty-title">No pinned windows</p>
+            <button type="button" class="pick-cta" id="empty-pick-btn">
+              <span class="pick-cta-left"><span>Pick a window</span></span>
+              <kbd class="keycap keycap-on-accent">CTRL+SHIFT+P</kbd>
+            </button>
+          </div>
+
+          <footer class="board-footer">
+            <button type="button" class="unpin-all-btn" id="board-unpin-all">
+              <span class="unpin-all-left">
+                <svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges" fill="currentColor">
+                  <rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+                  <rect x="6" y="6" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/>
+                  <rect x="10" y="10" width="2" height="2"/><rect x="10" y="2" width="2" height="2"/>
+                  <rect x="8" y="4" width="2" height="2"/><rect x="4" y="8" width="2" height="2"/>
+                  <rect x="2" y="10" width="2" height="2"/>
+                </svg>
+                <span>Unpin all</span>
+              </span>
+              <kbd class="keycap">CTRL+SHIFT+ESC</kbd>
+            </button>
+          </footer>
+        </section>
+      </div>
+    </main>
+
+    <!-- TRAY FLYOUT -->
+    <div class="view-layer view-flyout" id="view-flyout" hidden>
+      <div class="pixel-shell">
+        <section class="glass-pane tray-flyout" role="dialog" aria-label="Pinner tray flyout">
+          <header class="flyout-header">
+            <div class="brand-lockup">
+              <div class="brand-mark brand-mark-sm" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+                  <rect x="1" y="5" width="9" height="9" fill="currentColor" opacity="0.35" />
+                  <rect x="6" y="2" width="9" height="9" fill="#FFB020" />
+                  <rect x="9" y="5" width="3" height="3" fill="#1A0E05" />
+                </svg>
+              </div>
+              <span class="flyout-title" id="flyout-count-label">3 pinned</span>
+            </div>
+            <button type="button" class="icon-btn icon-btn-sm" id="flyout-open-board" aria-label="Open board">
+              <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">
+                <rect x="6" y="1" width="5" height="2"/><rect x="9" y="1" width="2" height="5"/>
+                <rect x="7" y="3" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/>
+                <rect x="1" y="9" width="5" height="2"/><rect x="1" y="6" width="2" height="5"/>
+              </svg>
+            </button>
+          </header>
+
+          <div class="card-list card-list-compact" id="flyout-card-list" role="list"></div>
+
+          <footer class="flyout-footer">
+            <button type="button" class="flyout-pick-btn" id="flyout-pick-btn">
+              <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">
+                <rect x="0" y="0" width="3" height="2"/><rect x="0" y="0" width="2" height="3"/>
+                <rect x="9" y="0" width="3" height="2"/><rect x="10" y="0" width="2" height="3"/>
+                <rect x="0" y="10" width="3" height="2"/><rect x="0" y="9" width="2" height="3"/>
+                <rect x="9" y="10" width="3" height="2"/><rect x="10" y="9" width="2" height="3"/>
+                <rect x="4" y="4" width="4" height="4"/>
+              </svg>
+              <span>Pick</span>
+            </button>
+            <button type="button" class="flyout-unpin-btn" id="flyout-unpin-all">
+              <svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">
+                <rect x="1" y="1" width="2" height="2"/><rect x="3" y="3" width="2" height="2"/>
+                <rect x="5" y="5" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/>
+                <rect x="9" y="9" width="2" height="2"/><rect x="9" y="1" width="2" height="2"/>
+                <rect x="7" y="3" width="2" height="2"/><rect x="3" y="7" width="2" height="2"/>
+                <rect x="1" y="9" width="2" height="2"/>
+              </svg>
+              <span>Unpin all</span>
+            </button>
+          </footer>
+        </section>
+      </div>
+
+      <div class="win-taskbar" aria-hidden="true">
+        <div class="taskbar-center">
+          <span class="tb-icon tb-start"><span></span><span></span><span></span><span></span></span>
+          <span class="tb-icon tb-app" style="--tb:#52FFA8"></span>
+          <span class="tb-icon tb-app" style="--tb:#C084FC"></span>
+          <span class="tb-icon tb-app" style="--tb:#FFB020"></span>
+        </div>
+        <div class="taskbar-tray">
+          <span class="tray-pinner-icon active">
+            <svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="1" y="5" width="9" height="9" fill="currentColor" opacity="0.35" />
+              <rect x="6" y="2" width="9" height="9" fill="#FFB020" />
+              <rect x="9" y="5" width="3" height="3" fill="#1A0E05" />
+            </svg>
+            <span class="tray-active-dot"></span>
+          </span>
+          <span class="tray-clock">
+            <span>10:42 AM</span>
+            <span class="tray-date">12/18/26</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="proto-dock" aria-label="Prototype views">
+      <button type="button" class="proto-tab" data-view="board" aria-selected="true">Board</button>
+      <button type="button" class="proto-tab" data-view="flyout" aria-selected="false">Tray</button>
+      <span class="proto-sep"></span>
+      <button type="button" class="proto-theme-toggle" id="proto-theme-btn">Dark</button>
+    </nav>
+  </div>
+
+  <script>
+    (() => {
+      const PIXEL_ICONS = {
+        obsidian: {
+          bg: '#7E22CE',
+          svg: `<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="7" y="1" width="2" height="2" fill="#F5D0FE"/>
+            <rect x="5" y="3" width="6" height="2" fill="#F5D0FE"/>
+            <rect x="3" y="5" width="10" height="4" fill="#E9D5FF"/>
+            <rect x="5" y="9" width="6" height="3" fill="#D8B4FE"/>
+            <rect x="7" y="12" width="2" height="3" fill="#C084FC"/>
+            <rect x="7" y="3" width="2" height="9" fill="#7E22CE"/>
+          </svg>`
+        },
+        pdf: {
+          bg: '#D9264B',
+          svg: `<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="3" y="1" width="7" height="14" fill="#FFF1F2"/>
+            <rect x="10" y="4" width="3" height="11" fill="#FFF1F2"/>
+            <rect x="10" y="2" width="2" height="2" fill="#FDA4AF"/>
+            <rect x="5" y="7" width="6" height="2" fill="#D9264B"/>
+            <rect x="5" y="11" width="4" height="2" fill="#D9264B"/>
+          </svg>`
+        },
+        notepad: {
+          bg: '#D97706',
+          svg: `<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="2" y="2" width="12" height="12" fill="#FEF3C7"/>
+            <rect x="4" y="5" width="8" height="2" fill="#92400E"/>
+            <rect x="4" y="8" width="8" height="2" fill="#92400E"/>
+            <rect x="4" y="11" width="5" height="2" fill="#92400E"/>
+          </svg>`
+        }
+      };
+
+      const ICON_GHOST = `<svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges" fill="currentColor">
+        <rect x="2" y="1" width="2" height="10"/><rect x="4" y="3" width="2" height="7"/>
+        <rect x="6" y="5" width="2" height="4"/><rect x="8" y="7" width="2" height="2"/>
+        <rect x="9" y="10" width="2" height="2"/><rect x="11" y="12" width="2" height="2"/>
+        <rect x="11" y="10" width="2" height="2"/><rect x="9" y="12" width="2" height="2"/>
+      </svg>`;
+
+      const ICON_UNPIN = `<svg width="12" height="12" viewBox="0 0 12 12" shape-rendering="crispEdges" fill="currentColor">
+        <rect x="1" y="1" width="2" height="2"/><rect x="3" y="3" width="2" height="2"/>
+        <rect x="5" y="5" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/>
+        <rect x="9" y="9" width="2" height="2"/><rect x="9" y="1" width="2" height="2"/>
+        <rect x="7" y="3" width="2" height="2"/><rect x="3" y="7" width="2" height="2"/>
+        <rect x="1" y="9" width="2" height="2"/>
+      </svg>`;
+
+      const ICON_OPACITY = `<svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges" fill="currentColor">
+        <rect x="4" y="1" width="6" height="2"/><rect x="4" y="11" width="6" height="2"/>
+        <rect x="1" y="4" width="2" height="6"/><rect x="11" y="4" width="2" height="6"/>
+        <rect x="3" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/>
+        <rect x="3" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/>
+        <rect x="7" y="3" width="4" height="8"/>
+      </svg>`;
+
+      const INITIAL_WINDOWS = [
+        { id: 'obsidian', app: 'obsidian', title: 'Keynote Script', fullTitle: 'Keynote Script — Obsidian', pinned: true, opacity: 82, clickThrough: false },
+        { id: 'pdf', app: 'pdf', title: 'Q4 Metrics.pdf', fullTitle: 'Q4 Metrics.pdf', pinned: true, opacity: 64, clickThrough: true },
+        { id: 'notepad', app: 'notepad', title: 'Call Notes', fullTitle: 'Call Notes — Notepad', pinned: true, opacity: 92, clickThrough: false },
+        { id: 'meet', app: 'meet', title: 'Meet — Product Review', fullTitle: 'Meet — Product Review', pinned: false, opacity: 85, clickThrough: false }
+      ];
+
+      const state = { view: 'board', theme: 'dark', windows: INITIAL_WINDOWS.map(w => ({ ...w })) };
+
+      const els = {
+        root: document.documentElement,
+        stage: document.getElementById('desktop-stage'),
+        viewBoard: document.getElementById('view-board'),
+        viewFlyout: document.getElementById('view-flyout'),
+        boardCount: document.getElementById('board-count'),
+        boardPrimarySlot: document.getElementById('board-primary-slot'),
+        boardCardList: document.getElementById('board-card-list'),
+        boardEmptyState: document.getElementById('board-empty-state'),
+        boardUnpinAll: document.getElementById('board-unpin-all'),
+        flyoutCountLabel: document.getElementById('flyout-count-label'),
+        flyoutCardList: document.getElementById('flyout-card-list'),
+        flyoutUnpinAll: document.getElementById('flyout-unpin-all'),
+        protoTabs: Array.from(document.querySelectorAll('.proto-tab')),
+        protoThemeBtn: document.getElementById('proto-theme-btn'),
+        simWins: Array.from(document.querySelectorAll('.sim-win'))
+      };
+
+      function syncDesktop() {
+        els.simWins.forEach(node => {
+          const w = state.windows.find(x => x.id === node.dataset.winId);
+          if (!w) return;
+          node.classList.toggle('is-pinned', w.pinned);
+          node.classList.toggle('is-ghost', w.pinned && w.clickThrough);
+          node.style.opacity = w.pinned ? (w.opacity / 100).toFixed(2) : '0.92';
+        });
+      }
+
+      function makeCard(win, compact) {
+        const icon = PIXEL_ICONS[win.app] || PIXEL_ICONS.notepad;
+        const card = document.createElement('article');
+        card.className = `pinned-card${win.clickThrough ? ' is-ghost' : ''}`;
+        card.setAttribute('role', 'listitem');
+        const pct = Math.round(((win.opacity - 20) / 80) * 100);
+        card.innerHTML = `
+          <div class="card-top">
+            <span class="app-badge" style="--app-bg:${icon.bg}" aria-hidden="true">${icon.svg}</span>
+            <div class="card-title-wrap">
+              <span class="card-title" title="${win.fullTitle}">${win.title}</span>
+              ${win.clickThrough && !compact ? '<span class="ghost-tag">PASS</span>' : ''}
+            </div>
+            <div class="card-actions">
+              <button type="button" class="icon-btn ghost-btn" aria-pressed="${win.clickThrough}" aria-label="Click-through for ${win.title}">${ICON_GHOST}</button>
+              <button type="button" class="icon-btn unpin-btn" aria-label="Unpin ${win.title}">${ICON_UNPIN}</button>
+            </div>
+          </div>
+          <div class="card-slider-row">
+            <span class="slider-icon" aria-hidden="true">${ICON_OPACITY}</span>
+            <input type="range" class="opacity-slider" min="20" max="100" value="${win.opacity}" style="--val:${pct}%" aria-label="Opacity for ${win.title}" />
+            <span class="opacity-value">${win.opacity}%</span>
+          </div>
+        `;
+        card.querySelector('.ghost-btn').addEventListener('click', () => {
+          win.clickThrough = !win.clickThrough;
+          render();
+        });
+        card.querySelector('.unpin-btn').addEventListener('click', () => {
+          win.pinned = false; win.clickThrough = false;
+          render();
+        });
+        const slider = card.querySelector('.opacity-slider');
+        const out = card.querySelector('.opacity-value');
+        slider.addEventListener('input', e => {
+          win.opacity = Number(e.target.value);
+          slider.style.setProperty('--val', `${Math.round(((win.opacity - 20) / 80) * 100)}%`);
+          out.textContent = `${win.opacity}%`;
+          syncDesktop();
+        });
+        return card;
+      }
+
+      function render() {
+        const pinned = state.windows.filter(w => w.pinned);
+        const empty = pinned.length === 0;
+        els.boardCount.textContent = String(pinned.length);
+        els.boardUnpinAll.disabled = empty;
+        els.boardPrimarySlot.hidden = empty;
+        els.boardCardList.hidden = empty;
+        els.boardEmptyState.hidden = !empty;
+        els.boardCardList.innerHTML = '';
+        pinned.forEach(w => els.boardCardList.appendChild(makeCard(w, false)));
+
+        els.flyoutCountLabel.textContent = empty ? 'No pins' : `${pinned.length} pinned`;
+        els.flyoutUnpinAll.disabled = empty;
+        els.flyoutCardList.innerHTML = '';
+        pinned.forEach(w => els.flyoutCardList.appendChild(makeCard(w, true)));
+        syncDesktop();
+      }
+
+      function setView(v) {
+        state.view = v === 'flyout' ? 'flyout' : 'board';
+        els.stage.setAttribute('data-view', state.view);
+        els.viewBoard.hidden = state.view !== 'board';
+        els.viewFlyout.hidden = state.view !== 'flyout';
+        els.protoTabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === state.view)));
+        render();
+      }
+
+      function setTheme(t) {
+        state.theme = t === 'light' ? 'light' : 'dark';
+        els.root.setAttribute('data-theme', state.theme);
+        els.protoThemeBtn.textContent = state.theme === 'dark' ? 'Dark' : 'Light';
+      }
+
+      document.getElementById('board-theme-btn').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
+      els.protoThemeBtn.addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
+      document.getElementById('board-unpin-all').addEventListener('click', () => { state.windows.forEach(w => { w.pinned = false; w.clickThrough = false; }); render(); });
+      document.getElementById('flyout-unpin-all').addEventListener('click', () => { state.windows.forEach(w => { w.pinned = false; w.clickThrough = false; }); render(); });
+      document.getElementById('flyout-open-board').addEventListener('click', () => setView('board'));
+      els.protoTabs.forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));
+
+      const params = new URLSearchParams(location.search);
+      if (params.get('shot') === '1') document.body.classList.add('shot-mode');
+      setTheme(params.get('theme') || 'dark');
+      setView(params.get('view') || 'board');
+    })();
+  </script>
+</body>
+</html>

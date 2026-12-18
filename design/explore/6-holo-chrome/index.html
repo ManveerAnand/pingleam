@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinner — 6. Holo Chrome (Wild Card)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-display: 'Syne', 'Segoe UI', system-ui, sans-serif;
+      --font-sans: 'Plus Jakarta Sans', 'Segoe UI Variable', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', Consolas, monospace;
+
+      /* Iridescent Smoked Mercury Glass (emerald + orchid + champagne foil — zero blue) */
+      --glass-surface: rgba(18, 15, 24, 0.58);
+      --glass-card: rgba(255, 255, 255, 0.075);
+      --glass-card-hover: rgba(255, 255, 255, 0.125);
+      --glass-card-ghost: rgba(240, 171, 252, 0.13);
+      --glass-control: rgba(255, 255, 255, 0.10);
+      --glass-control-hover: rgba(255, 255, 255, 0.20);
+
+      --ink-primary: #FAF8FF;
+      --ink-secondary: rgba(235, 228, 245, 0.82);
+      --ink-muted: rgba(210, 198, 228, 0.62);
+      --ink-on-chrome: #14101C;
+
+      /* Holographic Foil Gradients (emerald-mint -> champagne -> orchid -> pearl) */
+      --holo-foil: linear-gradient(118deg, #A7F3D0 0%, #D9F99D 24%, #FEF08A 46%, #F5D0FE 72%, #E2E8F0 100%);
+      --holo-rim: conic-gradient(from 140deg, #6EE7B7, #FDE68A, #F0ABFC, #E2E8F0, #34D399, #F5D0FE, #6EE7B7);
+      --holo-slider: linear-gradient(90deg, #34D399 0%, #FDE047 52%, #F0ABFC 100%);
+
+      --ghost: #F5B8FF;
+      --ghost-surface: rgba(240, 171, 252, 0.22);
+      --ghost-border: rgba(245, 184, 255, 0.58);
+
+      --danger: #FF758F;
+      --danger-surface: rgba(255, 117, 143, 0.20);
+      --danger-border: rgba(255, 117, 143, 0.50);
+
+      --glass-noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: var(--font-sans); color: var(--ink-primary);
+      -webkit-font-smoothing: antialiased; user-select: none;
+    }
+    button, input { font-family: inherit; color: inherit; }
+
+    /* ======================================================================
+       Iridescent Aurora-Emerald, Orchid & Liquid Chrome Wallpaper (zero blue)
+       ====================================================================== */
+    .desktop-stage {
+      position: relative; width: 100vw; height: 100vh; overflow: hidden;
+      background: #0D0B14;
+    }
+
+    .wallpaper { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+
+    .wp-mesh {
+      position: absolute; inset: -10%;
+      background:
+        radial-gradient(ellipse 62% 56% at 22% 28%, rgba(52, 211, 153, 0.68) 0%, transparent 66%),
+        radial-gradient(ellipse 58% 54% at 78% 24%, rgba(232, 121, 249, 0.64) 0%, transparent 64%),
+        radial-gradient(ellipse 64% 54% at 60% 78%, rgba(253, 224, 71, 0.44) 0%, transparent 64%),
+        radial-gradient(ellipse 52% 48% at 22% 82%, rgba(168, 85, 247, 0.56) 0%, transparent 64%),
+        linear-gradient(140deg, #0D0A14 0%, #191224 50%, #0E1716 100%);
+    }
+
+    /* Iridescent aurora silk ribbons */
+    .wp-ribbon { position: absolute; border-radius: 999px; filter: blur(3px); }
+    .wp-ribbon-1 {
+      width: 98vw; height: 22vh; top: 24%; left: -12%; transform: rotate(-16deg);
+      background: linear-gradient(90deg,
+        rgba(52, 211, 153, 0.18),
+        rgba(110, 231, 183, 0.85) 26%,
+        rgba(254, 240, 138, 0.78) 50%,
+        rgba(240, 171, 252, 0.88) 76%,
+        rgba(192, 132, 252, 0.25));
+      box-shadow: 0 0 90px rgba(240, 171, 252, 0.34);
+    }
+    .wp-ribbon-2 {
+      width: 86vw; height: 15vh; top: 56%; left: 10%; transform: rotate(11deg);
+      background: linear-gradient(90deg,
+        rgba(240, 171, 252, 0.15),
+        rgba(167, 243, 208, 0.80) 38%,
+        rgba(253, 230, 138, 0.74) 70%,
+        transparent);
+    }
+
+    /* Liquid chrome pearl spheres */
+    .wp-chrome-orb {
+      position: absolute; border-radius: 50%;
+    }
+    .wp-chrome-orb-1 {
+      width: 300px; height: 300px; top: 12%; left: 39%;
+      background:
+        radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.92) 0%, rgba(216, 255, 236, 0.52) 22%, rgba(240, 171, 252, 0.30) 52%, transparent 72%);
+    }
+    .wp-chrome-orb-2 {
+      width: 240px; height: 240px; bottom: 13%; right: 25%;
+      background:
+        radial-gradient(circle at 35% 32%, rgba(255, 252, 235, 0.86) 0%, rgba(253, 224, 71, 0.38) 32%, rgba(168, 85, 247, 0.24) 56%, transparent 72%);
+    }
+
+    /* Fine prism diffraction scanlines */
+    .wp-prism {
+      position: absolute; inset: 0;
+      background-image:
+        repeating-linear-gradient(-28deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 36px),
+        repeating-linear-gradient(62deg, rgba(240, 171, 252, 0.06) 0 1px, transparent 1px 58px);
+    }
+
+    /* ======================================================================
+       Simulated Desktop Windows (smoked mercury frames)
+       ====================================================================== */
+    .desktop-windows { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    .sim-win {
+      position: absolute; border-radius: 16px; overflow: hidden;
+      background: rgba(18, 15, 24, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 22px 48px -12px rgba(0, 0, 0, 0.58);
+      color: rgba(248, 244, 255, 0.92);
+      transition: opacity 150ms ease;
+    }
+    .sim-win.is-ghost { border-style: dashed; border-color: var(--ghost-border); }
+    .sim-win:not(.is-pinned) .sim-pin-badge { opacity: 0; }
+
+    .sim-win-meet     { top: 7%; left: 4.5%; width: min(475px, 39vw); height: 306px; }
+    .sim-win-obsidian { top: 10.5%; right: 4.5%; width: min(350px, 29.5vw); height: 248px; }
+    .sim-win-pdf      { bottom: 9.5%; left: 5.5%; width: min(345px, 28.5vw); height: 228px; }
+    .sim-win-notepad  { bottom: 10.5%; right: 6%; width: min(330px, 27.5vw); height: 214px; }
+
+    .sim-win-bar {
+      display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.08), rgba(240,171,252,0.06), rgba(110,231,183,0.06));
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+      font-size: 12px; font-weight: 500;
+    }
+    .sim-app-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 8px var(--dot); }
+    .sim-win-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.88; }
+    .sim-pin-badge {
+      font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: var(--holo-foil); color: #14101C;
+    }
+    .sim-win-controls { display: flex; gap: 6px; }
+    .sim-win-controls span { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.24; }
+    .sim-win-body { padding: 14px 16px; }
+
+    .sim-meet-body { display: flex; flex-direction: column; gap: 12px; height: calc(100% - 34px); }
+    .sim-meet-stage { flex: 1; display: grid; grid-template-columns: 1.55fr 0.72fr; gap: 10px; }
+    .sim-meet-slide {
+      border-radius: 11px; padding: 14px;
+      background: linear-gradient(145deg, rgba(52, 211, 153, 0.22), rgba(240, 171, 252, 0.16));
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .sim-slide-badge { font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; color: #A7F3D0; }
+    .sim-slide-bars { display: flex; align-items: flex-end; gap: 10px; height: 108px; }
+    .sim-slide-bars span {
+      flex: 1; border-radius: 6px 6px 2px 2px;
+      background: linear-gradient(180deg, #A7F3D0 0%, rgba(240, 171, 252, 0.35) 100%);
+    }
+    .sim-meet-cams { display: flex; flex-direction: column; gap: 8px; }
+    .sim-cam {
+      flex: 1; border-radius: 9px; display: grid; place-items: center;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.10);
+    }
+    .sim-avatar { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #A7F3D0, #F0ABFC); }
+    .sim-cam-2 .sim-avatar { background: linear-gradient(135deg, #FEF08A, #F472B6); }
+    .sim-cam-3 .sim-avatar { background: linear-gradient(135deg, #E2E8F0, #34D399); }
+    .sim-meet-dock { display: flex; justify-content: center; gap: 10px; }
+    .sim-meet-dock span { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
+    .sim-meet-dock .sim-dock-end { width: 36px; border-radius: 99px; background: #FF5C77; }
+
+    .sim-doc-h1 { font-family: var(--font-display); font-size: 14px; font-weight: 700; margin-bottom: 9px; color: #F5D0FE; }
+    .sim-doc-line { font-size: 12px; line-height: 1.55; margin-bottom: 6px; opacity: 0.86; }
+    .sim-doc-line.dim { opacity: 0.56; }
+    .sim-pdf-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .sim-kpi { padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.065); display: flex; flex-direction: column; gap: 2px; }
+    .sim-kpi strong { font-size: 18px; font-weight: 700; }
+    .sim-kpi span { font-size: 11px; opacity: 0.65; }
+    .sim-pdf-lines { display: flex; flex-direction: column; gap: 8px; }
+    .sim-pdf-lines span { display: block; height: 7px; border-radius: 99px; background: currentColor; opacity: 0.14; }
+    .sim-notepad-body { display: flex; flex-direction: column; gap: 9px; font-family: var(--font-mono); font-size: 11.5px; opacity: 0.84; }
+
+    /* ======================================================================
+       Holographic Chrome & Iridescent Smoked Glass Board
+       ====================================================================== */
+    .view-layer {
+      position: absolute; inset: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+
+    /* Iridescent holographic 1.5px rim wrapper */
+    .holo-frame {
+      position: relative;
+      padding: 1.5px;
+      border-radius: 27px;
+      background: var(--holo-rim);
+      box-shadow:
+        0 32px 76px -14px rgba(0, 0, 0, 0.76),
+        0 0 42px -12px rgba(167, 243, 208, 0.34),
+        0 0 54px -16px rgba(240, 171, 252, 0.34);
+    }
+
+    .glass-pane {
+      position: relative;
+      background: var(--glass-surface);
+      backdrop-filter: blur(34px) saturate(210%);
+      -webkit-backdrop-filter: blur(34px) saturate(210%);
+      border-radius: 25.5px;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
+        inset 0 -1px 0 rgba(240, 171, 252, 0.18);
+      isolation: isolate;
+      overflow: hidden;
+    }
+
+    /* Diagonal holographic prism sheen */
+    .glass-pane::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit;
+      background: linear-gradient(
+        132deg,
+        rgba(167, 243, 208, 0.16) 0%,
+        rgba(255, 255, 255, 0.08) 24%,
+        transparent 46%,
+        rgba(240, 171, 252, 0.12) 76%,
+        rgba(254, 240, 138, 0.10) 100%
+      );
+      pointer-events: none; z-index: 0;
+    }
+
+    .glass-pane::after {
+      content: ""; position: absolute; inset: 0; border-radius: inherit;
+      background-image: var(--glass-noise); opacity: 0.032; mix-blend-mode: overlay;
+      pointer-events: none; z-index: 0;
+    }
+    .glass-pane > * { position: relative; z-index: 1; }
+
+    .main-board {
+      width: 408px;
+      max-width: calc(100vw - 32px);
+      display: flex; flex-direction: column;
+      padding: 19px;
+      gap: 13px;
+    }
+
+    .board-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 3px;
+    }
+
+    .brand-lockup { display: flex; align-items: center; gap: 10px; }
+
+    .brand-orb {
+      width: 34px; height: 34px; border-radius: 50%;
+      display: grid; place-items: center;
+      background:
+        radial-gradient(circle at 30% 28%, #FFFFFF 0%, #D1FAE5 28%, #F5D0FE 64%, #94A3B8 100%);
+      box-shadow:
+        inset 0 -3px 6px rgba(20, 16, 28, 0.4),
+        0 4px 14px rgba(240, 171, 252, 0.35);
+    }
+
+    .brand-name {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: var(--holo-foil);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .count-chrome {
+      height: 24px; padding: 0 10px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      color: var(--ink-primary);
+      background: linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.05));
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+
+    /* Sculpted Liquid-Chrome Foil Primary CTA */
+    .pick-cta {
+      position: relative;
+      width: 100%; height: 48px; padding: 0 14px 0 16px;
+      border-radius: 16px; border: 0;
+      background: var(--holo-foil);
+      color: var(--ink-on-chrome);
+      box-shadow:
+        0 12px 28px -8px rgba(167, 243, 208, 0.42),
+        0 6px 18px -6px rgba(240, 171, 252, 0.35),
+        inset 0 2px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -2px 0 rgba(20, 16, 28, 0.22);
+      display: flex; align-items: center; justify-content: space-between;
+      font-family: var(--font-display); font-size: 14px; font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer; transition: transform 150ms ease, filter 150ms ease;
+    }
+    .pick-cta:hover { transform: translateY(-1.5px); filter: brightness(1.06); }
+    .pick-cta-left { display: flex; align-items: center; gap: 10px; }
+
+    .keycap {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+      padding: 4px 8px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      color: var(--ink-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+    }
+    .keycap-on-chrome {
+      background: rgba(20, 16, 28, 0.84);
+      color: #ECFDF5;
+      border-color: rgba(20, 16, 28, 0.9);
+    }
+
+    /* Beveled Mercury Glass Cards */
+    .card-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .pinned-card {
+      position: relative;
+      display: flex; flex-direction: column; gap: 11px;
+      padding: 13px 14px;
+      border-radius: 17px;
+      background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 60%, rgba(240, 171, 252, 0.06) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.34),
+        0 6px 18px -6px rgba(0, 0, 0, 0.42);
+      transition: background 150ms ease, border-color 150ms ease;
+    }
+    .pinned-card:hover {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.07) 100%);
+      border-color: rgba(255, 255, 255, 0.30);
+    }
+    .pinned-card.is-ghost {
+      background:
+        linear-gradient(135deg, rgba(240, 171, 252, 0.18) 0%, rgba(110, 231, 183, 0.10) 100%);
+      border: 1px dashed var(--ghost-border);
+      box-shadow:
+        0 0 22px -6px rgba(240, 171, 252, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+
+    .card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .app-badge {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: grid; place-items: center; flex-shrink: 0;
+      background: var(--app-bg);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
+        inset 0 -2px 4px rgba(0, 0, 0, 0.32),
+        0 4px 10px rgba(0, 0, 0, 0.28);
+    }
+
+    .card-title-wrap { flex: 1; min-width: 0; }
+    .card-title {
+      display: block; font-size: 13.5px; font-weight: 600;
+      color: var(--ink-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .card-actions { display: flex; align-items: center; gap: 6px; }
+
+    /* Circular Dome Chrome Icon Buttons */
+    .icon-btn {
+      width: 30px; height: 30px; border-radius: 50%; border: 0;
+      background: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.06) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.18);
+      color: var(--ink-secondary);
+      display: grid; place-items: center; cursor: pointer;
+      transition: transform 140ms ease, color 140ms ease, background 140ms ease;
+    }
+    .icon-btn:hover { color: var(--ink-primary); transform: scale(1.06); }
+    .ghost-btn[aria-pressed="true"] {
+      background: var(--ghost-surface); color: var(--ghost);
+      box-shadow: 0 0 14px -2px rgba(240, 171, 252, 0.45), 0 0 0 1px var(--ghost-border);
+    }
+    .unpin-btn:hover {
+      background: var(--danger-surface); color: var(--danger);
+      box-shadow: 0 0 0 1px var(--danger-border);
+    }
+
+    /* Iridescent Prism Slider + Faceted Chrome Capsule Thumb */
+    .card-slider-row { display: flex; align-items: center; gap: 10px; }
+    .slider-icon { color: var(--ink-muted); display: grid; place-items: center; }
+
+    .opacity-slider {
+      --val: 80%; -webkit-appearance: none; appearance: none;
+      flex: 1; height: 22px; background: transparent; cursor: pointer; margin: 0;
+    }
+    .opacity-slider::-webkit-slider-runnable-track {
+      height: 7px; border-radius: 999px;
+      background:
+        linear-gradient(90deg, #34D399 0%, #FDE047 calc(var(--val) * 0.55), #F0ABFC var(--val), transparent var(--val)),
+        rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+    }
+    .opacity-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 14px; margin-top: -3.5px; border-radius: 999px;
+      background: linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 48%, #94A3B8 52%, #F8FAFC 100%);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55), 0 0 10px rgba(167, 243, 208, 0.45);
+    }
+
+    .opacity-value {
+      min-width: 38px; text-align: right;
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    /* Capsule Chrome Footer */
+    .board-footer { padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+    .unpin-all-btn {
+      width: 100%; height: 40px; padding: 0 10px 0 15px;
+      border-radius: 999px; border: 0;
+      background: rgba(14, 11, 20, 0.48);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 0 0 1px rgba(255,255,255,0.20);
+      color: var(--ink-primary);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .unpin-all-btn .keycap {
+      background: rgba(14, 11, 20, 0.56);
+      color: var(--ink-primary);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+    .unpin-all-left { display: flex; align-items: center; gap: 8px; }
+    .unpin-all-btn:not(:disabled) .unpin-all-left svg { color: var(--danger); }
+    .unpin-all-btn:not(:disabled):hover {
+      background: var(--danger-surface); color: var(--danger);
+      box-shadow: 0 0 0 1px var(--danger-border);
+    }
+  </style>
+</head>
+<body>
+  <div class="desktop-stage">
+    <div class="wallpaper" aria-hidden="true">
+      <div class="wp-mesh"></div>
+      <div class="wp-ribbon wp-ribbon-1"></div>
+      <div class="wp-ribbon wp-ribbon-2"></div>
+      <div class="wp-chrome-orb wp-chrome-orb-1"></div>
+      <div class="wp-chrome-orb wp-chrome-orb-2"></div>
+      <div class="wp-prism"></div>
+    </div>
+
+    <div class="desktop-windows">
+      <article class="sim-win sim-win-meet" data-win-id="meet">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#34D399"></span>
+          <span class="sim-win-title">Meet — Product Review</span>
+          <span class="sim-win-controls"><span></span><span></span><span></span></span>
+        </header>
+        <div class="sim-win-body sim-meet-body">
+          <div class="sim-meet-stage">
+            <div class="sim-meet-slide">
+              <div class="sim-slide-badge">Q4 ROADMAP</div>
+              <div class="sim-slide-bars">
+                <span style="height:42%"></span><span style="height:68%"></span><span style="height:86%"></span><span style="height:58%"></span><span style="height:94%"></span>
+              </div>
+            </div>
+            <div class="sim-meet-cams">
+              <div class="sim-cam sim-cam-1"><span class="sim-avatar"></span></div>
+              <div class="sim-cam sim-cam-2"><span class="sim-avatar"></span></div>
+              <div class="sim-cam sim-cam-3"><span class="sim-avatar"></span></div>
+            </div>
+          </div>
+          <div class="sim-meet-dock"><span></span><span></span><span></span><span class="sim-dock-end"></span></div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-obsidian" data-win-id="obsidian">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#E879F9"></span>
+          <span class="sim-win-title">Keynote Script — Obsidian</span>
+          <span class="sim-pin-badge">Pinned</span>
+        </header>
+        <div class="sim-win-body">
+          <div class="sim-doc-h1">Opening Beat</div>
+          <div class="sim-doc-line">Start on slide 3 — hold 2 seconds before speaking.</div>
+          <div class="sim-doc-line">Mention latency drop from 410ms to 68ms.</div>
+          <div class="sim-doc-line dim">Transition: show live workspace demo.</div>
+          <div class="sim-doc-line dim">Q&amp;A buffer: keep 5 minutes clear.</div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-pdf" data-win-id="pdf">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#FF758F"></span>
+          <span class="sim-win-title">Q4 Metrics.pdf</span>
+          <span class="sim-pin-badge">Pinned</span>
+        </header>
+        <div class="sim-win-body">
+          <div class="sim-pdf-kpis">
+            <div class="sim-kpi"><strong>99.4%</strong><span>Uptime</span></div>
+            <div class="sim-kpi"><strong>2.8x</strong><span>Velocity</span></div>
+          </div>
+          <div class="sim-pdf-lines">
+            <span style="width:92%"></span><span style="width:76%"></span><span style="width:84%"></span><span style="width:62%"></span>
+          </div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-notepad" data-win-id="notepad">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot" style="--dot:#FDE047"></span>
+          <span class="sim-win-title">Call Notes — Notepad</span>
+          <span class="sim-pin-badge">Pinned</span>
+        </header>
+        <div class="sim-win-body sim-notepad-body">
+          <div>- Confirm Friday ship window</div>
+          <div>- Share benchmark numbers</div>
+          <div>- Follow up with design team</div>
+        </div>
+      </article>
+    </div>
+
+    <main class="view-layer">
+      <div class="holo-frame">
+        <section class="glass-pane main-board" role="region" aria-label="Pinned windows">
+          <header class="board-header">
+            <div class="brand-lockup">
+              <div class="brand-orb" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <rect x="4" y="8" width="10" height="10" rx="3" stroke="#14101C" stroke-opacity="0.45" stroke-width="1.8"/>
+                  <rect x="9" y="4" width="10" height="10" rx="3" fill="#14101C"/>
+                  <circle cx="14" cy="9" r="2" fill="#A7F3D0"/>
+                </svg>
+              </div>
+              <h1 class="brand-name">Pinner</h1>
+            </div>
+            <span class="count-chrome" id="board-count">3 PINS</span>
+          </header>
+
+          <button type="button" class="pick-cta">
+            <span class="pick-cta-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" />
+                <circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none" />
+              </svg>
+              <span>Pick a window</span>
+            </span>
+            <kbd class="keycap keycap-on-chrome">Ctrl+Shift+P</kbd>
+          </button>
+
+          <div class="card-list" id="board-card-list" role="list"></div>
+
+          <footer class="board-footer">
+            <button type="button" class="unpin-all-btn" id="board-unpin-all">
+              <span class="unpin-all-left">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                <span>Unpin all</span>
+              </span>
+              <kbd class="keycap">Ctrl+Shift+Esc</kbd>
+            </button>
+          </footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const APP_ICONS = {
+        obsidian: {
+          bg: 'linear-gradient(135deg, #E879F9, #7E22CE)',
+          svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 2.8 18.8 8l-2.3 12.2L12 21.4l-4.5-1.2L5.2 8 12 2.8Z" fill="#FAF5FF"/><path d="M12 2.8v18.6M5.2 8l6.8 4.4L18.8 8" stroke="#7E22CE" stroke-width="1.3"/></svg>`
+        },
+        pdf: {
+          bg: 'linear-gradient(135deg, #FF758F, #BE123C)',
+          svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M6.5 3.5h7.6l4.4 4.4v12.6a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 20.5V5a1.5 1.5 0 0 1 1.5-1.5Z" fill="#FFF1F2"/><path d="M14 3.5v4.5h4.5M8.5 13h7M8.5 16.5h4.5" stroke="#BE123C" stroke-width="1.6" stroke-linecap="round"/></svg>`
+        },
+        notepad: {
+          bg: 'linear-gradient(135deg, #34D399, #059669)',
+          svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="4.5" y="4" width="15" height="16" rx="2.5" fill="#ECFDF5"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4.5" stroke="#047857" stroke-width="1.7" stroke-linecap="round"/></svg>`
+        }
+      };
+      const ICON_GHOST = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l13 7-5.6 1.6L10.4 18 5 4Z"/><path d="M15.5 15.5l4 4M19.5 15.5l-4 4"/></svg>`;
+      const ICON_UNPIN = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+      const ICON_OPACITY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16V4Z" fill="currentColor" stroke="none"/></svg>`;
+
+      const windows = [
+        { id: 'obsidian', app: 'obsidian', title: 'Keynote Script', pinned: true, opacity: 82, clickThrough: false },
+        { id: 'pdf', app: 'pdf', title: 'Q4 Metrics.pdf', pinned: true, opacity: 64, clickThrough: true },
+        { id: 'notepad', app: 'notepad', title: 'Call Notes', pinned: true, opacity: 92, clickThrough: false },
+        { id: 'meet', app: 'meet', title: 'Meet — Product Review', pinned: false, opacity: 85, clickThrough: false }
+      ];
+
+      const listEl = document.getElementById('board-card-list');
+      const countEl = document.getElementById('board-count');
+      const unpinBtn = document.getElementById('board-unpin-all');
+      const simWins = Array.from(document.querySelectorAll('.sim-win'));
+
+      function syncDesktop() {
+        simWins.forEach(n => {
+          const w = windows.find(x => x.id === n.dataset.winId);
+          if (!w) return;
+          n.classList.toggle('is-pinned', w.pinned);
+          n.classList.toggle('is-ghost', w.pinned && w.clickThrough);
+          n.style.opacity = w.pinned ? (w.opacity / 100).toFixed(2) : '0.92';
+        });
+      }
+
+      function render() {
+        const pinned = windows.filter(w => w.pinned);
+        countEl.textContent = `${pinned.length} PINS`;
+        unpinBtn.disabled = pinned.length === 0;
+        listEl.innerHTML = '';
+        pinned.forEach(w => {
+          const icon = APP_ICONS[w.app];
+          const card = document.createElement('article');
+          card.className = `pinned-card${w.clickThrough ? ' is-ghost' : ''}`;
+          card.setAttribute('role', 'listitem');
+          const pct = Math.round(((w.opacity - 20) / 80) * 100);
+          card.innerHTML = `
+            <div class="card-top">
+              <span class="app-badge" style="--app-bg:${icon.bg}">${icon.svg}</span>
+              <div class="card-title-wrap"><span class="card-title">${w.title}</span></div>
+              <div class="card-actions">
+                <button type="button" class="icon-btn ghost-btn" aria-pressed="${w.clickThrough}" aria-label="Click-through">${ICON_GHOST}</button>
+                <button type="button" class="icon-btn unpin-btn" aria-label="Unpin">${ICON_UNPIN}</button>
+              </div>
+            </div>
+            <div class="card-slider-row">
+              <span class="slider-icon">${ICON_OPACITY}</span>
+              <input type="range" class="opacity-slider" min="20" max="100" value="${w.opacity}" style="--val:${pct}%" aria-label="Opacity" />
+              <span class="opacity-value">${w.opacity}%</span>
+            </div>
+          `;
+          card.querySelector('.ghost-btn').onclick = () => { w.clickThrough = !w.clickThrough; render(); };
+          card.querySelector('.unpin-btn').onclick = () => { w.pinned = false; w.clickThrough = false; render(); };
+          const s = card.querySelector('.opacity-slider');
+          const v = card.querySelector('.opacity-value');
+          s.oninput = e => {
+            w.opacity = Number(e.target.value);
+            s.style.setProperty('--val', `${Math.round(((w.opacity - 20) / 80) * 100)}%`);
+            v.textContent = `${w.opacity}%`;
+            syncDesktop();
+          };
+          listEl.appendChild(card);
+        });
+        syncDesktop();
+      }
+
+      unpinBtn.onclick = () => { windows.forEach(w => { w.pinned = false; w.clickThrough = false; }); render(); };
+      render();
+    })();
+  </script>
+</body>
+</html>

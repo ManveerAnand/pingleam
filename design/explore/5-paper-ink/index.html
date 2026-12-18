@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinner — 5. Paper and Ink</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'IBM Plex Mono', Consolas, monospace;
+
+      /* Cream Frosted Tracing-Vellum / Rice Paper */
+      --paper-surface: rgba(248, 244, 234, 0.78);
+      --paper-card: rgba(252, 249, 241, 0.64);
+      --paper-card-hover: rgba(255, 253, 248, 0.86);
+      --paper-ink: #151412;
+      --paper-ink-soft: #4B4841;
+      --paper-ink-muted: #7C776C;
+      --paper-rule: rgba(21, 20, 18, 0.22);
+
+      /* Single Vermilion Red Accent (Japanese Hanko / Swiss Editorial Red) */
+      --accent: #D62828;
+      --accent-dark: #B11D1D;
+      --accent-tint: rgba(214, 40, 40, 0.09);
+
+      /* Fine rag-paper fiber noise */
+      --paper-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.45'/%3E%3C/svg%3E");
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: var(--font-sans); color: var(--paper-ink);
+      -webkit-font-smoothing: antialiased; user-select: none;
+    }
+    button, input { font-family: inherit; color: inherit; }
+
+    /* ======================================================================
+       Editorial Sumi-e / Risograph Print Wallpaper (warm cream + charcoal ink + red sun)
+       ====================================================================== */
+    .desktop-stage {
+      position: relative; width: 100vw; height: 100vh; overflow: hidden;
+      background: #E8E1D3;
+    }
+
+    .wallpaper { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+
+    .wp-base {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(circle at 24% 28%, rgba(28, 26, 23, 0.14) 0%, transparent 48%),
+        radial-gradient(circle at 76% 74%, rgba(28, 26, 23, 0.12) 0%, transparent 52%),
+        linear-gradient(135deg, #EFE9DC 0%, #E5DDCC 52%, #DDD4C1 100%);
+    }
+
+    /* Bold graphic sumi-ink & vermilion shapes so frosted vellum translucency is unmistakable */
+    .wp-ink-circle {
+      position: absolute;
+      width: 460px; height: 460px; border-radius: 50%;
+      top: 10%; left: 32%;
+      background: radial-gradient(circle at 42% 42%, rgba(24, 22, 20, 0.84) 0%, rgba(24, 22, 20, 0.72) 66%, transparent 68%);
+      opacity: 0.72;
+    }
+
+    .wp-red-disc {
+      position: absolute;
+      width: 240px; height: 240px; border-radius: 50%;
+      bottom: 14%; right: 27%;
+      background: #D62828;
+      opacity: 0.85;
+    }
+
+    .wp-ink-band {
+      position: absolute;
+      width: 110vw; height: 92px;
+      top: 52%; left: -8%;
+      transform: rotate(-16deg);
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(21, 20, 18, 0.24) 0 3px,
+        transparent 3px 11px
+      );
+      border-top: 1.5px solid rgba(21, 20, 18, 0.45);
+      border-bottom: 1.5px solid rgba(21, 20, 18, 0.45);
+    }
+
+    /* Architectural drafting grid */
+    .wp-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(21, 20, 18, 0.065) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(21, 20, 18, 0.065) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* ======================================================================
+       Simulated Desktop Windows (monochrome editorial paper sheets)
+       ====================================================================== */
+    .desktop-windows { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    .sim-win {
+      position: absolute; border-radius: 2px; overflow: hidden;
+      background: rgba(251, 248, 240, 0.94);
+      border: 1.5px solid var(--paper-ink);
+      box-shadow: 5px 5px 0 rgba(21, 20, 18, 0.14);
+      color: var(--paper-ink);
+      transition: opacity 140ms ease;
+    }
+    .sim-win.is-ghost {
+      border-style: dashed;
+      background: rgba(251, 248, 240, 0.84);
+    }
+    .sim-win:not(.is-pinned) .sim-pin-badge { opacity: 0; }
+
+    .sim-win-meet     { top: 6.5%;  left: 4.5%;  width: min(465px, 38.5vw); height: 300px; }
+    .sim-win-obsidian { top: 10%;   right: 4.5%; width: min(345px, 29vw);   height: 244px; }
+    .sim-win-pdf      { bottom: 9.5%; left: 5.5%; width: min(340px, 28.5vw); height: 226px; }
+    .sim-win-notepad  { bottom: 10.5%; right: 6%; width: min(325px, 27.5vw); height: 210px; }
+
+    .sim-win-bar {
+      display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 11px;
+      background: rgba(21, 20, 18, 0.04);
+      border-bottom: 1px solid var(--paper-ink);
+      font-family: var(--font-mono); font-size: 11px;
+    }
+    .sim-app-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--paper-ink); }
+    .sim-app-dot.red { background: var(--accent); }
+    .sim-win-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sim-pin-badge {
+      font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+      padding: 1px 6px; border: 1px solid var(--paper-ink); text-transform: uppercase;
+    }
+    .sim-win-controls { display: flex; gap: 5px; }
+    .sim-win-controls span { width: 7px; height: 7px; border: 1px solid var(--paper-ink); }
+    .sim-win-body { padding: 14px 15px; }
+
+    .sim-meet-body { display: flex; flex-direction: column; gap: 10px; height: calc(100% - 32px); }
+    .sim-meet-stage { flex: 1; display: grid; grid-template-columns: 1.55fr 0.72fr; gap: 10px; }
+    .sim-meet-slide {
+      padding: 12px; border: 1px solid var(--paper-ink);
+      background: rgba(21, 20, 18, 0.03);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .sim-slide-badge { font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; }
+    .sim-slide-bars { display: flex; align-items: flex-end; gap: 10px; height: 106px; }
+    .sim-slide-bars span {
+      flex: 1; border: 1px solid var(--paper-ink);
+      background: repeating-linear-gradient(-45deg, rgba(21,20,18,0.14) 0 2px, transparent 2px 5px);
+    }
+    .sim-slide-bars span:last-child { background: var(--accent); border-color: var(--accent); }
+    .sim-meet-cams { display: flex; flex-direction: column; gap: 6px; }
+    .sim-cam { flex: 1; border: 1px solid var(--paper-rule); display: grid; place-items: center; }
+    .sim-avatar { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--paper-ink); background: rgba(21,20,18,0.08); }
+    .sim-meet-dock { display: flex; justify-content: center; gap: 8px; }
+    .sim-meet-dock span { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--paper-ink); }
+    .sim-meet-dock .sim-dock-end { width: 34px; border-radius: 99px; background: var(--accent); border-color: var(--accent); }
+
+    .sim-doc-h1 { font-family: var(--font-serif); font-size: 20px; line-height: 1.1; margin-bottom: 8px; }
+    .sim-doc-line { font-size: 12px; line-height: 1.55; margin-bottom: 5px; }
+    .sim-doc-line.dim { color: var(--paper-ink-muted); }
+    .sim-pdf-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .sim-kpi { padding: 8px 10px; border: 1px solid var(--paper-ink); display: flex; flex-direction: column; }
+    .sim-kpi strong { font-family: var(--font-mono); font-size: 17px; }
+    .sim-kpi span { font-size: 10.5px; color: var(--paper-ink-muted); text-transform: uppercase; }
+    .sim-pdf-lines { display: flex; flex-direction: column; gap: 8px; }
+    .sim-pdf-lines span { display: block; height: 5px; background: var(--paper-ink); opacity: 0.16; }
+    .sim-notepad-body { display: flex; flex-direction: column; gap: 8px; font-family: var(--font-mono); font-size: 11px; }
+
+    /* ======================================================================
+       Frosted Rice-Paper & Ink Board (Swiss Editorial Index Sheet)
+       ====================================================================== */
+    .view-layer {
+      position: absolute; inset: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+
+    .glass-pane {
+      position: relative;
+      background: var(--paper-surface);
+      backdrop-filter: blur(22px) saturate(110%);
+      -webkit-backdrop-filter: blur(22px) saturate(110%);
+      border-radius: 3px;
+      border: 1.5px solid var(--paper-ink);
+      box-shadow:
+        8px 8px 0 rgba(21, 20, 18, 0.16),
+        0 24px 52px -12px rgba(21, 20, 18, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      isolation: isolate;
+    }
+
+    .glass-pane::after {
+      content: ""; position: absolute; inset: 0;
+      background-image: var(--paper-grain); opacity: 0.055; mix-blend-mode: multiply;
+      pointer-events: none; z-index: 0;
+    }
+    .glass-pane > * { position: relative; z-index: 1; }
+
+    .main-board {
+      width: 406px;
+      max-width: calc(100vw - 32px);
+      display: flex; flex-direction: column;
+      padding: 20px 20px 18px;
+      gap: 15px;
+    }
+
+    .board-header {
+      display: flex; align-items: baseline; justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1.5px solid var(--paper-ink);
+    }
+
+    .brand-lockup { display: flex; align-items: center; gap: 10px; }
+
+    /* Tiny red Japanese hanko seal mark */
+    .brand-seal {
+      width: 24px; height: 24px; border-radius: 2px;
+      display: grid; place-items: center;
+      border: 1.5px solid var(--accent);
+      color: var(--accent);
+    }
+
+    .brand-name {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 400;
+      line-height: 0.95;
+      letter-spacing: -0.01em;
+    }
+
+    .count-index {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--paper-ink-soft);
+      letter-spacing: 0.04em;
+    }
+
+    /* Single Vermilion Red Accent Primary Action */
+    .pick-cta {
+      width: 100%; height: 46px; padding: 0 14px;
+      border-radius: 2px;
+      border: 1.5px solid var(--paper-ink);
+      background: var(--accent);
+      color: #FFFDF8;
+      box-shadow: 3px 3px 0 var(--paper-ink);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 14px; font-weight: 600; letter-spacing: 0.01em;
+      cursor: pointer; transition: transform 110ms ease, box-shadow 110ms ease;
+    }
+    .pick-cta:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--paper-ink); }
+    .pick-cta:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--paper-ink); }
+    .pick-cta-left { display: flex; align-items: center; gap: 9px; }
+
+    .keycap {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+      padding: 3px 7px; border-radius: 2px;
+      border: 1px solid var(--paper-ink);
+      background: rgba(255, 253, 248, 0.72);
+      color: var(--paper-ink);
+    }
+    .keycap-on-accent {
+      background: rgba(255, 253, 248, 0.18);
+      color: #FFFDF8;
+      border-color: rgba(255, 253, 248, 0.55);
+    }
+
+    /* Editorial Index Card Stack (crisp ink borders, hairline dividers, hatched click-through) */
+    .card-list {
+      display: flex; flex-direction: column;
+      border: 1.5px solid var(--paper-ink);
+      background: var(--paper-card);
+    }
+    .card-list[hidden] { display: none; }
+
+    .pinned-card {
+      position: relative;
+      display: flex; flex-direction: column; gap: 10px;
+      padding: 13px 14px 12px;
+      border-bottom: 1px solid var(--paper-rule);
+      transition: background 120ms ease;
+    }
+    .pinned-card:last-child { border-bottom: 0; }
+    .pinned-card:hover { background: var(--paper-card-hover); }
+
+    /* Click-through shown purely through editorial ink hatching + dashed ink inset! */
+    .pinned-card.is-ghost {
+      background:
+        repeating-linear-gradient(
+          -45deg,
+          rgba(21, 20, 18, 0.045) 0 2px,
+          transparent 2px 7px
+        ),
+        var(--paper-card);
+      box-shadow: inset 3px 0 0 var(--paper-ink);
+    }
+
+    .card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .app-badge {
+      width: 28px; height: 28px; border-radius: 2px;
+      display: grid; place-items: center; flex-shrink: 0;
+      border: 1px solid var(--paper-ink);
+      background: #FFFDF8;
+      color: var(--paper-ink);
+    }
+
+    .card-title-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+    .card-title {
+      font-size: 13.5px; font-weight: 600;
+      color: var(--paper-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .ghost-label {
+      font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+      padding: 1px 5px; border: 1px dashed var(--paper-ink);
+      text-transform: uppercase; letter-spacing: 0.04em; flex-shrink: 0;
+    }
+
+    .card-actions { display: flex; align-items: center; gap: 5px; }
+
+    .icon-btn {
+      width: 28px; height: 28px; border-radius: 2px;
+      border: 1px solid var(--paper-rule);
+      background: transparent; color: var(--paper-ink-soft);
+      display: grid; place-items: center; cursor: pointer;
+      transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+    }
+    .icon-btn:hover { border-color: var(--paper-ink); color: var(--paper-ink); background: rgba(21,20,18,0.06); }
+    .ghost-btn[aria-pressed="true"] {
+      background: var(--paper-ink); color: #FFFDF8; border-color: var(--paper-ink);
+    }
+    .unpin-btn:hover {
+      background: var(--accent-tint); color: var(--accent); border-color: var(--accent);
+    }
+
+    /* Hairline Ink Rule Slider with Crisp Dot Thumb */
+    .card-slider-row { display: flex; align-items: center; gap: 10px; }
+    .slider-icon { color: var(--paper-ink-muted); display: grid; place-items: center; }
+
+    .opacity-slider {
+      --val: 80%; -webkit-appearance: none; appearance: none;
+      flex: 1; height: 20px; background: transparent; cursor: pointer; margin: 0;
+    }
+    .opacity-slider::-webkit-slider-runnable-track {
+      height: 2px;
+      background:
+        linear-gradient(90deg, var(--paper-ink) 0%, var(--paper-ink) var(--val), rgba(21, 20, 18, 0.22) var(--val));
+    }
+    .opacity-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 14px; height: 14px; margin-top: -6px; border-radius: 50%;
+      background: #FFFDF8;
+      border: 2px solid var(--paper-ink);
+      box-shadow: 0 1px 3px rgba(21, 20, 18, 0.22);
+    }
+    .opacity-slider:hover::-webkit-slider-thumb {
+      background: var(--accent); border-color: var(--accent);
+    }
+
+    .opacity-value {
+      min-width: 36px; text-align: right;
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 500;
+      color: var(--paper-ink);
+    }
+
+    /* Minimal Monochrome Footer */
+    .board-footer { padding-top: 2px; }
+    .unpin-all-btn {
+      width: 100%; height: 38px; padding: 0 12px;
+      border-radius: 2px; border: 1.5px solid var(--paper-ink);
+      background: transparent; color: var(--paper-ink);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .unpin-all-left { display: flex; align-items: center; gap: 8px; }
+    .unpin-all-btn:not(:disabled) .unpin-all-left svg { color: var(--accent); }
+    .unpin-all-btn:not(:disabled):hover {
+      background: var(--paper-ink); color: #FFFDF8;
+    }
+    .unpin-all-btn:not(:disabled):hover .keycap {
+      background: transparent; color: #FFFDF8; border-color: rgba(255,253,248,0.45);
+    }
+  </style>
+</head>
+<body>
+  <div class="desktop-stage">
+    <div class="wallpaper" aria-hidden="true">
+      <div class="wp-base"></div>
+      <div class="wp-ink-circle"></div>
+      <div class="wp-red-disc"></div>
+      <div class="wp-ink-band"></div>
+      <div class="wp-grid"></div>
+    </div>
+
+    <div class="desktop-windows">
+      <article class="sim-win sim-win-meet" data-win-id="meet">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot"></span>
+          <span class="sim-win-title">Meet — Product Review</span>
+          <span class="sim-win-controls"><span></span><span></span><span></span></span>
+        </header>
+        <div class="sim-win-body sim-meet-body">
+          <div class="sim-meet-stage">
+            <div class="sim-meet-slide">
+              <div class="sim-slide-badge">FIG 04 — Q4 ROADMAP</div>
+              <div class="sim-slide-bars">
+                <span style="height:42%"></span><span style="height:68%"></span><span style="height:86%"></span><span style="height:58%"></span><span style="height:94%"></span>
+              </div>
+            </div>
+            <div class="sim-meet-cams">
+              <div class="sim-cam"><span class="sim-avatar"></span></div>
+              <div class="sim-cam"><span class="sim-avatar"></span></div>
+              <div class="sim-cam"><span class="sim-avatar"></span></div>
+            </div>
+          </div>
+          <div class="sim-meet-dock"><span></span><span></span><span></span><span class="sim-dock-end"></span></div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-obsidian" data-win-id="obsidian">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot"></span>
+          <span class="sim-win-title">Keynote Script — Obsidian</span>
+          <span class="sim-pin-badge">Pinned</span>
+        </header>
+        <div class="sim-win-body">
+          <div class="sim-doc-h1">Opening Beat</div>
+          <div class="sim-doc-line">Start on slide 3 — hold 2 seconds before speaking.</div>
+          <div class="sim-doc-line">Mention latency drop from 410ms to 68ms.</div>
+          <div class="sim-doc-line dim">Transition: show live workspace demo.</div>
+          <div class="sim-doc-line dim">Q&amp;A buffer: keep 5 minutes clear.</div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-pdf" data-win-id="pdf">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot red"></span>
+          <span class="sim-win-title">Q4 Metrics.pdf</span>
+          <span class="sim-pin-badge">Pinned</span>
+        </header>
+        <div class="sim-win-body">
+          <div class="sim-pdf-kpis">
+            <div class="sim-kpi"><strong>99.4%</strong><span>Uptime</span></div>
+            <div class="sim-kpi"><strong>2.8x</strong><span>Velocity</span></div>
+          </div>
+          <div class="sim-pdf-lines">
+            <span style="width:92%"></span><span style="width:76%"></span><span style="width:84%"></span><span style="width:62%"></span>
+          </div>
+        </div>
+      </article>
+
+      <article class="sim-win sim-win-notepad" data-win-id="notepad">
+        <header class="sim-win-bar">
+          <span class="sim-app-dot"></span>
+          <span class="sim-win-title">Call Notes — Notepad</span>
+          <span class="sim-pin-badge">Pinned</span>
+        </header>
+        <div class="sim-win-body sim-notepad-body">
+          <div>- Confirm Friday ship window</div>
+          <div>- Share benchmark numbers</div>
+          <div>- Follow up with design team</div>
+        </div>
+      </article>
+    </div>
+
+    <main class="view-layer">
+      <section class="glass-pane main-board" role="region" aria-label="Pinned windows">
+        <header class="board-header">
+          <div class="brand-lockup">
+            <span class="brand-seal" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="8" width="11" height="11" stroke="currentColor" stroke-width="2" opacity="0.45"/>
+                <rect x="9" y="4" width="11" height="11" fill="currentColor"/>
+                <circle cx="14.5" cy="9.5" r="1.8" fill="#FFFDF8"/>
+              </svg>
+            </span>
+            <h1 class="brand-name">Pinner</h1>
+          </div>
+          <span class="count-index" id="board-count">03 PINNED</span>
+        </header>
+
+        <button type="button" class="pick-cta">
+          <span class="pick-cta-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+              <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
+              <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>Pick a window</span>
+          </span>
+          <kbd class="keycap keycap-on-accent">Ctrl+Shift+P</kbd>
+        </button>
+
+        <div class="card-list" id="board-card-list" role="list"></div>
+
+        <footer class="board-footer">
+          <button type="button" class="unpin-all-btn" id="board-unpin-all">
+            <span class="unpin-all-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <span>Unpin all</span>
+            </span>
+            <kbd class="keycap">Ctrl+Shift+Esc</kbd>
+          </button>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const INK_ICONS = {
+        obsidian: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 18.5 8l-2.2 12L12 21l-4.3-1L5.5 8 12 3Z"/><path d="M12 3v18"/></svg>`,
+        pdf:      `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg>`,
+        notepad:  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="4" width="14" height="16"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4.5"/></svg>`
+      };
+      const ICON_GHOST = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="square"><path d="M5 4l13 7-5.6 1.6L10.4 18 5 4Z"/><path d="M16 16l4 4M20 16l-4 4"/></svg>`;
+      const ICON_UNPIN = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+      const ICON_OPACITY = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16V4Z" fill="currentColor" stroke="none"/></svg>`;
+
+      const windows = [
+        { id: 'obsidian', app: 'obsidian', title: 'Keynote Script', pinned: true, opacity: 82, clickThrough: false },
+        { id: 'pdf', app: 'pdf', title: 'Q4 Metrics.pdf', pinned: true, opacity: 64, clickThrough: true },
+        { id: 'notepad', app: 'notepad', title: 'Call Notes', pinned: true, opacity: 92, clickThrough: false },
+        { id: 'meet', app: 'meet', title: 'Meet — Product Review', pinned: false, opacity: 85, clickThrough: false }
+      ];
+
+      const listEl = document.getElementById('board-card-list');
+      const countEl = document.getElementById('board-count');
+      const unpinBtn = document.getElementById('board-unpin-all');
+      const simWins = Array.from(document.querySelectorAll('.sim-win'));
+
+      function syncDesktop() {
+        simWins.forEach(n => {
+          const w = windows.find(x => x.id === n.dataset.winId);
+          if (!w) return;
+          n.classList.toggle('is-pinned', w.pinned);
+          n.classList.toggle('is-ghost', w.pinned && w.clickThrough);
+          n.style.opacity = w.pinned ? (w.opacity / 100).toFixed(2) : '0.94';
+        });
+      }
+
+      function render() {
+        const pinned = windows.filter(w => w.pinned);
+        countEl.textContent = `${String(pinned.length).padStart(2, '0')} PINNED`;
+        unpinBtn.disabled = pinned.length === 0;
+        listEl.innerHTML = '';
+        pinned.forEach(w => {
+          const card = document.createElement('article');
+          card.className = `pinned-card${w.clickThrough ? ' is-ghost' : ''}`;
+          card.setAttribute('role', 'listitem');
+          const pct = Math.round(((w.opacity - 20) / 80) * 100);
+          card.innerHTML = `
+            <div class="card-top">
+              <span class="app-badge">${INK_ICONS[w.app]}</span>
+              <div class="card-title-wrap">
+                <span class="card-title">${w.title}</span>
+                ${w.clickThrough ? '<span class="ghost-label">Ghost</span>' : ''}
+              </div>
+              <div class="card-actions">
+                <button type="button" class="icon-btn ghost-btn" aria-pressed="${w.clickThrough}" aria-label="Click-through">${ICON_GHOST}</button>
+                <button type="button" class="icon-btn unpin-btn" aria-label="Unpin">${ICON_UNPIN}</button>
+              </div>
+            </div>
+            <div class="card-slider-row">
+              <span class="slider-icon">${ICON_OPACITY}</span>
+              <input type="range" class="opacity-slider" min="20" max="100" value="${w.opacity}" style="--val:${pct}%" aria-label="Opacity" />
+              <span class="opacity-value">${w.opacity}%</span>
+            </div>
+          `;
+          card.querySelector('.ghost-btn').onclick = () => { w.clickThrough = !w.clickThrough; render(); };
+          card.querySelector('.unpin-btn').onclick = () => { w.pinned = false; w.clickThrough = false; render(); };
+          const s = card.querySelector('.opacity-slider');
+          const v = card.querySelector('.opacity-value');
+          s.oninput = e => {
+            w.opacity = Number(e.target.value);
+            s.style.setProperty('--val', `${Math.round(((w.opacity - 20) / 80) * 100)}%`);
+            v.textContent = `${w.opacity}%`;
+            syncDesktop();
+          };
+          listEl.appendChild(card);
+        });
+        syncDesktop();
+      }
+
+      unpinBtn.onclick = () => { windows.forEach(w => { w.pinned = false; w.clickThrough = false; }); render(); };
+      render();
+    })();
+  </script>
+</body>
+</html>
