@@ -1,0 +1,221 @@
+/* PinGleam controls from ui/app.css. Page-specific sizing lives in site.css. */
+.orchid-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5px;
+  border-radius: var(--radius-frame);
+  background: var(--orchid-rim);
+  box-shadow: var(--frame-shadow);
+}
+
+.glass-pane {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-surface);
+  backdrop-filter: blur(var(--blur-pane)) saturate(var(--saturate-pane));
+  -webkit-backdrop-filter: blur(var(--blur-pane)) saturate(var(--saturate-pane));
+  border-radius: var(--radius-pane);
+  box-shadow: var(--pane-highlight);
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* Diagonal Orchid Prism Specular Sheen */
+.glass-pane::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-sheen);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Fine Acrylic Micro-Grain */
+.glass-pane::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--glass-noise);
+  opacity: var(--glass-noise-opacity);
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.glass-pane > * {
+  position: relative;
+  z-index: 1;
+}
+
+.pinned-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: var(--radius-card);
+  background: var(--glass-card);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-highlight), var(--card-shadow);
+  flex-shrink: 0;
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, transform 180ms var(--ease-spring), opacity 140ms ease;
+}
+
+.pinned-card:hover {
+  background: var(--glass-card-hover);
+  border-color: var(--card-border-hover);
+}
+
+.pinned-card.is-ghost {
+  background: var(--glass-card-ghost);
+  border: 1px dashed var(--ghost-border);
+  box-shadow: 0 0 22px -6px var(--ghost-glow), var(--card-highlight);
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Circular Dome Glass Icon Buttons */
+.icon-btn {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: var(--control-bg);
+  box-shadow: var(--control-highlight), 0 0 0 1px var(--control-ring);
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-spring), color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.icon-btn:hover {
+  background: var(--control-bg-hover);
+  color: var(--ink-primary);
+  transform: scale(1.06);
+}
+
+.icon-btn:active {
+  transform: scale(0.94);
+}
+
+.ghost-btn[aria-pressed="true"] .icon-btn {
+  background: var(--ghost-surface);
+  color: var(--ghost);
+  box-shadow: 0 0 16px -2px var(--ghost-glow), 0 0 0 1.5px var(--ghost-border);
+}
+
+.card-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slider-icon {
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.opacity-slider {
+  --val: 80%;
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+  border-radius: var(--radius-pill);
+}
+
+.opacity-slider::-webkit-slider-runnable-track {
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background:
+    linear-gradient(
+      90deg,
+      var(--accent-slider-start) 0%,
+      var(--accent-slider-mid) calc(var(--val) * 0.55),
+      var(--accent-slider-end) var(--val),
+      transparent var(--val)
+    ),
+    var(--track-bg);
+  box-shadow: var(--track-inset);
+}
+
+.opacity-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 14px;
+  margin-top: -3.5px;
+  border-radius: var(--radius-pill);
+  background: var(--thumb-bg);
+  border: 1px solid var(--thumb-border);
+  box-shadow: 0 2px 9px rgba(20, 4, 34, 0.44), 0 0 10px rgba(255, 160, 68, 0.36);
+  transition: transform 140ms var(--ease-spring);
+}
+
+.opacity-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+
+.opacity-value {
+  min-width: 38px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+/* Selection frame from ui/picker/picker.css, scoped to the notes. */
+#frame {
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  border: 2.5px solid var(--line);
+  border-radius: 19px;
+  background: linear-gradient(135deg, #ffbd4c24, #cd78ff18 55%, #ff7d2f1f);
+  box-shadow: 0 0 0 1px #fff5beac, 0 0 32px #ff8a308e, 0 0 60px #ad63ee55,
+    inset 0 0 18px #ffbd4c38;
+}
+
+#frame i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: solid var(--corner);
+  border-width: 3px 0 0 3px;
+  border-top-left-radius: 17px;
+}
+#frame i:first-child { top: -3px; left: -3px; }
+#frame i:nth-child(2) { top: -3px; right: -3px; rotate: 90deg; }
+#frame i:nth-child(3) { bottom: -3px; right: -3px; rotate: 180deg; }
+#frame i:last-child { bottom: -3px; left: -3px; rotate: 270deg; }

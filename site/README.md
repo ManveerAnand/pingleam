@@ -1,24 +1,27 @@
-# PinGleam landing page (`site/`)
+# PinGleam landing page
 
-Zero-build static site for [https://pingleam.manveer.live/](https://pingleam.manveer.live/), styled with the approved Orchid Glass tokens (`tokens.css`, synced from `ui/tokens.css`), local `Syne` + `Plus Jakarta Sans` + `JetBrains Mono` fonts, Orchid Prism icons, and real app captures from `ui/shots/` and `ui/picker/shots/`.
-
-## Preview locally
-
-Serve `site/` with any static HTTP server:
+Serve this directory directly. From the repository root, run
 
 ```powershell
-npx --yes serve site
-# or: python -m http.server 8080 --directory site
+python -m http.server 8080 --bind 127.0.0.1 --directory site
 ```
 
-Publish the contents of `site/` directly (excluding gitignored `output/`). No build step, framework, or runtime dependency is required.
+Open [the local preview](http://127.0.0.1:8080/). No build or package install is needed. Keep `output/`, `dist/`, `.playwright-cli/` and the verification captures in `shots/` out of the public site.
 
-## Included files
+## Try the demo
 
-- `index.html`, `tokens.css`, `site.css` — Orchid Glass landing page (dark default + automatic OS light mode + optional header toggle).
-- `favicon.svg`, `favicon.ico`, `icon.svg`, `apple-touch-icon.png` — Orchid Prism icons from `brand/final/`.
-- `og.png` — 1200 × 630 Orchid Open Graph social card.
-- `robots.txt`, `sitemap.xml` — configured for `https://pingleam.manveer.live/`.
-- `assets/` — WebP exports of `ui/shots/` and `ui/picker/shots/` plus `icon-128.png`.
-- `fonts/` — local `.woff2` fonts and SIL Open Font Licenses.
-- `shots/` — committed desktop (`desktop.png`) and mobile (`mobile.png`) verification captures.
+- Select **Pin** or press **P** with focus in the demo to replay the picker outline. In the Windows app, the pin shortcut includes Ctrl, Alt and Shift.
+- Drag the opacity slider or use the arrow keys. Only the notes fade, from 100% down to 15%.
+- Click the notes, turn on **Click-through**, then click the same spot. The slide and speaker line advance together. Keyboard users can press Enter or Space on the slide button.
+
+## Keeping it in sync
+
+- `controls.css` carries the app's glass frame, pinned card and range styles from `ui/app.css` and the selection frame from `ui/picker/picker.css`. The card in `index.html` follows `buildCard` in `ui/app.js`, with the demo pin key and a text label for click-through. `site.css` sizes the controls for touch and lays out the scene. `demo.js` runs entirely in the browser.
+- Keep `tokens.css`, the three local fonts and the icon in sync with `ui/`. The eclipse landscape is `assets/horizon.svg`. The root README uses `assets/icon-128.png`.
+- Update the FAQ and its JSON-LD together. The software metadata and download link target Windows 11 and GitHub Releases. The canonical URL, social card, sitemap and robots file use [pingleam.manveer.live](https://pingleam.manveer.live/).
+
+## Playwright captures
+
+[Desktop dark](shots/desktop-dark.webp) · [Desktop light](shots/desktop-light.webp) · [Mobile dark](shots/mobile-dark.webp) · [Mobile light](shots/mobile-light.webp)
+
+[Pin](shots/demo-1-pin.webp) → [Fade](shots/demo-2-fade.webp) → [Enable click-through](shots/demo-3-through.webp) → [Advance](shots/demo-4-advance.webp) → [Advance again](shots/demo-5-light.webp)

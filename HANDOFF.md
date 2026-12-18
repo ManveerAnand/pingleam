@@ -405,8 +405,8 @@ approved Orchid Glass look (`ui/tokens.css`, Orchid Prism icon in `brand/final/`
 - `brand/seo/head.html` & `brand/seo.md`: filled all `{ORIGIN}` placeholders with `https://pingleam.manveer.live`,
   updated OG/Twitter image alt text from blue ribbon to Orchid glass controls, and added free `SoftwareApplication`
   offer JSON-LD (`price: 0`, Windows 11/10).
-- `site/`: dropped the placeholder `build-name.mjs` step and old blue files (`card.css`, `ribbon.svg`, old
-  `flyout-light.png`). `site/` is now directly publishable static HTML/CSS/SVG/WebP/WOFF2 using `ui/tokens.css`, local
+- The original `site/` dropped the placeholder build step. [Landing page v2](#phase-3-landing-page-v2) replaces
+  its screenshots and layout. The first release used `ui/tokens.css`, local
   fonts (`site/fonts/`), Orchid Prism favicons (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon.svg`),
   real app screenshots (`site/assets/` from `ui/shots/` and `ui/picker/shots/`), all 7 real hotkeys, `SoftwareApplication`
   + `FAQPage` JSON-LD, `robots.txt`, `sitemap.xml`, and a 1200×630 Orchid OG card (`site/og.png`).
@@ -426,9 +426,8 @@ approved Orchid Glass look (`ui/tokens.css`, Orchid Prism icon in `brand/final/`
 - **Lighthouse** against the local server (Chrome headless):
   - Desktop: **Performance 100 · Accessibility 100 · Best Practices 100 · SEO 100**.
   - Mobile: **Performance 97 · Accessibility 100 · Best Practices 100 · SEO 100** (FCP 1.2 s, LCP 2.5 s).
-- **Visual checks:** inspected rendered `site/og.png` (1200×630), `site/shots/desktop.png`, `site/shots/mobile.png`,
-  and `site/output/desktop-light.png` (copies saved in gitignored `site/output/`; desktop & mobile dark shots committed
-  under `site/shots/`).
+- **Visual checks:** inspected `site/og.png` (1200×630) and the original desktop and mobile layouts.
+  The current [Playwright captures](site/README.md#playwright-captures) supersede the first screenshots.
 - **Local asset & schema validation:** both JSON-LD blocks parse cleanly; all `README.md` image paths exist; zero
   remaining `{ORIGIN}`/`{NAME}`/`{DOMAIN}` placeholders or prohibited marketing terms across owned files.
 
@@ -446,6 +445,40 @@ approved Orchid Glass look (`ui/tokens.css`, Orchid Prism icon in `brand/final/`
 - Deploy `site/` (excluding `output/` and `shots/` if desired) to `https://pingleam.manveer.live` once DNS is ready.
 - Set the final open-source or proprietary licence in `README.md` (currently `TBD by owner`), and update Store / winget
   "coming soon" notes once Phase 4 channels go live.
+
+## Phase 3 landing page v2
+
+**2026-12-18.** The [static site](site/README.md) now opens on an interactive eclipse presentation.
+The notes window uses the app's 15–100% opacity range. With click-through enabled, the same point on the
+notes activates the slide underneath. Pin replays the picker outline. The single P key is scoped to the
+focused browser demo. The hotkey reference lists all seven actual app shortcuts with Ctrl, Alt and Shift.
+
+- Replaced the icon cards, stacked sample titles, fixture screenshot and captions with one slide deck and
+  matching speaker lines. The first screen has a plain headline, one sentence and the Windows 11 download.
+- Removed the badge, gradient lettering, promotional section headings and purple blobs. The illustration
+  is a local SVG landscape with CSS eclipse phases. Hotkeys and four visible FAQ entries replace the accordion.
+- `site/controls.css` reuses the pane, card and slider from `ui/app.css` and the frame from `ui/picker/picker.css`.
+  The control markup follows `ui/app.js` with a demo key and a visible click-through label. The tokens, fonts,
+  icons, social card, robots file and sitemap are unchanged. The FAQ and both JSON-LD blocks reflect the new
+  copy, including recovery on relaunch and GitHub update traffic. The page requires Windows 11 for the app.
+
+**Verified locally.** Playwright in headless Chrome at 1440×900 and 390×844, both themes at 1× and 2×,
+passed mouse and emulated touch drags, blocked and forwarded clicks, keyboard controls, picker feedback,
+reduced motion, theme persistence and anchor checks. No failed requests or console or page errors.
+axe-core 4.14.1 found zero violations before interaction and with click-through on in each configuration.
+Both JSON-LD blocks parsed and the FAQ matched visible text. Across 133 sampled widths from 320 to 1920 px
+all three slides kept clear of the controls without horizontal overflow or notes resizing.
+Four viewport captures and [five interaction frames](site/README.md#playwright-captures) are lossless WebP
+under 380 KB each. The browser scripts total under 4 KB uncompressed.
+
+Mobile Lighthouse 13.9.0 scored **100 performance, 100 accessibility, 100 best practices, 100 SEO** on
+localhost (FCP 1.05 s, LCP 1.36 s, CLS 0). `cargo test --locked` passed all 12 unit tests. Node syntax
+checks passed for the site, app and picker. No native pinning or window code changed.
+
+**Not verified / next.** No deployment, DNS change, live release check or physical device or screen reader
+test in this pass. Check public download access and social previews when published. The separate
+`brand/seo/head.html` template still lists an untested OS version. Use only Windows 11 if syncing it back.
+The retained `og.png` is the original social preview, separate from the interactive page.
 
 ## Phase 4 Windows distribution
 
