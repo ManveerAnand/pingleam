@@ -1028,3 +1028,51 @@ Branch `ManveerAnand/accessibility-pass-pingleam-store`.
 - Live Narrator and NVDA speech output in WebView2 on main board, flyout, and multi-monitor keyboard picker cycling.
 - Live Windows Settings → Accessibility → Text size 150% visual check and `visible_desktop_interactive` smoke pass
   (deferred until demo recording ends).
+
+## Phase 4 Microsoft Store MSIX · 2026-12-18
+
+**Built.** [Packaging and installed checks](packaging/msix/README.md) and the
+[listing draft](brand/seo/microsoft-store.md) cover the Windows 11 x64 Store channel.
+The manual [Store workflow](.github/workflows/store.yml) builds an upload artifact only.
+The tag-triggered NSIS job is unchanged. Store releases use the same picker, Win32
+hotkeys, DWM thumbnails, Off-record and recovery code. The `store` feature skips the
+updater and Run-key plugins. The tray uses `PinGleamStartup` instead, initially off.
+Windows policy and a user block in Task Manager take precedence.
+
+**Verified locally.** Formatting, locked all-target Clippy with warnings denied and
+locked tests passed (default 42, Store 43, five ignored in each). Both UI syntax
+checks, headless panels and accessibility tests, and actionlint passed. Reproduce
+the dry run from the repository root.
+
+```powershell
+npm.cmd ci --prefix packaging/msix --ignore-scripts
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging/msix/build.ps1 -DryRun
+```
+
+SDK 10.0.26100.0 indexed all 80 Orchid PNGs, packed a full-trust desktop app and
+signed the separate test MSIX. Inspected the ZIP and package manifest. The test
+upload contains a single unsigned x64 MSIX, with startup disabled. The executable
+contains neither the GitHub updater endpoint nor its tray command. The test signer
+matches the generated public certificate. Its private PFX was removed and Windows
+does not trust the test issuer. No trust entry was added.
+
+- Dry run only, **never submit** `packaging/msix/out/test/PinGleam_0.1.0_x64.msixupload`.
+  It uses `PinGleam.LocalTest` and is 5,057,737 bytes, SHA-256
+  `AA297F2ED004F13F9AF09D3BD2E4CF5E8BB4A7C0698CC65B31FB89BEB4550430`.
+- [Store version requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering)
+  rule out the earlier draft's zero major. Map Cargo `major.minor.patch` to
+  `(major+1).minor.patch.0` permanently, starting at `1.1.0.0` for `0.1.0`.
+- The Store app uses `ApplicationData.LocalFolder` for the existing atomic journal
+  and settings format, under `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalState`.
+  It does not drain the NSIS or legacy journals. Restore pins in the old channel
+  before switching. Uninstall removes package-local recovery data.
+
+**Not installed.** Demo status was uncertain. No desktop launch, capture, installation
+or uninstall was attempted. Installed startup consent, hotkeys, picker, Off-record,
+thumbnail and crash recovery parity, certification and hosted CI remain unverified.
+
+**Next.** Copy Partner Center → reserved app → Product identity values into the
+three variables in the packaging guide. Build without `-DryRun` for submission.
+Run installed checks and the Windows App Certification Kit, export the listed PNG
+frames, confirm support links and complete IARC. **Site owner TODO** — write
+`site/privacy.html` and verify `https://pingleam.manveer.live/privacy` before submission.

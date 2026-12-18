@@ -12,19 +12,22 @@ mod win;
 
 fn main() {
     use tauri::Manager;
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(picker::Picker::default())
         .manage(panel::Panels::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             shell::show(app)
         }))
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    #[cfg(not(feature = "store"))]
+    let builder = builder
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .app_name("PinGleam")
                 .build(),
         )
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .invoke_handler(tauri::generate_handler![
             panel::fit_panel,
             panel::set_material,

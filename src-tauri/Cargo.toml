@@ -33,6 +33,7 @@ tauri = { version = "2", features = ["test"] }
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+store = ["windows/ApplicationModel", "windows/Storage_Search"]
 
 [profile.dev]
 debug = 0

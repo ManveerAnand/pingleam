@@ -17,9 +17,14 @@ use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
+#[cfg(not(feature = "store"))]
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+#[cfg(not(feature = "store"))]
 use tauri_plugin_updater::{Update, UpdaterExt};
+
+#[cfg(feature = "store")]
+mod msix;
 
 /// Placeholder until the owner's account exists. Also in README, site, FUNDING.yml and docs.
 const SUPPORT_URL: &str = "https://buymeacoffee.com/pingleam";
@@ -27,6 +32,7 @@ const SUPPORT_URL: &str = "https://buymeacoffee.com/pingleam";
 type Pins = Board<Desktop, Store>;
 type State = Mutex<Session>;
 
+#[cfg(not(feature = "store"))]
 struct ReadyUpdate {
     update: Update,
     installer: Vec<u8>,
@@ -245,15 +251,22 @@ fn menu(app: &AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>> {
         }
         menu.append(&sub)?;
     }
-    let startup = app.autolaunch().is_enabled();
+    #[cfg(not(feature = "store"))]
+    let (editable, enabled) = {
+        let startup = app.autolaunch().is_enabled();
+        (startup.is_ok(), startup.unwrap_or(false))
+    };
+    #[cfg(feature = "store")]
+    let (editable, enabled) = msix::startup_status(app);
     menu.append(&CheckMenuItem::with_id(
         app,
         "autostart",
         "Start with Windows",
-        startup.is_ok(),
-        startup.unwrap_or(false),
+        editable,
+        enabled,
         None::<&str>,
     )?)?;
+    #[cfg(not(feature = "store"))]
     if app.try_state::<ReadyUpdate>().is_some() {
         menu.append(&item("update", "Update and restart")?)?;
     }
@@ -272,6 +285,7 @@ fn refresh(app: &AppHandle) {
     }
 }
 
+#[cfg(not(feature = "store"))]
 fn toggle_autostart(app: &AppHandle) -> Result<()> {
     let startup = app.autolaunch();
     let result = startup.is_enabled().and_then(|enabled| {
@@ -286,6 +300,7 @@ fn toggle_autostart(app: &AppHandle) -> Result<()> {
     result.map_err(|e| e.to_string())
 }
 
+#[cfg(not(feature = "store"))]
 async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
     let updater = app
         .updater_builder()
@@ -300,6 +315,7 @@ async fn check_update(app: AppHandle) -> tauri_plugin_updater::Result<()> {
     Ok(())
 }
 
+#[cfg(not(feature = "store"))]
 fn install_update(app: &AppHandle) -> Result<()> {
     let Some(ready) = app.try_state::<ReadyUpdate>() else {
         return Ok(());
@@ -367,7 +383,11 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
             Ok(())
         }
         "all" => change(app, Board::unpin_all),
+        #[cfg(feature = "store")]
+        "autostart" => msix::toggle_autostart(app),
+        #[cfg(not(feature = "store"))]
         "autostart" => toggle_autostart(app),
+        #[cfg(not(feature = "store"))]
         "update" => install_update(app),
         "support" => win::open_url(SUPPORT_URL),
         "pick" => picker::start_picker(app.clone()),
@@ -447,6 +467,9 @@ fn tray_icon() -> tauri::Result<Image<'static>> {
 }
 
 pub fn setup(app: &AppHandle) -> Result<()> {
+    #[cfg(feature = "store")]
+    let mut directory = msix::local_state()?;
+    #[cfg(not(feature = "store"))]
     let mut directory = app.path().app_config_dir().map_err(|e| e.to_string())?;
     if cfg!(debug_assertions)
         && let Some(dir) = std::env::var_os("WINDOW_PIN_TEST_DIR")
@@ -456,16 +479,19 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     // Drain the previous identifier's journal independently. A successful restore
     // clears it atomically. Failed entries stay there for the next launch.
-    let legacy = Store(if is_smoke_mode() {
-        directory.join("legacy")
-    } else {
-        directory.with_file_name("dev.windowtools.pinning")
-    });
-    let recovery = legacy
-        .load()
-        .and_then(|saved| Board::new(Desktop, legacy, Settings::default(), saved).unpin_all());
-    if let Err(e) = recovery {
-        warn(app, &e);
+    #[cfg(not(feature = "store"))]
+    {
+        let legacy = Store(if is_smoke_mode() {
+            directory.join("legacy")
+        } else {
+            directory.with_file_name("dev.windowtools.pinning")
+        });
+        let recovery = legacy
+            .load()
+            .and_then(|saved| Board::new(Desktop, legacy, Settings::default(), saved).unpin_all());
+        if let Err(e) = recovery {
+            warn(app, &e);
+        }
     }
     let first_run = !directory.join("settings.json").exists();
     let store = Store(directory.clone());
@@ -528,6 +554,9 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         .build(app)
         .map_err(|e| e.to_string())?;
     hotkeys(app, &settings)?;
+    #[cfg(feature = "store")]
+    msix::load_startup_task(app);
+    #[cfg(not(feature = "store"))]
     if !cfg!(debug_assertions) {
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
