@@ -80,7 +80,7 @@ Things to know:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="media/app-light.png">
-    <img src="media/app-dark.png" alt="The PinGleam board listing three pinned windows with opacity sliders" width="420">
+    <img src="media/app-dark.png" alt="The PinGleam board with one pinned window, its opacity slider and the Off-record switch" width="420">
   </picture>
 </p>
 
