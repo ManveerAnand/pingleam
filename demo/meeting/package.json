@@ -1,0 +1,10 @@
+{
+  "name": "pingleam-meeting-receiver",
+  "private": true,
+  "scripts": {
+    "test": "node --test receiver.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

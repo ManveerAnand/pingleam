@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What the meeting receives</title>
+<style>
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 16px; min-height: 100dvh; display: grid; place-items: center;
+    font: 14px "Segoe UI Variable", "Segoe UI", sans-serif; color: #faf7ff; background: #100f14;
+  }
+  main {
+    width: min(100%, 1100px); overflow: hidden; border-radius: 18px;
+    background: #211e29; border: 1px solid #ffffff1c;
+  }
+  header, footer { display: flex; align-items: center; gap: 12px; padding: 14px 18px }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 }
+  svg { width: 20px; color: #c4b1ff }
+  video { display: block; width: 100%; max-height: 70dvh; aspect-ratio: 16 / 9; background: #09080b }
+  footer { justify-content: space-between; color: #c8c2d4; font-size: 13px }
+  button, a {
+    border: 0; border-radius: 10px; padding: 8px 14px; background: #d5c6ff;
+    color: #211735; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  button:disabled { opacity: .6 }
+</style>
+<main>
+  <header>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 18v3"/>
+    </svg>
+    <h1>What the meeting receives</h1>
+  </header>
+  <video muted autoplay playsinline aria-label="Shared screen"></video>
+  <footer>
+    <span role="status">Participant view</span>
+    <button>Share and record</button>
+    <a hidden download="meeting.webm">Download WebM</a>
+  </footer>
+</main>
+<script>
+  const preview = document.querySelector('video');
+  const statusLine = document.querySelector('[role=status]');
+  const button = document.querySelector('button');
+  const download = document.querySelector('a');
+  const mimeType = 'video/webm;codecs=vp9';
+  let recorder, track, failure;
+  const chunks = [];
+
+  function release() {
+    preview.srcObject?.getTracks().forEach(t => t.stop());
+    preview.srcObject = null;
+    button.hidden = true;
+  }
+
+  function fail(error) {
+    failure = error;
+    statusLine.textContent = error.message;
+    release();
+  }
+
+  async function connect() {
+    button.disabled = true;
+    if (!MediaRecorder.isTypeSupported(mimeType)) throw Error('VP9 recording unavailable');
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'monitor', frameRate: { ideal: 30, max: 30 } },
+      audio: false
+    });
+    preview.srcObject = stream;
+    [track] = stream.getVideoTracks();
+    if (track?.getSettings().displaySurface !== 'monitor') {
+      release();
+      throw Error('Choose an entire screen');
+    }
+    track.onended = () => fail(Error('Screen share ended early'));
+    await preview.play();
+    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 12_000_000 });
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onerror = e => fail(e.error);
+    statusLine.textContent = 'Connected';
+  }
+
+  function startRecording() {
+    if (failure) throw failure;
+    if (track.readyState !== 'live' || track.muted) throw Error('Screen unavailable');
+    recorder.start(1000);
+    button.textContent = 'Stop';
+    button.disabled = false;
+    statusLine.textContent = 'Recording · VP9';
+    const { width, height, displaySurface, frameRate } = track.getSettings();
+    return { startedAt: Date.now(), width, height, displaySurface, frameRate };
+  }
+
+  async function finishRecording() {
+    if (failure) throw failure;
+    button.disabled = true;
+    const stopped = new Promise(resolve => recorder.onstop = resolve);
+    recorder.stop();
+    await stopped; // The last dataavailable event precedes stop.
+    release();
+    if (failure) throw failure;
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    if (!blob.size) throw Error('No recorded frames');
+    if (location.protocol === 'file:') {
+      download.href = URL.createObjectURL(blob);
+      download.hidden = false;
+    } else {
+      const response = await fetch(location.href, { method: 'POST', body: blob });
+      if (!response.ok) throw Error('Recording upload failed (' + response.status + ')');
+    }
+    statusLine.textContent = 'Recording complete';
+    return blob.size;
+  }
+
+  button.onclick = async () => {
+    try {
+      if (recorder) await finishRecording();
+      else { await connect(); startRecording(); }
+    } catch (error) { fail(error); }
+  };
+</script>
+</html>

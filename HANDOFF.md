@@ -903,3 +903,22 @@ media below.
 - Release-note checksum is a placeholder (`SHA256: filled by the lead`); CHANGELOG date is unset until tagging.
 - Repo, releases, site domain and raw media URLs are not live yet, so badges and absolute links will 404 until publication.
 - SECURITY.md assumes GitHub private vulnerability reporting is enabled on the repo (Settings > Security).
+
+## Off-record browser receiver · 2026-12-18
+
+**Built.** [Receiver and instructions](demo/meeting/README.md). From the root, run
+`node demo/meeting/run.mjs 12` on an approved, clean single-monitor desktop. Wait for
+`RECORDING` before demo actions and `SAVED` plus exit 0 before using
+`demo/meeting/out/meeting.webm`. The runner launches its own temporary Chrome profile and
+minimizes its preview before recording the raw monitor track.
+
+**Verified.** The headless receiver test passed with synthetic video, wrong-surface rejection,
+early-stop handling and loopback upload checks. After screen approval, a two-second live Chrome
+monitor check with a moving topmost test pattern reported 2560×1600 at 30 fps. FFprobe counted
+54 VP9 frames. Four decoded samples matched the moving colors. Test recordings were deleted.
+`cargo test --locked` passed (38 passed, 5 ignored), as did UI syntax and headless panel tests.
+
+**Gotcha and next check.** A first fullscreen fixture lost its expected colors when the receiver
+took focus. Verify that the scene stays in front through that change. Astra owns the real
+PinGleam footage and final comparison. The local stream does not establish the Windows backend
+in use or what a remote participant receives after transport. The owner still needs a real call.
