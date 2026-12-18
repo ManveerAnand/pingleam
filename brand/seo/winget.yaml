@@ -1,0 +1,15 @@
+PackageName: "{NAME}"
+ShortDescription: "Keep a window on top with adjustable opacity and click-through on Windows."
+Description: >-
+  {NAME} is a Windows tray app for pinning notes, PDFs and browser windows.
+  Keep a script above a recording preview or follow a tutorial while coding.
+  Adjust opacity and click through to the app underneath. Runs locally without
+  AI, transcription or a cloud service.
+Tags:
+  - always-on-top
+  - click-through
+  - floating-notes
+  - opacity
+  - overlay
+  - teleprompter
+  - window-pinning
