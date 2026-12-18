@@ -8,12 +8,16 @@
   <script src="picker.js" defer></script>
 </head>
 <body>
-  <div id="frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div id="chip" hidden role="status">
-    <img alt="" width="24" height="24">
-    <strong dir="auto"></strong>
-    <b>Click</b><kbd>Esc</kbd>
-  </div>
-  <button type="button" aria-keyshortcuts="Escape">Cancel <kbd>Esc</kbd></button>
+  <main aria-label="Pick a window. Press Tab or arrow keys to cycle windows, Enter to pin, Escape to cancel.">
+    <h1 class="sr-only">Pick a window</h1>
+    <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="chip" hidden aria-hidden="true">
+      <img alt="" width="24" height="24">
+      <strong dir="auto"></strong>
+      <b id="chip-action">Click</b><kbd>Esc</kbd>
+    </div>
+    <button type="button" id="cancel-btn" aria-keyshortcuts="Escape">Cancel <kbd>Esc</kbd></button>
+  </main>
 </body>
 </html>

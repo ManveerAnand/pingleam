@@ -15,7 +15,8 @@ async function checkHostControls(page) {
   const state = async (offRecord, clickThrough) => {
     assert.equal(await toggle.getAttribute('aria-checked'), String(offRecord));
     assert.equal(await touch.isVisible(), offRecord);
-    assert.equal(await through.getAttribute('aria-pressed'), String(clickThrough));
+    assert.equal(await through.getAttribute('role'), 'switch');
+    assert.equal(await through.getAttribute('aria-checked'), String(clickThrough));
   };
   await state(false, false);
   assert.equal(await toggle.getAttribute('data-tooltip'),

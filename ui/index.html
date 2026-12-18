@@ -21,8 +21,8 @@
 
   <main class="panel" id="view-board" aria-label="PinGleam main board">
     <header data-tauri-drag-region>
-      <img src="icon.svg" alt="PinGleam" draggable="false" data-tauri-drag-region>
-      <h1 id="board-count" data-tauri-drag-region></h1>
+      <img src="icon.svg" alt="" aria-hidden="true" draggable="false" data-tauri-drag-region>
+      <h1 id="board-count" aria-label="PinGleam" data-tauri-drag-region></h1>
       <button class="icon-btn" id="board-theme-btn" data-tooltip-pos="below" aria-label="Switch theme">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="4.2"/>
@@ -55,8 +55,8 @@
 
   <main class="panel compact" id="view-flyout" hidden aria-label="PinGleam tray flyout">
     <header data-tauri-drag-region>
-      <img src="icon.svg" alt="PinGleam" draggable="false" data-tauri-drag-region>
-      <h1 id="flyout-count-label" data-tauri-drag-region></h1>
+      <img src="icon.svg" alt="" aria-hidden="true" draggable="false" data-tauri-drag-region>
+      <h1 id="flyout-count-label" aria-label="PinGleam" data-tauri-drag-region></h1>
       <button class="icon-btn" id="flyout-open-board" data-tooltip="Open board" data-tooltip-pos="below" aria-label="Open main board">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
@@ -77,9 +77,9 @@
     <p class="hint" id="flyout-hint"></p>
   </main>
 
-  <section class="panel onboarding" id="view-onboarding" hidden role="dialog" aria-modal="true" aria-labelledby="ob-title">
+  <main class="panel onboarding" id="view-onboarding" hidden aria-labelledby="ob-title">
     <header data-tauri-drag-region>
-      <img src="icon.svg" alt="PinGleam" draggable="false" data-tauri-drag-region>
+      <img src="icon.svg" alt="" aria-hidden="true" draggable="false" data-tauri-drag-region>
       <span id="ob-step-pill" data-tauri-drag-region>1 / 3</span>
       <button id="ob-skip">Skip</button>
     </header>
@@ -102,7 +102,7 @@
         </g>
       </svg>
     </div>
-    <h2 id="ob-title">Pick any window</h2>
+    <h1 id="ob-title">Pick any window</h1>
     <p class="hint" id="ob-hint"></p>
     <footer>
       <div class="ob-dots" role="group" aria-label="Onboarding steps">
@@ -112,7 +112,7 @@
       </div>
       <button class="pick" id="ob-next">Next</button>
     </footer>
-  </section>
+  </main>
 
   <div id="toast" role="alert" aria-live="assertive" hidden>
     <span id="toast-text"></span>
@@ -120,6 +120,6 @@
       <svg aria-hidden="true"><use href="#cross"/></svg>
     </button>
   </div>
-  <div id="tooltip" role="tooltip" hidden></div>
+  <div id="tooltip" aria-hidden="true" hidden></div>
 </body>
 </html>

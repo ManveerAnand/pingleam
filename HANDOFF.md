@@ -977,3 +977,54 @@ helper tests with five ignored. Headless `ui/tests/panels.cjs` and Node syntax c
 **Next.** Sync the site assets with `site/sync-media.ps1` and match the root README
 alt text to the single pinned notes row. A real meeting with a remote viewer, mixed DPI
 and alternate capture software remain separate checks.
+## Accessibility pass (Microsoft Store gate) · 2026-12-18
+
+Branch `ManveerAnand/accessibility-pass-pingleam-store`.
+
+- **High Contrast / forced colors:** Added `@media (forced-colors: active)` styles for the main board, tray flyout,
+  onboarding (`ui/app.css`) and picker overlay (`ui/picker/picker.css`) using system colors (`Canvas`, `CanvasText`,
+  `ButtonFace`, `ButtonText`, `ButtonBorder`, `Highlight`, `HighlightText`), visible outer/button/switch borders,
+  visible focus rings, and explicit forced-color slider track/thumb styles. Picker keeps its overlay body transparent
+  so desktop windows remain visible behind the `Highlight` frame. In Rust (`src-tauri/src/win.rs`, `panel.rs`,
+  `shell.rs`), `win::high_contrast()` queries `SystemParametersInfoW(SPI_GETHIGHCONTRAST)` to disable Desktop Acrylic
+  (`DWMSBT_NONE`) while High Contrast is on, and `panel::watch_settings` subclasses `main` and `flyout` to react to
+  `WM_SETTINGCHANGE` / `WM_THEMECHANGED` and emit `material-changed`.
+- **Screen readers (Narrator / NVDA in WebView2):** Every icon button has an accessible name; empty `<h1>` headings
+  carry `aria-label="PinGleam"` with decorative icons marked `aria-hidden="true"`; each pin row is a focusable
+  `role="listitem"` named by its window title via `aria-labelledby`; sliders expose `aria-valuetext` like
+  `"Opacity 64 percent"`; both click-through and Off-record use `role="switch"` with `aria-checked`; `#sr-status`
+  (`role="status" aria-live="polite"`) announces `"Pinned <title>"`, `"Unpinned"`, `"Off-record on/off"`,
+  `"Click-through on/off"`, and `"All windows unpinned"`.
+- **Keyboard & picker alternative:** Full tab order with visible focus rings; sliders explicitly handle
+  `ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown` (±1%), `PageUp`/`PageDown` (±10%), `Home` (15%), and `End` (100%);
+  `Delete` on a focused pin row unpins and moves focus to the next row or Pick button; `Escape` closes the flyout.
+  In the picker (`src-tauri/src/picker.rs`, `ui/picker/`), `Tab`/`Shift+Tab`/arrow keys cycle visible z-ordered
+  candidate windows (`picker_key` command) and move the outline and chip while announcing `"<Title>, <n> of <total>"`
+  on the focused overlay's polite live region; `Enter` pins, `Esc` cancels, and pointer movement (>3 px) seamlessly
+  returns to cursor hit-testing.
+- **Reduced motion & 150% text scaling:** Disabled transitions, animations, and thumb hover scaling under
+  `@media (prefers-reduced-motion: reduce)` across board, flyout, and picker; converted UI typography to `rem` and
+  fixed heights to `min-height` with wrapping flyout footer so 150% Windows text size renders without clipping.
+
+### Verified (2026-12-18)
+
+- `cargo fmt --check` and `cargo clippy --locked --all-targets -- -D warnings` — passed (0 warnings).
+- `cargo test --locked` — passed: 38 unit tests + 4 smoke helpers (including new tests for `acrylic_allowed`,
+  `should_refresh_material`, `cycle_candidate` wraparound/missing-target order, pointer jitter deadzone, and picker
+  announcement formatting).
+- `cargo test --locked --test smoke -- --ignored --nocapture` (no `pingleam.exe` running, without
+  `WINDOW_PIN_VISIBLE_SMOKE`) — passed in 3.78 s (`tray_startup_and_restore` and `hidden_desktop_recovery_and_hotkeys`
+  ran on the hidden Win32 desktop; `visible_desktop_interactive` skipped cleanly).
+- `node --check ui/app.js` and `node --check ui/picker/picker.js` — passed.
+- Headless Playwright + axe-core (`node ui/tests/panels.cjs` and `node ui/tests/a11y.cjs`) — passed with **0 axe
+  violations** across main board, flyout, onboarding, and picker in dark, light, and `forcedColors: 'active'`
+  emulation, plus ARIA/switch/slider-valuetext/live-region/keyboard/Delete/Escape/picker-cycling/reduced-motion and
+  150% root text-scaling checks.
+
+### Built but not verified on live desktop
+
+- Real Windows Contrast Theme toggle (`Alt+LeftShift+PrintScreen`) verifying live `WM_SETTINGCHANGE` DWM acrylic
+  drop/restore and visual appearance in Windows 11 High Contrast themes.
+- Live Narrator and NVDA speech output in WebView2 on main board, flyout, and multi-monitor keyboard picker cycling.
+- Live Windows Settings → Accessibility → Text size 150% visual check and `visible_desktop_interactive` smoke pass
+  (deferred until demo recording ends).

@@ -1,33 +1,73 @@
 //! The page measures the natural height in CSS pixels. Only the host knows
 //! which monitor owns the window and how much of its work area is usable.
+use crate::win;
 use std::sync::{
     Mutex,
-    atomic::{AtomicU32, Ordering},
+    atomic::{AtomicBool, AtomicU32, Ordering},
 };
-use tauri::{Manager, PhysicalPosition, PhysicalSize, Rect, Window};
+use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, Rect, WebviewWindow, Window};
 use windows::{
-    Win32::{Graphics::Dwm::*, UI::Shell::SHRegGetBoolUSValueW},
-    core::w,
+    Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+        Graphics::Dwm::*,
+        UI::{
+            Shell::{
+                DefSubclassProc, RemoveWindowSubclass, SHRegGetBoolUSValueW, SetWindowSubclass,
+            },
+            WindowsAndMessaging::{
+                SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, WM_NCDESTROY, WM_SETTINGCHANGE,
+                WM_THEMECHANGED,
+            },
+        },
+    },
+    core::{PCWSTR, w},
 };
+
+const SETTINGS_SUBCLASS_ID: usize = 0x5047_4843;
 
 #[derive(Default)]
 pub struct Panels {
     board: AtomicU32,
     flyout: AtomicU32,
+    board_dark: AtomicBool,
+    flyout_dark: AtomicBool,
     tray: Mutex<Option<(Rect, PhysicalPosition<f64>)>>,
 }
 
-#[tauri::command]
-pub fn set_material(window: Window, dark: bool) -> bool {
-    if !matches!(window.label(), "main" | "flyout") {
+fn acrylic_allowed(transparency_enabled: bool, high_contrast: bool) -> bool {
+    transparency_enabled && !high_contrast
+}
+
+fn should_refresh_material(msg: u32, wparam: usize, area: Option<&str>) -> bool {
+    if msg == WM_THEMECHANGED {
+        return true;
+    }
+    if msg != WM_SETTINGCHANGE {
         return false;
     }
+    if wparam == SPI_GETHIGHCONTRAST.0 as usize || wparam == SPI_SETHIGHCONTRAST.0 as usize {
+        return true;
+    }
+    wparam == 0
+        && match area {
+            None => true,
+            Some(name) => {
+                name.eq_ignore_ascii_case("ImmersiveColorSet")
+                    || name.eq_ignore_ascii_case("HighContrast")
+                    || name.eq_ignore_ascii_case("WindowMetrics")
+            }
+        }
+}
+
+fn apply_material(window: &Window, dark: bool) -> bool {
     let Ok(hwnd) = window.hwnd() else {
         return false;
     };
     // Match DWM to the in-app toggle, which can differ from the OS theme.
     // Request Desktop Acrylic directly so we can detect failure (including
     // Windows 10) instead of silently falling back to a legacy blur effect.
+    // In High Contrast mode, disable acrylic so the opaque fallback and
+    // forced-colors system palette remain legible.
     let dark = i32::from(dark);
     unsafe {
         let _ = DwmSetWindowAttribute(
@@ -36,13 +76,14 @@ pub fn set_material(window: Window, dark: bool) -> bool {
             (&raw const dark).cast(),
             size_of_val(&dark) as u32,
         );
-        let enabled = SHRegGetBoolUSValueW(
+        let transparency = SHRegGetBoolUSValueW(
             w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
             w!("EnableTransparency"),
             false,
             true,
         )
         .as_bool();
+        let enabled = acrylic_allowed(transparency, win::high_contrast());
         let backdrop = if enabled {
             DWMSBT_TRANSIENTWINDOW
         } else {
@@ -57,6 +98,73 @@ pub fn set_material(window: Window, dark: bool) -> bool {
         .is_ok();
         enabled && applied
     }
+}
+
+#[tauri::command]
+pub fn set_material(window: Window, dark: bool) -> bool {
+    let panels = window.state::<Panels>();
+    match window.label() {
+        "main" => panels.board_dark.store(dark, Ordering::Relaxed),
+        "flyout" => panels.flyout_dark.store(dark, Ordering::Relaxed),
+        _ => return false,
+    }
+    apply_material(&window, dark)
+}
+
+fn refresh_material(window: &Window) {
+    let panels = window.state::<Panels>();
+    let dark = match window.label() {
+        "main" => panels.board_dark.load(Ordering::Relaxed),
+        "flyout" => panels.flyout_dark.load(Ordering::Relaxed),
+        _ => return,
+    };
+    let enabled = apply_material(window, dark);
+    let _ = window.emit("material-changed", enabled);
+}
+
+pub fn watch_settings(window: &WebviewWindow) -> tauri::Result<()> {
+    let hwnd = window.hwnd()?;
+    let data = Box::into_raw(Box::new(window.as_ref().window().clone())) as usize;
+    let ok = unsafe {
+        SetWindowSubclass(hwnd, Some(settings_proc), SETTINGS_SUBCLASS_ID, data).as_bool()
+    };
+    if !ok {
+        unsafe {
+            drop(Box::from_raw(data as *mut Window));
+        }
+    }
+    Ok(())
+}
+
+unsafe extern "system" fn settings_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    if msg == WM_NCDESTROY {
+        unsafe {
+            let _ = RemoveWindowSubclass(hwnd, Some(settings_proc), id);
+            if data != 0 {
+                drop(Box::from_raw(data as *mut Window));
+            }
+            return DefSubclassProc(hwnd, msg, wparam, lparam);
+        }
+    }
+    if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED) && data != 0 {
+        let area = if msg == WM_SETTINGCHANGE && wparam.0 == 0 && lparam.0 != 0 {
+            unsafe { PCWSTR(lparam.0 as *const u16).to_string().ok() }
+        } else {
+            None
+        };
+        if should_refresh_material(msg, wparam.0, area.as_deref()) {
+            let window = unsafe { &*(data as *const Window) };
+            refresh_material(window);
+        }
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
 fn height(content: u32, scale: f64, work: u32) -> u32 {
@@ -176,5 +284,45 @@ mod tests {
         assert_eq!(height(1220, 1., 900), 630);
         assert_eq!(height(448, 2., 1040), 728);
         assert_eq!(height(448, 2., 1680), 896);
+    }
+
+    #[test]
+    fn disables_acrylic_when_high_contrast_is_active() {
+        assert!(acrylic_allowed(true, false));
+        assert!(!acrylic_allowed(true, true));
+        assert!(!acrylic_allowed(false, false));
+        assert!(!acrylic_allowed(false, true));
+    }
+
+    #[test]
+    fn setting_change_filter_matches_high_contrast_and_theme_updates() {
+        assert!(should_refresh_material(WM_THEMECHANGED, 0, None));
+        assert!(should_refresh_material(
+            WM_SETTINGCHANGE,
+            SPI_GETHIGHCONTRAST.0 as usize,
+            None
+        ));
+        assert!(should_refresh_material(
+            WM_SETTINGCHANGE,
+            SPI_SETHIGHCONTRAST.0 as usize,
+            None
+        ));
+        assert!(should_refresh_material(
+            WM_SETTINGCHANGE,
+            0,
+            Some("ImmersiveColorSet")
+        ));
+        assert!(should_refresh_material(
+            WM_SETTINGCHANGE,
+            0,
+            Some("HighContrast")
+        ));
+        assert!(should_refresh_material(WM_SETTINGCHANGE, 0, None));
+        assert!(!should_refresh_material(
+            WM_SETTINGCHANGE,
+            0,
+            Some("Environment")
+        ));
+        assert!(!should_refresh_material(WM_NCDESTROY, 0, None));
     }
 }

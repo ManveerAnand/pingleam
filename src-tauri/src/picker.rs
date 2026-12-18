@@ -32,9 +32,17 @@ pub struct Click {
     y: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Next,
+    Prev,
+}
+
 enum Action {
     Cancel,
     Select(String, Click),
+    Cycle(Step),
+    Confirm,
 }
 
 pub fn cancel(app: &AppHandle) {
@@ -52,6 +60,23 @@ pub fn finish_picker(window: WebviewWindow, click: Option<Click>) {
             Some(p) => Action::Select(window.label().to_owned(), p),
             None => Action::Cancel,
         });
+    }
+}
+
+#[tauri::command]
+pub fn picker_key(window: WebviewWindow, action: String) {
+    if !window.label().starts_with("picker-") {
+        return;
+    }
+    let parsed = match action.as_str() {
+        "next" => Action::Cycle(Step::Next),
+        "prev" => Action::Cycle(Step::Prev),
+        "confirm" => Action::Confirm,
+        "cancel" => Action::Cancel,
+        _ => return,
+    };
+    if let Some(tx) = window.state::<Picker>().0.lock().unwrap().as_ref() {
+        let _ = tx.send(parsed);
     }
 }
 
@@ -116,13 +141,18 @@ impl Overlay {
             && (origin.y..origin.y + size.height as i32).contains(&p.y)
     }
 
-    fn paint(&self, target: Option<(Hwnd, RECT)>, chip: Option<&Chip>) -> tauri::Result<()> {
+    fn paint(
+        &self,
+        target: Option<(Hwnd, RECT)>,
+        chip: Option<&Chip>,
+        announcement: Option<&str>,
+    ) -> tauri::Result<()> {
         let origin = self.monitor.position();
         let bounds =
             target.map(|(_, r)| to_dip(r, origin.x, origin.y, self.monitor.scale_factor()));
         self.window.eval(format!(
             "window.paintPicker({})",
-            serde_json::to_string(&(bounds, chip))?
+            serde_json::to_string(&(bounds, chip, announcement))?
         ))
     }
 }
@@ -131,9 +161,14 @@ impl Overlay {
 struct Chip {
     title: String,
     icon: Option<String>,
+    keyboard: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<usize>,
 }
 
-fn chip(id: Hwnd) -> Chip {
+fn chip(id: Hwnd, keyboard: bool, position: Option<(usize, usize)>) -> Chip {
     let mut title = win::title(id);
     let icon = Desktop.snapshot(id).ok().map(|saved| {
         if title.is_empty() {
@@ -148,7 +183,55 @@ fn chip(id: Hwnd) -> Chip {
             STANDARD.encode(icon::png(&saved))
         )
     });
-    Chip { title, icon }
+    Chip {
+        title,
+        icon,
+        keyboard,
+        index: position.map(|(idx, _)| idx + 1),
+        total: position.map(|(_, total)| total),
+    }
+}
+
+fn cycle_candidate(candidates: &[Hwnd], current: Option<Hwnd>, step: Step) -> Option<Hwnd> {
+    if candidates.is_empty() {
+        return None;
+    }
+    match current.and_then(|id| candidates.iter().position(|&c| c == id)) {
+        Some(index) => {
+            let next = match step {
+                Step::Next => (index + 1) % candidates.len(),
+                Step::Prev => (index + candidates.len() - 1) % candidates.len(),
+            };
+            Some(candidates[next])
+        }
+        None => match step {
+            Step::Next => Some(candidates[0]),
+            Step::Prev => Some(candidates[candidates.len() - 1]),
+        },
+    }
+}
+
+fn pointer_moved(from: POINT, to: POINT) -> bool {
+    (to.x - from.x).abs() > 3 || (to.y - from.y).abs() > 3
+}
+
+fn target_center(r: RECT) -> POINT {
+    POINT {
+        x: r.left + (r.right - r.left) / 2,
+        y: r.top + (r.bottom - r.top) / 2,
+    }
+}
+
+fn announcement_text(title: &str, position: Option<(usize, usize)>) -> String {
+    let label = if title.trim().is_empty() {
+        "Window"
+    } else {
+        title.trim()
+    };
+    match position {
+        Some((index, total)) => format!("{label}, {} of {total}", index + 1),
+        None => label.to_string(),
+    }
 }
 
 fn cursor_pos() -> windows::core::Result<POINT> {
@@ -245,33 +328,77 @@ fn run(
     for overlay in overlays.iter() {
         overlay.window.show()?;
     }
-    overlays
+    let focused_index = overlays
         .iter()
-        .find(|o| o.contains(cursor))
-        .unwrap_or(&overlays[0])
-        .window
-        .set_focus()?;
+        .position(|o| o.contains(cursor))
+        .unwrap_or(0);
+    overlays[focused_index].window.set_focus()?;
 
     #[cfg(debug_assertions)]
     let test_dir = std::env::var_os("WINDOW_PIN_TEST_DIR").map(std::path::PathBuf::from);
     let mut last = None;
+    let mut last_cursor = cursor;
+    let mut keyboard_target: Option<Hwnd> = None;
+    let mut keyboard_pos: Option<(usize, usize)> = None;
+    let mut empty_notice = false;
     loop {
         if unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } < 0 {
             return Ok(None);
         }
         let cursor = cursor_pos()?;
-        let target = hit_test(overlays, cursor);
-        let current = overlays.iter().position(|o| o.contains(cursor));
-        if last != Some((target, current)) {
-            let detail = target.map(|(id, _)| chip(id));
+        if (keyboard_target.is_some() || empty_notice) && pointer_moved(last_cursor, cursor) {
+            keyboard_target = None;
+            keyboard_pos = None;
+            empty_notice = false;
+            last_cursor = cursor;
+        }
+        let (target, current, is_keyboard) = if let Some(id) = keyboard_target {
+            let live = win::targetable(id)
+                .then(|| frame(win::handle(id)).map(|r| (id, r)))
+                .flatten();
+            if let Some((id, rect)) = live {
+                let monitor = overlays
+                    .iter()
+                    .position(|o| o.contains(target_center(rect)))
+                    .or(Some(focused_index));
+                (Some((id, rect)), monitor, true)
+            } else {
+                keyboard_target = None;
+                keyboard_pos = None;
+                last_cursor = cursor;
+                (
+                    hit_test(overlays, cursor),
+                    overlays.iter().position(|o| o.contains(cursor)),
+                    false,
+                )
+            }
+        } else {
+            last_cursor = cursor;
+            (
+                hit_test(overlays, cursor),
+                overlays.iter().position(|o| o.contains(cursor)),
+                false,
+            )
+        };
+        let paint_state = (target, current, is_keyboard, keyboard_pos, empty_notice);
+        if last != Some(paint_state) {
+            let detail = target.map(|(id, _)| chip(id, is_keyboard, keyboard_pos));
+            let announcement = detail
+                .as_ref()
+                .map(|d| announcement_text(&d.title, keyboard_pos))
+                .or_else(|| empty_notice.then(|| "No windows available".to_string()));
             for (i, overlay) in overlays.iter().enumerate() {
-                overlay.paint(target, detail.as_ref().filter(|_| current == Some(i)))?;
+                overlay.paint(
+                    target,
+                    detail.as_ref().filter(|_| current == Some(i)),
+                    announcement.as_deref().filter(|_| i == focused_index),
+                )?;
             }
             #[cfg(debug_assertions)]
             if let (Some((id, _)), Some(index)) = (target, current) {
                 crate::capture::outlined(&overlays[index].window, id)?;
             }
-            last = Some((target, current));
+            last = Some(paint_state);
         }
         #[cfg(debug_assertions)]
         match test_dir.as_deref().and_then(take_test_action) {
@@ -298,6 +425,28 @@ fn run(
                 {
                     return Ok(Some(id));
                 }
+            }
+            Ok(Action::Cycle(step)) => {
+                let candidates = enumerate_candidates(overlays);
+                let ids: Vec<Hwnd> = candidates.iter().map(|&(id, _)| id).collect();
+                let anchor = keyboard_target.or_else(|| target.map(|(id, _)| id));
+                keyboard_target = cycle_candidate(&ids, anchor, step);
+                keyboard_pos = keyboard_target.and_then(|id| {
+                    ids.iter()
+                        .position(|&c| c == id)
+                        .map(|index| (index, ids.len()))
+                });
+                empty_notice = keyboard_target.is_none();
+                last_cursor = cursor;
+            }
+            Ok(Action::Confirm) => {
+                let chosen = keyboard_target.or_else(|| target.map(|(id, _)| id));
+                if let Some(id) = chosen
+                    && win::targetable(id)
+                {
+                    return Ok(Some(id));
+                }
+                empty_notice = true;
             }
             Err(mpsc::RecvTimeoutError::Timeout) => (),
         }
@@ -385,9 +534,109 @@ unsafe extern "system" fn visit(h: HWND, param: LPARAM) -> windows::core::BOOL {
     FALSE
 }
 
+fn enumerate_candidates(overlays: &[Overlay]) -> Vec<(Hwnd, RECT)> {
+    struct Collector<'a> {
+        overlays: &'a [Overlay],
+        results: Vec<(Hwnd, RECT)>,
+    }
+
+    unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> windows::core::BOOL {
+        let state = unsafe { &mut *(param.0 as *mut Collector<'_>) };
+        if state.overlays.iter().any(|o| o.handle == h)
+            || unsafe {
+                !IsWindowVisible(h).as_bool()
+                    || IsIconic(h).as_bool()
+                    || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0
+            }
+        {
+            return TRUE;
+        }
+        let mut cloaked = 0u32;
+        unsafe {
+            let _ = DwmGetWindowAttribute(
+                h,
+                DWMWA_CLOAKED,
+                (&raw mut cloaked).cast(),
+                size_of::<u32>() as u32,
+            );
+        }
+        if cloaked != 0 {
+            return TRUE;
+        }
+        let id = h.0 as usize;
+        if win::targetable(id)
+            && let Some(rect) = frame(h)
+            && rect.right > rect.left
+            && rect.bottom > rect.top
+        {
+            state.results.push((id, rect));
+        }
+        TRUE
+    }
+
+    let mut collector = Collector {
+        overlays,
+        results: Vec::new(),
+    };
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM((&raw mut collector) as isize));
+    }
+    collector.results
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cycles_candidates_forward_backward_with_wraparound_and_missing_current() {
+        assert_eq!(cycle_candidate(&[], None, Step::Next), None);
+        assert_eq!(cycle_candidate(&[], Some(10), Step::Prev), None);
+
+        let list = [101, 202, 303];
+        assert_eq!(cycle_candidate(&list, None, Step::Next), Some(101));
+        assert_eq!(cycle_candidate(&list, None, Step::Prev), Some(303));
+
+        assert_eq!(cycle_candidate(&list, Some(101), Step::Next), Some(202));
+        assert_eq!(cycle_candidate(&list, Some(202), Step::Next), Some(303));
+        assert_eq!(cycle_candidate(&list, Some(303), Step::Next), Some(101));
+
+        assert_eq!(cycle_candidate(&list, Some(101), Step::Prev), Some(303));
+        assert_eq!(cycle_candidate(&list, Some(303), Step::Prev), Some(202));
+        assert_eq!(cycle_candidate(&list, Some(202), Step::Prev), Some(101));
+
+        // Disappeared window falls back to the ends of the current z-order list.
+        assert_eq!(cycle_candidate(&list, Some(999), Step::Next), Some(101));
+        assert_eq!(cycle_candidate(&list, Some(999), Step::Prev), Some(303));
+
+        // Single candidate stays selected on both directions.
+        assert_eq!(cycle_candidate(&[55], Some(55), Step::Next), Some(55));
+        assert_eq!(cycle_candidate(&[55], Some(55), Step::Prev), Some(55));
+    }
+
+    #[test]
+    fn ignores_micro_pointer_jitter_and_formats_picker_announcements() {
+        let origin = POINT { x: 400, y: 300 };
+        assert!(!pointer_moved(origin, POINT { x: 403, y: 297 }));
+        assert!(pointer_moved(origin, POINT { x: 404, y: 300 }));
+        assert!(pointer_moved(origin, POINT { x: 400, y: 296 }));
+
+        assert_eq!(
+            announcement_text("Notepad", Some((0, 3))),
+            "Notepad, 1 of 3"
+        );
+        assert_eq!(announcement_text("  ", Some((1, 2))), "Window, 2 of 2");
+        assert_eq!(announcement_text("Obsidian", None), "Obsidian");
+        assert_eq!(
+            target_center(RECT {
+                left: -100,
+                top: 20,
+                right: 100,
+                bottom: 220,
+            }),
+            POINT { x: 0, y: 120 }
+        );
+    }
 
     #[cfg(debug_assertions)]
     #[test]

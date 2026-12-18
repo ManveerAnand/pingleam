@@ -5,13 +5,30 @@ use windows::{
         Graphics::Dwm::*,
         Security::*,
         System::Threading::*,
-        UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
+        UI::{Accessibility::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
     },
     core::{Error, HSTRING, PWSTR},
 };
 
 pub struct Desktop;
 const ADMIN: &str = "This app runs as administrator or restricts access. PinGleam can't change it.";
+
+pub fn high_contrast() -> bool {
+    let mut info = HIGHCONTRASTW {
+        cbSize: size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            info.cbSize,
+            Some((&raw mut info).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+            && info.dwFlags.contains(HCF_HIGHCONTRASTON)
+    }
+}
 
 pub fn corners(h: HWND, round: bool) {
     let style = if round {

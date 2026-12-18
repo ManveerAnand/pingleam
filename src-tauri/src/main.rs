@@ -42,7 +42,8 @@ fn main() {
             shell::open_support,
             shell::open_main,
             picker::start_picker,
-            picker::finish_picker
+            picker::finish_picker,
+            picker::picker_key
         ])
         .setup(|app| {
             if let Err(e) = shell::setup(app.handle()) {
