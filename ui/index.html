@@ -3,8 +3,250 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PinGleam</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
 </head>
-<body><main><h1 id="name"></h1><p id="count">Tray active</p><button id="reset">Unpin all</button></main></body>
+<body>
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="app-shell" id="app-shell">
+    <!-- ====================================================================
+         MAIN BOARD VIEW (index.html)
+         ==================================================================== -->
+    <main class="orchid-frame" id="view-board" aria-label="PinGleam main board">
+      <section class="glass-pane main-board" aria-label="Pinned windows">
+        <header class="board-header" data-tauri-drag-region>
+          <div class="brand-lockup" data-tauri-drag-region>
+            <img class="brand-icon" src="icon.svg" alt="" width="34" height="34" draggable="false" data-tauri-drag-region>
+            <h1 class="brand-name" id="brand-name" data-tauri-drag-region>PinGleam</h1>
+          </div>
+
+          <div class="header-right" data-tauri-drag-region>
+            <span class="count-pill" id="board-count" aria-label="Pinned count" data-tauri-drag-region>0 PINS</span>
+            <button
+              type="button"
+              class="icon-btn"
+              id="board-theme-btn"
+              data-tooltip="Switch theme"
+              data-tooltip-pos="below"
+              aria-label="Switch light and dark theme"
+            >
+              <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.2"/>
+                <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>
+              </svg>
+              <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="icon-btn close-btn"
+              id="board-hide-btn"
+              data-tooltip="Hide to tray"
+              data-tooltip-pos="below"
+              aria-label="Hide window to tray"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="board-primary-slot" id="board-primary-slot" hidden>
+          <button type="button" class="pick-cta" id="board-pick-btn">
+            <span class="pick-cta-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"/>
+                <circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>Pick a window</span>
+            </span>
+            <kbd class="keycap keycap-on-accent" id="board-pick-kbd" aria-hidden="true"></kbd>
+          </button>
+        </div>
+
+        <div class="card-list" id="board-card-list" role="list" aria-label="Pinned windows list" hidden></div>
+
+        <div class="empty-state" id="board-empty-state">
+          <div class="empty-visual" aria-hidden="true">
+            <div class="empty-sun"></div>
+            <div class="empty-pane">
+              <span></span><span></span>
+            </div>
+          </div>
+          <p class="empty-title">No pinned windows</p>
+          <button type="button" class="pick-cta" id="empty-pick-btn">
+            <span class="pick-cta-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"/>
+                <circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>Pick a window</span>
+            </span>
+            <kbd class="keycap keycap-on-accent" id="empty-pick-kbd" aria-hidden="true"></kbd>
+          </button>
+        </div>
+
+        <footer class="board-footer">
+          <button type="button" class="unpin-all-btn" id="board-unpin-all" disabled>
+            <span class="unpin-all-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+              <span>Unpin all</span>
+            </span>
+            <kbd class="keycap" id="board-unpin-all-kbd" aria-hidden="true"></kbd>
+          </button>
+        </footer>
+      </section>
+    </main>
+
+    <!-- ====================================================================
+         FIRST-RUN 3-STEP ONBOARDING (shown once on main via localStorage)
+         ==================================================================== -->
+    <section class="orchid-frame" id="view-onboarding" hidden role="dialog" aria-modal="true" aria-labelledby="ob-title">
+      <div class="glass-pane onboarding-card">
+        <header class="ob-header" data-tauri-drag-region>
+          <div class="brand-lockup" data-tauri-drag-region>
+            <img class="brand-icon brand-icon-sm" src="icon.svg" alt="" width="26" height="26" draggable="false" data-tauri-drag-region>
+            <span class="flyout-title" id="ob-brand-name" data-tauri-drag-region>PinGleam</span>
+          </div>
+          <span class="count-pill" id="ob-step-pill" data-tauri-drag-region>1 / 3</span>
+        </header>
+
+        <div class="ob-stage" id="ob-stage" data-step="1" aria-hidden="true">
+          <!-- Step 1: Pick any window -->
+          <div class="ob-scene ob-scene-1">
+            <div class="ob-mini-desktop">
+              <div class="ob-mini-sun"></div>
+              <div class="ob-mini-win ob-mini-back"></div>
+              <div class="ob-mini-win ob-mini-target">
+                <div class="ob-mini-dots"><span></span><span></span><span></span></div>
+                <div class="ob-mini-lines"><span></span><span></span><span></span></div>
+              </div>
+              <div class="ob-cursor">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                  <path d="M5 3.5 19 11l-6.2 1.8L10.5 19 5 3.5Z" fill="#FFF9FF" stroke="#220D32" stroke-width="1.6" stroke-linejoin="round"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: Fade & click through -->
+          <div class="ob-scene ob-scene-2">
+            <div class="ob-mini-desktop">
+              <div class="ob-mini-meeting">
+                <div class="ob-mini-cam"></div>
+                <div class="ob-mini-cam"></div>
+              </div>
+              <div class="ob-mini-glass-float">
+                <div class="ob-mini-lines"><span></span><span></span></div>
+              </div>
+              <div class="ob-mini-slider">
+                <span class="ob-mini-slider-fill"></span>
+                <span class="ob-mini-slider-knob"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Unpin anytime -->
+          <div class="ob-scene ob-scene-3">
+            <div class="ob-mini-desktop">
+              <div class="ob-stack-win ob-stack-1"><div class="ob-mini-lines"><span></span><span></span></div></div>
+              <div class="ob-stack-win ob-stack-2"><div class="ob-mini-lines"><span></span><span></span></div></div>
+              <div class="ob-stack-win ob-stack-3"><div class="ob-mini-lines"><span></span><span></span></div></div>
+              <div class="ob-escape-pill">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                  <path d="M18 6 6 18M6 6l12 12"/>
+                </svg>
+                <span>Unpin all</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-copy">
+          <h2 class="ob-title" id="ob-title">Pick any window</h2>
+          <div class="ob-keycap-slot" id="ob-keycap-slot"></div>
+        </div>
+
+        <footer class="ob-footer">
+          <button type="button" class="ghost-text-btn" id="ob-skip">Skip</button>
+          <div class="ob-dots" role="tablist" aria-label="Onboarding steps">
+            <button type="button" class="ob-dot" role="tab" data-step="1" aria-selected="true" aria-label="Step 1"></button>
+            <button type="button" class="ob-dot" role="tab" data-step="2" aria-selected="false" aria-label="Step 2"></button>
+            <button type="button" class="ob-dot" role="tab" data-step="3" aria-selected="false" aria-label="Step 3"></button>
+          </div>
+          <button type="button" class="ob-next-btn" id="ob-next">Next</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         COMPACT TRAY FLYOUT VIEW (index.html?view=flyout)
+         ==================================================================== -->
+    <main class="orchid-frame orchid-frame-compact" id="view-flyout" hidden aria-label="PinGleam tray flyout">
+      <section class="glass-pane tray-flyout" aria-label="Pinned windows">
+        <header class="flyout-header" data-tauri-drag-region>
+          <div class="brand-lockup" data-tauri-drag-region>
+            <img class="brand-icon brand-icon-sm" src="icon.svg" alt="" width="26" height="26" draggable="false" data-tauri-drag-region>
+            <span class="flyout-title" id="flyout-count-label" data-tauri-drag-region>No pins</span>
+          </div>
+
+          <button
+            type="button"
+            class="icon-btn icon-btn-sm"
+            id="flyout-open-board"
+            data-tooltip="Open board"
+            data-tooltip-pos="below"
+            aria-label="Open main board"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+            </svg>
+          </button>
+        </header>
+
+        <div class="card-list card-list-compact" id="flyout-card-list" role="list" aria-label="Pinned windows"></div>
+
+        <footer class="flyout-footer">
+          <button type="button" class="flyout-pick-btn" id="flyout-pick-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"/>
+              <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>Pick</span>
+          </button>
+          <button type="button" class="flyout-unpin-btn" id="flyout-unpin-all" disabled>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
+            <span>Unpin all</span>
+          </button>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Short Error Toast for pin-error events & failed commands -->
+  <div class="toast" id="toast" role="alert" aria-live="assertive" hidden>
+    <span class="toast-icon" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 8v5M12 16h.01"/>
+      </svg>
+    </span>
+    <span class="toast-text" id="toast-text"></span>
+    <button type="button" class="toast-close" id="toast-close" aria-label="Dismiss error">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <path d="M18 6 6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+</body>
 </html>

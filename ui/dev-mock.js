@@ -1,0 +1,187 @@
+/* ==========================================================================
+   PinGleam UI Dev Mock (NEVER loaded by ui/index.html)
+   Inject this file before ui/app.js in headless Edge or a local dev harness
+   to exercise the UI without the Rust/Tauri backend.
+   ========================================================================== */
+(() => {
+  'use strict';
+
+  if (window.__TAURI__) return;
+
+  function makeSvgDataUrl(bgA, bgB, glyphPath) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">` +
+      `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+      `<stop offset="0%" stop-color="${bgA}"/><stop offset="100%" stop-color="${bgB}"/>` +
+      `</linearGradient></defs>` +
+      `<rect width="32" height="32" rx="9" fill="url(#g)"/>` +
+      `${glyphPath}</svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }
+
+  const ICON_OBSIDIAN = makeSvgDataUrl(
+    '#D986FF', '#7C22CE',
+    '<path d="M16 5.5 24 11.5l-2.6 13.8L16 26.8l-5.4-1.5L8 11.5 16 5.5Z" fill="#FAF5FF"/>'
+  );
+  const ICON_PDF = makeSvgDataUrl(
+    '#FF758F', '#BE123C',
+    '<rect x="9" y="6.5" width="14" height="19" rx="2.5" fill="#FFF1F2"/><path d="M12 14h8M12 18h6" stroke="#BE123C" stroke-width="2" stroke-linecap="round"/>'
+  );
+  const ICON_NOTEPAD = makeSvgDataUrl(
+    '#FFBD4C', '#D95E1E',
+    '<rect x="8.5" y="6.5" width="15" height="19" rx="2.5" fill="#FFF9EE"/><path d="M11.5 12.5h9M11.5 16.5h9M11.5 20.5h6" stroke="#B84414" stroke-width="2" stroke-linecap="round"/>'
+  );
+
+  const params = new URLSearchParams(window.location.search);
+  const startEmpty = params.get('mock') === 'empty';
+
+  let rows = startEmpty
+    ? []
+    : [
+        {
+          hwnd: 1001,
+          title: 'Keynote Script — Obsidian',
+          exe: 'Obsidian.exe',
+          icon: ICON_OBSIDIAN,
+          opacity: 82,
+          clickThrough: false
+        },
+        {
+          hwnd: 1002,
+          title: 'Q4 Metrics.pdf',
+          exe: 'SumatraPDF.exe',
+          icon: ICON_PDF,
+          opacity: 64,
+          clickThrough: true
+        },
+        {
+          hwnd: 1003,
+          title: 'Call Notes — Notepad',
+          exe: 'Notepad.exe',
+          icon: ICON_NOTEPAD,
+          opacity: 92,
+          clickThrough: false
+        }
+      ];
+
+  const hotkeys = {
+    pin: 'Ctrl+Alt+Shift+P',
+    unpin: 'Ctrl+Alt+Shift+U',
+    opacityUp: 'Ctrl+Alt+Shift+ArrowUp',
+    opacityDown: 'Ctrl+Alt+Shift+ArrowDown',
+    clickThrough: 'Ctrl+Alt+Shift+T',
+    unpinAll: 'Ctrl+Alt+Shift+Backspace',
+    picker: 'Ctrl+Alt+Shift+W'
+  };
+
+  const listeners = new Map();
+  const callLog = [];
+
+  function emit(name, payload) {
+    const handlers = listeners.get(name);
+    if (!handlers) return;
+    for (const fn of handlers) {
+      fn({ event: name, payload });
+    }
+  }
+
+  function cloneRows() {
+    return rows.map(r => ({ ...r }));
+  }
+
+  window.__PINGLEAM_MOCK__ = {
+    callLog,
+    emit,
+    setRows(next) {
+      rows = Array.isArray(next) ? next.map(r => ({ ...r })) : [];
+      emit('pins-changed', cloneRows());
+    },
+    triggerError(message) {
+      emit('pin-error', message);
+    }
+  };
+
+  window.__TAURI__ = {
+    core: {
+      async invoke(cmd, args) {
+        callLog.push({ cmd, args: args || null });
+        switch (cmd) {
+          case 'product_name':
+            return 'PinGleam';
+          case 'get_hotkeys':
+            return { ...hotkeys };
+          case 'list_pinned':
+            return cloneRows();
+          case 'set_opacity': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (target) {
+              target.opacity = Math.max(15, Math.min(100, Number(args.opacity)));
+              emit('pins-changed', cloneRows());
+            }
+            return;
+          }
+          case 'toggle_click_through': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (target) {
+              target.clickThrough = !target.clickThrough;
+              emit('pins-changed', cloneRows());
+            }
+            return;
+          }
+          case 'unpin': {
+            rows = rows.filter(r => r.hwnd !== args.hwnd);
+            emit('pins-changed', cloneRows());
+            return;
+          }
+          case 'unpin_all': {
+            rows = [];
+            emit('pins-changed', cloneRows());
+            return;
+          }
+          case 'start_picker': {
+            const nextId = 2000 + callLog.length;
+            rows = [
+              {
+                hwnd: nextId,
+                title: 'Untitled — Notepad',
+                exe: 'Notepad.exe',
+                icon: ICON_NOTEPAD,
+                opacity: 80,
+                clickThrough: false
+              },
+              ...rows
+            ];
+            emit('pins-changed', cloneRows());
+            return;
+          }
+          case 'pin_foreground':
+            return;
+          case 'open_main':
+            return;
+          case 'hide_flyout':
+            return;
+          default:
+            throw new Error(`Unknown mock command: ${cmd}`);
+        }
+      }
+    },
+    event: {
+      async listen(name, handler) {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        listeners.get(name).add(handler);
+        return () => {
+          const set = listeners.get(name);
+          if (set) set.delete(handler);
+        };
+      }
+    },
+    window: {
+      getCurrentWindow() {
+        return {
+          async hide() {
+            callLog.push({ cmd: 'window.hide', args: null });
+          }
+        };
+      }
+    }
+  };
+})();
