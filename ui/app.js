@@ -6,6 +6,7 @@
   const MIN_OPACITY = 15;
   const MAX_OPACITY = 100;
   const TOAST_MS = 4500;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -40,20 +41,14 @@
     viewBoard: document.getElementById('view-board'),
     viewOnboarding: document.getElementById('view-onboarding'),
     viewFlyout: document.getElementById('view-flyout'),
-    brandName: document.getElementById('brand-name'),
-    obBrandName: document.getElementById('ob-brand-name'),
+    tooltip: document.getElementById('tooltip'),
+    hint: document.getElementById(isFlyout ? 'flyout-hint' : 'board-hint'),
     boardCount: document.getElementById('board-count'),
     boardThemeBtn: document.getElementById('board-theme-btn'),
     boardHideBtn: document.getElementById('board-hide-btn'),
-    boardPrimarySlot: document.getElementById('board-primary-slot'),
     boardPickBtn: document.getElementById('board-pick-btn'),
-    boardPickKbd: document.getElementById('board-pick-kbd'),
     boardCardList: document.getElementById('board-card-list'),
-    boardEmptyState: document.getElementById('board-empty-state'),
-    emptyPickBtn: document.getElementById('empty-pick-btn'),
-    emptyPickKbd: document.getElementById('empty-pick-kbd'),
     boardUnpinAll: document.getElementById('board-unpin-all'),
-    boardUnpinAllKbd: document.getElementById('board-unpin-all-kbd'),
     flyoutCountLabel: document.getElementById('flyout-count-label'),
     flyoutOpenBoard: document.getElementById('flyout-open-board'),
     flyoutCardList: document.getElementById('flyout-card-list'),
@@ -62,7 +57,7 @@
     obStage: document.getElementById('ob-stage'),
     obStepPill: document.getElementById('ob-step-pill'),
     obTitle: document.getElementById('ob-title'),
-    obKeycapSlot: document.getElementById('ob-keycap-slot'),
+    obHint: document.getElementById('ob-hint'),
     obSkip: document.getElementById('ob-skip'),
     obNext: document.getElementById('ob-next'),
     obDots: Array.from(document.querySelectorAll('.ob-dot')),
@@ -98,35 +93,30 @@
     });
   }
 
-  function effectiveTheme() {
-    const explicit = els.root.getAttribute('data-theme');
-    if (explicit === 'light' || explicit === 'dark') return explicit;
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-      return 'light';
-    }
-    return 'dark';
+  const systemLight = matchMedia('(prefers-color-scheme: light)');
+  let preferredTheme;
+
+  async function updateMaterial() {
+    const dark = els.root.dataset.theme === 'dark';
+    const enabled = await invokeCommand('set_material', { dark }, { silent: true });
+    els.root.classList.toggle('acrylic', enabled === true);
   }
 
   function applyTheme(theme, persist) {
-    if (theme === 'light' || theme === 'dark') {
-      els.root.setAttribute('data-theme', theme);
-      if (persist) storageSet(STORAGE_THEME, theme);
-    } else {
-      els.root.removeAttribute('data-theme');
-    }
-    updateThemeButtonState();
-  }
-
-  function updateThemeButtonState() {
-    if (!els.boardThemeBtn) return;
-    const current = effectiveTheme();
+    preferredTheme = theme === 'dark' || theme === 'light' ? theme : null;
+    const current = preferredTheme || (systemLight.matches ? 'light' : 'dark');
+    els.root.dataset.theme = current;
+    if (persist) storageSet(STORAGE_THEME, current);
     const next = current === 'dark' ? 'light' : 'dark';
-    els.boardThemeBtn.setAttribute('aria-label', `Switch to ${next} theme`);
-    els.boardThemeBtn.setAttribute('data-tooltip', next === 'light' ? 'Light glass' : 'Dark glass');
+    const label = `Switch to ${next} theme`;
+    els.boardThemeBtn.setAttribute('aria-label', label);
+    els.boardThemeBtn.dataset.tooltip = label;
+    updateMaterial();
+    positionTooltip();
   }
 
   function toggleTheme() {
-    const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+    const next = els.root.dataset.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next, true);
     announce(`Switched to ${next} Orchid glass`);
   }
@@ -218,12 +208,16 @@
     const pickKey = hk ? (hk.picker || hk.pin) : '';
     const unpinAllKey = hk ? hk.unpinAll : '';
 
-    els.boardPickKbd.textContent = pickKey;
-    els.emptyPickKbd.textContent = pickKey;
-    els.boardUnpinAllKbd.textContent = unpinAllKey;
-
-    els.flyoutPickBtn.title = pickKey ? `Pick a window (${pickKey})` : 'Pick a window';
-    els.flyoutUnpinAll.title = unpinAllKey ? `Unpin all (${unpinAllKey})` : 'Unpin all';
+    const shortcut = (text, key) => key ? `${text} · ${key}` : text;
+    for (const button of [els.boardPickBtn, els.flyoutPickBtn]) {
+      button.dataset.tooltip = shortcut('Pick a window', pickKey);
+      button.setAttribute('aria-description', pickKey);
+    }
+    for (const button of [els.boardUnpinAll, els.flyoutUnpinAll]) {
+      button.dataset.tooltip = shortcut('Unpin all', unpinAllKey);
+      button.setAttribute('aria-description', unpinAllKey);
+    }
+    els.hint.textContent = hk && hk.pin ? `or press ${hk.pin.replaceAll('+', ' ')} on any window` : '';
 
     if (state.showingOnboarding) {
       renderOnboardingStep(state.onboardingStep);
@@ -299,11 +293,24 @@
     ], { strokeWidth: 2 });
   }
 
-  function makeOpacityIcon() {
-    return createSvg(14, 14, '0 0 24 24', [
-      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 8 } },
-      { tag: 'path', attrs: { d: 'M12 4a8 8 0 0 1 0 16V4Z', fill: 'currentColor', stroke: 'none' } }
-    ], { strokeWidth: 1.8 });
+  // Mock-only layout preview. The shipped app has no Off-record command.
+  function makeOffRecordPreview() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'off-record';
+    button.setAttribute('role', 'switch');
+    button.setAttribute('aria-checked', 'false');
+    button.dataset.tooltip = 'Windows leaves this out of screen shares and recordings. Cameras and phones still see it.';
+    const icon = createSvg(15, 15, '0 0 24 24', [
+      { tag: 'path', attrs: { d: 'M3 3l18 18M8 4h11a2 2 0 0 1 2 2v10M3 7v9a2 2 0 0 0 2 2h11M9 21h6' } }
+    ]);
+    const toggle = document.createElement('span');
+    toggle.className = 'switch';
+    button.append(icon, 'Off-record', toggle);
+    button.addEventListener('click', () => {
+      button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'));
+    });
+    return button;
   }
 
   function makeFallbackAppIcon() {
@@ -419,10 +426,6 @@
     const sliderRow = document.createElement('div');
     sliderRow.className = 'card-slider-row';
 
-    const sliderIcon = document.createElement('span');
-    sliderIcon.className = 'slider-icon';
-    sliderIcon.appendChild(makeOpacityIcon());
-
     const slider = document.createElement('input');
     slider.type = 'range';
     slider.className = 'opacity-slider';
@@ -433,10 +436,11 @@
     const readout = document.createElement('span');
     readout.className = 'opacity-value';
 
-    sliderRow.append(sliderIcon, slider, readout);
+    sliderRow.append(slider, readout);
     card.append(top, sliderRow);
+    if (window.__PINGLEAM_MOCK__?.offRecordPreview) card.append(makeOffRecordPreview());
 
-    card._refs = { badge, titleEl, ghostBtn, unpinBtn, sliderIcon, slider, readout };
+    card._refs = { badge, titleEl, ghostBtn, unpinBtn, slider, readout };
     card._row = { hwnd, title, clickThrough, opacity };
 
     ghostBtn.addEventListener('click', () => {
@@ -478,7 +482,6 @@
     const clickThrough = Boolean(row.clickThrough);
 
     card._row = { hwnd, title, clickThrough, opacity };
-    card.classList.toggle('is-ghost', clickThrough);
 
     setAppBadgeIcon(refs.badge, row.icon);
 
@@ -494,8 +497,8 @@
     refs.ghostBtn.setAttribute('aria-label', labels.ghostAria);
     refs.unpinBtn.setAttribute('data-tooltip', labels.unpinTip);
     refs.unpinBtn.setAttribute('aria-label', labels.unpinAria);
-    refs.sliderIcon.title = labels.opacityTip;
-    refs.slider.title = labels.opacityTip;
+
+    refs.slider.dataset.tooltip = labels.opacityTip;
     refs.slider.setAttribute('aria-label', labels.opacityAria);
 
     if (!state.draggingHwnds.has(hwnd)) {
@@ -516,13 +519,13 @@
       child._refs.ghostBtn.setAttribute('aria-label', labels.ghostAria);
       child._refs.unpinBtn.setAttribute('data-tooltip', labels.unpinTip);
       child._refs.unpinBtn.setAttribute('aria-label', labels.unpinAria);
-      child._refs.sliderIcon.title = labels.opacityTip;
-      child._refs.slider.title = labels.opacityTip;
+
+      child._refs.slider.dataset.tooltip = labels.opacityTip;
       child._refs.slider.setAttribute('aria-label', labels.opacityAria);
     }
   }
 
-  function reconcileCardList(listEl, rows) {
+  function reconcileCardList(listEl, rows, animate) {
     const existing = new Map();
     for (const child of Array.from(listEl.children)) {
       if (child.dataset && child.dataset.hwnd) {
@@ -545,6 +548,9 @@
       const currentAtIndex = listEl.children[index];
       if (currentAtIndex !== card) {
         listEl.insertBefore(card, currentAtIndex || null);
+        if (animate && !existing.has(key)) {
+          card.animate([{ opacity: 0 }, { opacity: 1 }], 140);
+        }
       }
     });
 
@@ -555,62 +561,109 @@
     }
   }
 
-  function renderRows(rows) {
+  let renderVersion = 0;
+  async function renderRows(rows) {
+    const version = ++renderVersion;
     const list = Array.isArray(rows) ? rows : [];
-    state.rows = list;
     const count = list.length;
     const isEmpty = count === 0;
 
-    if (isFlyout) {
-      els.flyoutCountLabel.textContent = isEmpty ? 'No pins' : `${count} pinned`;
-      els.flyoutUnpinAll.disabled = isEmpty;
-
-      if (isEmpty) {
-        els.flyoutCardList.replaceChildren();
-        const emptyMsg = document.createElement('div');
-        emptyMsg.className = 'flyout-empty-inline';
-        emptyMsg.textContent = 'No pinned windows';
-        els.flyoutCardList.appendChild(emptyMsg);
-      } else {
-        reconcileCardList(els.flyoutCardList, list);
-      }
-      return;
+    const panel = isFlyout ? els.viewFlyout : els.viewBoard;
+    const label = isFlyout ? els.flyoutCountLabel : els.boardCount;
+    const cards = isFlyout ? els.flyoutCardList : els.boardCardList;
+    const unpin = isFlyout ? els.flyoutUnpinAll : els.boardUnpinAll;
+    const animate = version > 1 && !reducedMotion.matches && document.hasFocus() && !panel.hidden;
+    if (animate && count < state.rows.length) {
+      const kept = new Set(list.map(row => String(row.hwnd)));
+      const removed = Array.from(cards.children).filter(card => !kept.has(card.dataset.hwnd));
+      hideTooltip();
+      await Promise.all(removed.map(card => card.animate([{ opacity: 1 }, { opacity: 0 }], 140).finished));
+      // A newer pin event owns the list if it arrived during the fade.
+      if (version !== renderVersion) return;
     }
+    const resized = state.rows.length !== count || lastHeight === 0 || version === 1;
+    state.rows = list;
+    panel.classList.toggle('empty', isEmpty);
+    label.textContent = isEmpty ? '' : `${count} pinned`;
+    els.hint.hidden = !isEmpty || !els.hint.textContent;
+    unpin.hidden = isEmpty;
+    if (!isFlyout) unpin.parentElement.hidden = isEmpty;
+    cards.hidden = isEmpty;
+    reconcileCardList(cards, list, animate);
+    if (resized) fitPanel();
+    positionTooltip();
+  }
 
-    els.boardCount.textContent = count === 1 ? '1 PIN' : `${count} PINS`;
-    els.boardUnpinAll.disabled = isEmpty;
-    els.boardPrimarySlot.hidden = isEmpty;
-    els.boardCardList.hidden = isEmpty;
-    els.boardEmptyState.hidden = !isEmpty;
+  // Header, actions and footer have intrinsic heights. The list can shrink
+  // but never grows past its content, even in a previously taller window.
+  let lastHeight = 0;
+  function fitPanel() {
+    const panel = state.showingOnboarding ? els.viewOnboarding : isFlyout ? els.viewFlyout : els.viewBoard;
+    let content = 0;
+    for (const child of panel.children) {
+      if (child.hidden) continue;
+      const style = getComputedStyle(child);
+      content += Math.max(child.offsetHeight, child.scrollHeight)
+        + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+    }
+    content = Math.ceil(content);
+    if (content > 0 && content !== lastHeight) {
+      lastHeight = content;
+      invokeCommand('fit_panel', { content });
+    }
+  }
 
-    reconcileCardList(els.boardCardList, list);
+  // A single viewport-level tooltip escapes both stacking contexts and
+  // scrolling list clips. Position after measuring the wrapped text.
+  let anchor;
+  function hideTooltip() {
+    anchor = null;
+    els.tooltip.hidden = true;
+  }
+
+  function positionTooltip() {
+    if (!anchor) return;
+    if (!anchor.isConnected || !anchor.offsetWidth) return hideTooltip();
+    const tip = els.tooltip;
+    tip.hidden = false;
+    tip.textContent = anchor.dataset.tooltip;
+    const { width, height } = tip.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
+    const gap = 6;
+    const inset = 8;
+    const above = rect.top - gap - height;
+    const below = rect.bottom + gap;
+    const maxY = innerHeight - inset - height;
+    const preferBelow = anchor.dataset.tooltipPos === 'below';
+    const y = (preferBelow && below <= maxY) || above < inset ? below : above;
+    const x = rect.left + (rect.width - width) / 2;
+    tip.style.left = Math.max(inset, Math.min(x, innerWidth - inset - width)) + 'px';
+    tip.style.top = Math.max(inset, Math.min(y, maxY)) + 'px';
+  }
+
+  function bindTooltips() {
+    function show(event) {
+      anchor = event.target.closest('[data-tooltip]');
+      if (!anchor) return hideTooltip();
+      positionTooltip();
+    }
+    document.addEventListener('pointerover', show);
+    document.addEventListener('focusin', event => {
+      if (event.target.matches(':focus-visible')) show(event);
+    });
+    document.addEventListener('pointerout', event => {
+      if (anchor && !anchor.contains(event.relatedTarget)) hideTooltip();
+    });
+    document.addEventListener('focusout', hideTooltip);
+    document.addEventListener('pointerdown', hideTooltip);
+    document.addEventListener('scroll', hideTooltip, true);
+    window.addEventListener('resize', positionTooltip);
+    window.addEventListener('blur', hideTooltip);
   }
 
   /* ------------------------------------------------------------------------
      First-Run 3-Step Onboarding (Main View Only, Shown Once)
      ------------------------------------------------------------------------ */
-  function onboardingKeycapsFor(step) {
-    const hk = state.hotkeys;
-    if (!hk) return [];
-    if (step === 1) {
-      const keys = [];
-      if (hk.picker) keys.push(hk.picker);
-      if (hk.pin && hk.pin !== hk.picker) keys.push(hk.pin);
-      return keys;
-    }
-    if (step === 2) {
-      const keys = [];
-      const opacityPair = formatKeyPair(hk.opacityUp, hk.opacityDown);
-      if (opacityPair) keys.push(opacityPair);
-      if (hk.clickThrough) keys.push(hk.clickThrough);
-      return keys;
-    }
-    const keys = [];
-    if (hk.unpin) keys.push(hk.unpin);
-    if (hk.unpinAll) keys.push(hk.unpinAll);
-    return keys;
-  }
-
   const ONBOARDING_TITLES = {
     1: 'Pick any window',
     2: 'Fade & click through',
@@ -625,17 +678,13 @@
     els.obTitle.textContent = ONBOARDING_TITLES[clamped];
     els.obNext.textContent = clamped === 3 ? 'Start' : 'Next';
 
-    els.obKeycapSlot.replaceChildren();
-    for (const label of onboardingKeycapsFor(clamped)) {
-      const kbd = document.createElement('kbd');
-      kbd.className = 'keycap';
-      kbd.textContent = label;
-      els.obKeycapSlot.appendChild(kbd);
-    }
-
+    const hk = state.hotkeys;
+    const shortcuts = hk && [hk.picker, formatKeyPair(hk.opacityUp, hk.opacityDown), hk.unpinAll];
+    els.obHint.textContent = shortcuts?.[clamped - 1]?.replaceAll('+', ' ') || '';
     els.obDots.forEach(dot => {
-      dot.setAttribute('aria-selected', String(Number(dot.dataset.step) === clamped));
+      dot.setAttribute('aria-current', Number(dot.dataset.step) === clamped ? 'step' : 'false');
     });
+    if (state.hotkeys) fitPanel();
   }
 
   function finishOnboarding() {
@@ -643,8 +692,8 @@
     state.showingOnboarding = false;
     els.viewOnboarding.hidden = true;
     els.viewBoard.hidden = false;
-    const focusTarget = els.boardEmptyState.hidden ? els.boardPickBtn : els.emptyPickBtn;
-    if (focusTarget) focusTarget.focus();
+    fitPanel();
+    els.boardPickBtn.focus();
   }
 
   /* ------------------------------------------------------------------------
@@ -677,7 +726,7 @@
     els.boardThemeBtn.addEventListener('click', toggleTheme);
     els.boardHideBtn.addEventListener('click', hideMainWindow);
     els.boardPickBtn.addEventListener('click', startPicker);
-    els.emptyPickBtn.addEventListener('click', startPicker);
+    bindTooltips();
     els.boardUnpinAll.addEventListener('click', unpinAll);
 
     els.flyoutOpenBoard.addEventListener('click', expandFromFlyout);
@@ -729,12 +778,12 @@
       });
     }
 
-    if (window.matchMedia) {
-      const mql = window.matchMedia('(prefers-color-scheme: light)');
-      if (typeof mql.addEventListener === 'function') {
-        mql.addEventListener('change', updateThemeButtonState);
-      }
-    }
+    systemLight.addEventListener('change', () => applyTheme(preferredTheme, false));
+    window.addEventListener('focus', () => {
+      updateMaterial();
+      lastHeight = 0;
+      fitPanel();
+    });
 
     window.addEventListener('storage', e => {
       if (e.key === STORAGE_THEME) {
@@ -771,8 +820,6 @@
     if (typeof productName === 'string' && productName.trim() && productName.trim() !== 'Pinner') {
       const name = productName.trim();
       document.title = name;
-      els.brandName.textContent = name;
-      els.obBrandName.textContent = name;
     }
 
     state.hotkeys = normalizeHotkeys(hotkeysRaw);
@@ -810,7 +857,6 @@
     }
 
     bindEvents();
-    renderRows([]);
     initTauri();
   }
 

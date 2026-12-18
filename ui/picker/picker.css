@@ -1,13 +1,3 @@
-@font-face {
-  font-family: Jakarta;
-  src: url('../fonts/plus-jakarta-sans-latin.woff2');
-  font-weight: 200 800;
-}
-@font-face {
-  font-family: Syne;
-  src: url('../fonts/syne-latin.woff2');
-  font-weight: 400 800;
-}
 :root {
   color-scheme: light dark;
   --ink: #fff5ff;
@@ -37,7 +27,7 @@ html, body {
   overflow: hidden;
   cursor: crosshair;
   user-select: none;
-  font: 650 13px Jakarta, "Segoe UI", sans-serif;
+  font: 600 13px "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
 }
 body { background: var(--scrim); }
 #frame {
@@ -83,15 +73,17 @@ i:last-child { bottom: -3px; left: -3px; rotate: 270deg; }
   box-shadow: 0 14px 32px -6px var(--shadow), inset 0 1px #ffffff73;
 }
 #chip { max-width: min(390px, calc(100vw - 20px)); pointer-events: none; }
-strong { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+strong { font-weight: 600; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 b {
   color: var(--action);
-  font: 700 12px Syne, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
   border-left: 1px solid var(--rim);
   padding-left: 9px;
 }
 kbd {
-  font: 600 10px Consolas, monospace;
+  font: inherit;
+  font-size: 11px;
   padding: 4px 8px;
   border-radius: 99px;
   border: 1px solid var(--rim);

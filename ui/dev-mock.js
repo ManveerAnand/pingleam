@@ -89,6 +89,7 @@
   }
 
   window.__PINGLEAM_MOCK__ = {
+    offRecordPreview: params.get('offRecord') === 'preview',
     callLog,
     emit,
     setRows(next) {
@@ -105,6 +106,11 @@
       async invoke(cmd, args) {
         callLog.push({ cmd, args: args || null });
         switch (cmd) {
+          case 'set_material':
+            return params.get('acrylic') === 'preview';
+          case 'fit_panel':
+            window.__PINGLEAM_MOCK__.height = args.content;
+            return;
           case 'product_name':
             return 'PinGleam';
           case 'get_hotkeys':

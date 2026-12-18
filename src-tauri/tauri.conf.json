@@ -8,15 +8,15 @@
     "windows": [
       {
         "label": "main", "url": "index.html", "title": "PinGleam", "create": false,
-        "visible": false, "center": true, "width": 428, "height": 560,
+        "visible": false, "center": true, "width": 380, "height": 300,
         "decorations": false, "transparent": true, "resizable": false,
-        "windowEffects": { "effects": ["acrylic"] }
+        "shadow": true
       },
       {
         "label": "flyout", "url": "index.html?view=flyout", "title": "PinGleam", "create": false,
-        "visible": false, "focus": false, "width": 332, "height": 376, "skipTaskbar": true,
+        "visible": false, "focus": false, "width": 320, "height": 130, "skipTaskbar": true,
         "alwaysOnTop": true, "decorations": false, "transparent": true, "resizable": false,
-        "windowEffects": { "effects": ["acrylic"] }
+        "shadow": true
       }
     ],
     "security": {

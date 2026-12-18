@@ -16,7 +16,7 @@ pub fn corners(h: HWND, round: bool) {
     } else {
         DWMWCP_DONOTROUND
     };
-    // Windows 10 and older builds ignore this. Leave the CSS corners intact.
+    // Windows 10 and older builds ignore this preference.
     unsafe {
         let _ = DwmSetWindowAttribute(
             h,

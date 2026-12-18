@@ -4,6 +4,7 @@
 mod capture;
 mod core;
 mod icon;
+mod panel;
 mod picker;
 mod shell;
 mod store;
@@ -13,6 +14,7 @@ fn main() {
     use tauri::Manager;
     tauri::Builder::default()
         .manage(picker::Picker::default())
+        .manage(panel::Panels::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             shell::show(app)
         }))
@@ -24,6 +26,8 @@ fn main() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            panel::fit_panel,
+            panel::set_material,
             shell::list_pinned,
             shell::set_opacity,
             shell::toggle_click_through,
@@ -45,6 +49,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, event| {
+            if w.label() == "main"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+                )
+            {
+                let _ = panel::fit_board(w);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 if w.label().starts_with("picker-") {

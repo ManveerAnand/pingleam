@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition,
+    AppHandle, Emitter, Manager, PhysicalPosition,
     image::Image,
     menu::{CheckMenuItem, Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -303,37 +303,7 @@ fn show_flyout(
     let Some(w) = app.get_webview_window("flyout") else {
         return Ok(());
     };
-    // Fit one to three compact cards. Longer lists scroll inside the glass.
-    let count = lock(app).board.pins().len().clamp(1, 3);
-    let logical = LogicalSize::new(332., 216. + 80. * (count - 1) as f64);
-    w.set_size(logical)?;
-    if let Some(monitor) = w.monitor_from_point(cursor.x, cursor.y)? {
-        let scale = monitor.scale_factor();
-        let pos = rect.position.to_physical::<i32>(scale);
-        let size = rect.size.to_physical::<u32>(scale);
-        let (center, top, bottom) = if size.width == 0 || size.height == 0 {
-            (cursor.x as i32, cursor.y as i32, cursor.y as i32)
-        } else {
-            (
-                pos.x + size.width as i32 / 2,
-                pos.y,
-                pos.y + size.height as i32,
-            )
-        };
-        let area = monitor.work_area();
-        let gap = (10. * scale).round() as i32;
-        let tauri::PhysicalSize { width, height } = logical.to_physical::<i32>(scale);
-        let left = area.position.x + gap;
-        let upper = area.position.y + gap;
-        let right = area.position.x + area.size.width as i32 - width - gap;
-        let lower = area.position.y + area.size.height as i32 - height - gap;
-        let above = top - height - gap;
-        let y = if above >= upper { above } else { bottom + gap };
-        w.set_position(PhysicalPosition::new(
-            (center - width / 2).clamp(left, right.max(left)),
-            y.clamp(upper, lower.max(upper)),
-        ))?;
-    }
+    crate::panel::place_flyout(&w.as_ref().window(), rect, cursor)?;
     w.show()?;
     w.set_focus()
 }

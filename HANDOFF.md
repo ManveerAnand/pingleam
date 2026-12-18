@@ -444,6 +444,59 @@ The board and first-run flow were not manually exercised in this Rust pass.
 
 **Next.** G5 is the owner's day of use. Keep mirror mode deferred to Phase 5 and the real share test.
 
+### G5 owner feedback · single glass pane · 2026-12-18
+
+The board, flyout and first run now fill the native window. This supersedes the fixed board height,
+three-card flyout limit and bundled UI fonts above. The Win32 host asks DWM for
+[Desktop Acrylic](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type)
+and matches the explicit app theme. Windows draws the corners, border and shadow. CSS adds one top
+highlight, grain and a 54% plum or 60% lilac tint. A failed request, disabled Windows transparency or
+reduced transparency leaves an opaque Orchid surface. The app checks again on focus and theme changes.
+
+- Removed the conic rim, inset, glow, diagonal sheen, nested cards and ornamental button gradients.
+  Hairlines separate rows. A dot marks click-through. The 4px slider has a 14px frosted thumb.
+- Segoe UI Variable replaces the three web fonts throughout the app, including the picker. The icon
+  and sentence-case count replace the wordmark. The quiet picker and Unpin all put shortcuts in
+  hover and keyboard tooltips. One fixed tooltip layer clears the scroll clip and shifts at edges.
+- The page reports its intrinsic content height to `fit_panel`. Rust sizes in physical pixels at the
+  destination DPI, caps at 70% of monitor work height and preserves the board top. Low placement can
+  start scrolling earlier. Flyout resizing uses the tray anchor. Only the pin list scrolls at the cap.
+- Off-record is a **mock-only** switch under the slider in both layouts. Load `dev-mock.js` before
+  `app.js` with `?offRecord=preview` to inspect it. No live command is called. See the
+  [board preview](ui/shots/g5-fix/off-record-preview-dark.png) and
+  [flyout preview](ui/shots/g5-fix/off-record-preview-light.png).
+
+**Verified.** In `src-tauri/`, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+`cargo test --locked` (21 unit and 4 smoke helper tests passed, 5 tests ignored including the updater)
+and `cargo build --locked` passed. The new unit tests cover fractional scale, work-area caps and the
+space below the board top. Node syntax checks passed. Run `node ui/tests/panels.cjs` with Playwright
+and Chromium available for headless checks of sizing, scrolling, shrinking, tooltip hit testing and
+preview gating. The mock measured the following sizes in CSS pixels in both themes.
+
+| View | Empty | One pin | Three pins |
+|---|---:|---:|---:|
+| Board | 380 × 140 | 380 × 226 | 380 × 382 |
+| Flyout | 320 × 130 | 320 × 176 | 320 × 316 |
+
+[All captures](ui/shots/g5-fix/) are **headless Chromium simulations**. They render the actual page
+and dev mock over a synthetic notes and presentation image. The enclosing iframe simulates native
+rounding, shadow, 18px blur and dark or light acrylic backing. Comparisons use the same rows and
+background with the earlier UI from `57c87c3` on the left. See the [empty board](ui/shots/g5-fix/compare-main-0-light.png),
+[one pin](ui/shots/g5-fix/compare-main-1-dark.png), [three pins](ui/shots/g5-fix/compare-main-3-light.png)
+and [flyout](ui/shots/g5-fix/compare-flyout-3-dark.png). Additional checks covered all three first-run
+steps, 18-row overflow, the opaque fallback, and [theme](ui/shots/g5-fix/tooltip-dark.png) and
+[hide](ui/shots/g5-fix/tooltip-light.png) tooltip placement.
+
+For the mock contrast check, compare foreground colors with sampled rendered pixels behind the
+hidden text and icons. Across the board and flyout over both bright and dim images the sampled
+minimum was 6.66∶1 for text and 3.41∶1 for control icons. The light picker glyph uses darker
+apricot `#A04808` because the slider's `#E0731F` failed the icon threshold against dim backgrounds.
+
+**Built but unverified on desktop.** No live app, installer, desktop capture or hotkey run during
+the owner's recording. After recording, with the normal tray instance closed, check real DWM blur,
+fallback with Windows transparency disabled, light and dark wallpaper edges, native focus and
+tooltips, mixed-DPI movement, top anchoring, tray placement and the interactive smoke test.
+
 ## Phase 3 brand and listing
 
 **2026-12-18.** Rebuilt the brand brief, SEO head snippet, static landing page (`site/`) and root `README.md` on the

@@ -8,7 +8,7 @@ fn main() {
     if output.exists() {
         fs::remove_dir_all(output).expect("clear staged UI");
     }
-    for subdir in ["", "fonts", "picker"] {
+    for subdir in ["", "picker"] {
         let destination = output.join(subdir);
         fs::create_dir_all(&destination).expect("create staged UI directory");
         for file in fs::read_dir(ui.join(subdir)).expect("read UI files") {
