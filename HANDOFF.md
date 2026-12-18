@@ -1143,6 +1143,7 @@ no DNS change, no API token. The other Pages project on the account was not touc
 - Wrangler 4.160 tried to delegate `pages project create` to Workers and failed; wrangler 4.176 with `--force`
   created the project. The project now exists, so deploys need no `--force`. Use `wrangler@latest`.
 - The checks used a one-off script in a temp folder; there is no committed test for the live site.
+- CSS/JS are cached for a day. After changing any site .css or demo.js, bump the `?v=N` on their links in index.html, privacy.html and 404.html, or returning visitors get new HTML with old styles (broken layout).
 
 **Deploy command (preview or production).** Pages has no ignore file for direct uploads, so deploy from a clean copy
 (`.assetsignore` is a Workers feature and does nothing here). From the repo root in PowerShell:
