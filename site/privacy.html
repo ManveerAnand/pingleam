@@ -17,9 +17,9 @@
       if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
     } catch {}
   </script>
-  <link rel="stylesheet" href="/tokens.css?v=3">
-  <link rel="stylesheet" href="/site.css?v=3">
-  <link rel="stylesheet" href="/page.css?v=3">
+  <link rel="stylesheet" href="/tokens.css?v=4">
+  <link rel="stylesheet" href="/site.css?v=4">
+  <link rel="stylesheet" href="/page.css?v=4">
 </head>
 <body>
   <header class="wrap">
@@ -40,9 +40,9 @@
     <p>The Microsoft Store version uses the package’s <code>LocalState</code> folder. Uninstalling it removes that data. The desktop installer version uses <code>%APPDATA%\dev.windowtools.pingleam</code>. To clear it, unpin everything, quit PinGleam and delete that folder.</p>
 
     <h2>Updates and links</h2>
-    <p>Microsoft Store handles updates for the Store version. The desktop installer version contacts GitHub Releases at startup to check for and download updates. Neither version sends GitHub your notes or recovery data.</p>
+    <p>Microsoft Store handles updates for the Store version. The desktop installer version asks GitHub Releases whether a newer version exists when it starts and about every 12 hours while it runs. That request fetches a small version file, and GitHub sees your IP address as any website does. The installer is downloaded only if you choose <strong>Update and restart</strong>, and your pins are restored first. Nothing else leaves your PC, and neither version sends GitHub your notes or recovery data.</p>
     <p>Choosing Support opens a third-party site in your browser. Its privacy policy applies there.</p>
-    <p>For privacy questions, contact <a href="https://github.com/ManveerAnand">Manveer Anand</a> through the email on his GitHub profile.</p>
+    <p>For privacy questions, contact <a href="https://github.com/ManveerAnand">Manveer Anand</a> through the email on that GitHub profile.</p>
   </main>
   <footer class="wrap mini"><a href="/">PinGleam</a><a href="https://github.com/ManveerAnand/pingleam/blob/main/LICENSE">MIT licence</a></footer>
 </body>

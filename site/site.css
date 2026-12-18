@@ -408,11 +408,30 @@ kbd {
 /* Closing */
 footer { padding-block: clamp(72px, 10vw, 140px) 36px; border-top: 1px solid var(--rule); }
 footer .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: clamp(24px, 6vw, 96px); align-items: center; }
-footer .wrap > :not(h2, .download, .mark) { grid-column: 1 / -1; }
-footer h2, footer .download { grid-column: 1; }
-.mark { grid-column: 2; grid-row: 1 / span 2; width: clamp(120px, 17vw, 240px); height: auto; filter: drop-shadow(0 30px 30px rgb(60 20 100 / 35%)); }
-footer .download { justify-self: start; }
+footer .wrap > :not(h2, .cta, .thanks, .mark) { grid-column: 1 / -1; }
+footer h2, footer .cta, footer .thanks { grid-column: 1; }
+.mark { grid-column: 2; grid-row: 1 / span 3; width: clamp(120px, 17vw, 240px); height: auto; filter: drop-shadow(0 30px 30px rgb(60 20 100 / 35%)); }
+footer .cta { display: flex; flex-wrap: wrap; gap: 14px; justify-self: start; }
+.coffee {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 24px;
+  border-radius: 40px;
+  font-weight: 700;
+  font-size: 1.0625rem;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  border: 1.5px solid light-dark(#1d1424, #cbb9db);
+  transition: background var(--dur-fast), transform var(--dur-fast) var(--ease-out);
+}
+.coffee svg { color: var(--apricot); }
+.coffee:hover { text-decoration: none; background: light-dark(rgb(29 20 36 / 7%), rgb(203 185 219 / 12%)); transform: translateY(-1px); }
+.coffee:active { transform: none; }
+.thanks { margin-top: 18px; color: var(--ink2); font-size: .9375rem; }
 footer h2 { max-width: 14em; font-size: clamp(2.2rem, 5.4vw, 4.5rem); margin-bottom: clamp(24px, 3vw, 40px); }
+.legal nav { flex-wrap: wrap; row-gap: 0; }
 .legal { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 32px; margin-top: clamp(56px, 8vw, 112px); padding-top: 20px; border-top: 1px solid var(--rule); color: var(--ink2); font-size: .9375rem; }
 .legal nav { gap: clamp(16px, 3vw, 32px); font-size: inherit; }
 .legal p { max-width: none; }

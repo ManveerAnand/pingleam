@@ -1254,6 +1254,40 @@ Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls 
 - `Mirror::start` captures and applies the caller's `GetThreadDesktop` on the worker thread before any Win32 call so in-process hidden-desktop tests never create a window on the interactive desktop.
 - In `src-tauri/src/mirror/tests.rs`, `Fixture::snapshot` now reads `was_topmost` from the fixture's actual `GWL_EXSTYLE` instead of hardcoding `true`.
 
+## Site v3, second pass: support, FAQ, footer, social card · 2026-12-18
+
+- **Support:** the closing now has a secondary **Buy me a coffee** button next to Download (own inline SVG cup, no script or
+  image, link to `https://buymeacoffee.com/manveeranand`) and one polite line under it. The footer Support link stays.
+- **FAQ** grew from 5 to 10, in the page and in the FAQPage JSON-LD together: what you need, the SmartScreen warning,
+  which windows work, updates, uninstall. Facts checked against the code and README: installer is 3.9 MB (so "about 4 MB",
+  not 5), update check on start and every 12 h ± 15 min with a card that asks before downloading (`updates.rs`, `card.rs`),
+  elevated targets are refused (`win.rs`), exclusive full-screen is not supported (README).
+- **Footer:** © 2026 Manveer Anand, links to GitHub, Changelog, Report a bug (`issues/new/choose`), Support, Privacy,
+  Security (`SECURITY.md`), MIT licence, and "winget and Microsoft Store soon."
+- **`og.png`** regenerated at 1200 × 630 from the real hero frame (`site/media/hero-poster.webp`), solid headline, no gradient
+  text. Filename unchanged, so social caches only refresh on the platforms' schedule. `og:image:alt` updated.
+- **JSON-LD** SoftwareApplication now has `softwareVersion` 0.1.0, `license` MIT and `author`; it already had Windows 11,
+  UtilitiesApplication, price 0 and the releases `downloadUrl`. **Bump `softwareVersion` on each release.**
+- **`privacy.html`** now says the installer version checks at start and about every 12 hours, fetches only a small version
+  file, downloads only when the user chooses Update and restart, and that nothing else leaves the PC. Removed a gendered
+  pronoun. Sitemap got `lastmod`.
+- All CSS/JS links are `?v=4`. Bump it again when any of them changes.
+
+**Verified** (headless Playwright, CSP from `_headers`): axe 0, no console errors, no overflow at 1440, 390, 360, 1920 and
+768 in both themes (42 page/theme/size runs); JSON-LD parses; local Lighthouse mobile 99 ×4 (a first run read 71 while the
+machine was at 100 % CPU, so measure when quiet).
+**Live preview** (<https://preview.pingleam.pages.dev>, branch `preview`): axe 0 on `/`, `/privacy`, `/nope` at 1440 and 390
+in both themes, no console or request errors; `og.png` serves 200. Lighthouse mobile raw runs, all with accessibility 100 and
+best practices 100: 77, 83, 85 (PC at 100 % CPU, TBT 590–1090 ms), then once quiet 90, 72, 100, 100, 100, 100, 95 (TBT
+420, 2110, 60, 60, 60, 20, 270 ms). LCP 1.1–1.5 s and CLS 0 in every run, so the dips are TBT spikes from other work on the
+machine; the same code scores 99 ×4 locally. Desktop 99. SEO 69 is the preview's `noindex` only.
+
+**Not verified / open**
+- The FAQ says apps running as administrator can't be pinned. Whether PinGleam started as administrator can pin them is
+  allowed by `win.rs` but untested, so the site does not claim it.
+- GitHub links (Changelog, issues, SECURITY.md) 404 until the repo is public.
+- `security.txt`, an RSS/releases feed link and a visible version number are not added (see the report).
+
 ## Peek (hold key to see through all pins) · 2026-12-18
 
 Branch `ManveerAnand/peek`.

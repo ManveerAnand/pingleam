@@ -18,13 +18,13 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. Orchid frosted glass controls with opacity sliders and click-through toggles.">
+  <meta property="og:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. The PinGleam board pins a notes window over a presentation, with the picker outline glowing around it.">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="PinGleam – Always on Top for Windows">
   <meta name="twitter:description" content="Pin your notes above the recording preview. Adjust opacity and click through to the controls underneath.">
   <meta name="twitter:image" content="https://pingleam.manveer.live/og.png">
-  <meta name="twitter:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. Orchid frosted glass controls with opacity sliders and click-through toggles.">
+  <meta name="twitter:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. The PinGleam board pins a notes window over a presentation, with the picker outline glowing around it.">
 
   <script type="application/ld+json">
   {
@@ -36,6 +36,9 @@
     "downloadUrl": "https://github.com/ManveerAnand/pingleam/releases/latest",
     "operatingSystem": "Windows 11",
     "applicationCategory": "UtilitiesApplication",
+    "softwareVersion": "0.1.0",
+    "license": "https://opensource.org/licenses/MIT",
+    "author": { "@type": "Person", "name": "Manveer Anand", "url": "https://github.com/ManveerAnand" },
     "isAccessibleForFree": true,
     "offers": {
       "@type": "Offer",
@@ -77,10 +80,26 @@
       },
       {
         "@type": "Question",
-        "name": "What if I quit or the app crashes?",
+        "name": "What do I need?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows."
+          "text": "Windows 11, 64-bit. The installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why does Windows say “Windows protected your PC”?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "The installer is not code-signed yet, so Windows shows an unknown publisher warning. Choose More info, then Run anyway. The source is on GitHub under the MIT licence if you want to read it first. The Microsoft Store version, once listed, is signed by Microsoft."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Which windows can I pin?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed games work."
         }
       },
       {
@@ -96,7 +115,31 @@
         "name": "Do my notes leave my computer?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. PinGleam runs locally and only contacts GitHub to check for and download updates."
+          "text": "No. PinGleam runs locally and only contacts GitHub to check for updates."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does it update itself?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. The installer version checks GitHub when it starts and about twice a day after that, and asks before it installs anything. Microsoft Store copies update through the Store."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What if I quit or the app crashes?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I uninstall it?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Quit PinGleam from the tray icon, which puts every window back, then open Settings, Apps, Installed apps and remove PinGleam."
         }
       }
     ]
@@ -115,10 +158,10 @@
       if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
     } catch {}
   </script>
-  <link rel="stylesheet" href="tokens.css?v=3">
-  <link rel="stylesheet" href="controls.css?v=3">
-  <link rel="stylesheet" href="site.css?v=3">
-  <script defer src="demo.js?v=3"></script>
+  <link rel="stylesheet" href="tokens.css?v=4">
+  <link rel="stylesheet" href="controls.css?v=4">
+  <link rel="stylesheet" href="site.css?v=4">
+  <script defer src="demo.js?v=4"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -280,9 +323,14 @@
         <dl>
           <div><dt>Is it free?</dt><dd>Yes. PinGleam is free for Windows 11 and stays free. If it saves you time, you can <a href="https://buymeacoffee.com/manveeranand">buy me a coffee</a>.</dd></div>
           <div><dt>Mac or Linux?</dt><dd>Windows only for now.</dd></div>
-          <div><dt>What if I quit or the app crashes?</dt><dd>Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows.</dd></div>
+          <div><dt>What do I need?</dt><dd>Windows 11, 64-bit. The installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11.</dd></div>
+          <div><dt>Why does Windows say “Windows protected your PC”?</dt><dd>The installer is not code-signed yet, so Windows shows an unknown publisher warning. Choose <b>More info</b>, then <b>Run anyway</b>. The <a href="https://github.com/ManveerAnand/pingleam">source is on GitHub</a> under the MIT licence if you want to read it first. The Microsoft Store version, once listed, is signed by Microsoft.</dd></div>
+          <div><dt>Which windows can I pin?</dt><dd>Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed games work.</dd></div>
           <div><dt>Does Off-record hide a window from everyone?</dt><dd>No. Windows leaves it out of screen shares and recordings. Cameras and phones still see it.</dd></div>
-          <div><dt>Do my notes leave my computer?</dt><dd>No. PinGleam runs locally and only contacts GitHub to check for and download updates. <a href="privacy.html">Read the privacy policy</a>.</dd></div>
+          <div><dt>Do my notes leave my computer?</dt><dd>No. PinGleam runs locally and only contacts GitHub to check for updates. <a href="privacy.html">Read the privacy policy</a>.</dd></div>
+          <div><dt>Does it update itself?</dt><dd>Yes. The installer version checks GitHub when it starts and about twice a day after that, and asks before it installs anything. Microsoft Store copies update through the Store.</dd></div>
+          <div><dt>What if I quit or the app crashes?</dt><dd>Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows.</dd></div>
+          <div><dt>How do I uninstall it?</dt><dd>Quit PinGleam from the tray icon, which puts every window back. Then open <b>Settings</b>, <b>Apps</b>, <b>Installed apps</b> and remove PinGleam.</dd></div>
         </dl>
       </div>
     </section>
@@ -292,18 +340,28 @@
     <div class="wrap">
       <img class="mark" src="icon.svg" alt="" width="240" height="240">
       <h2 id="close">Put your notes where you can see them.</h2>
-      <a class="download" href="https://github.com/ManveerAnand/pingleam/releases/latest">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor" stroke="none"><path d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>
-        Download for Windows 11
-      </a>
+      <div class="cta">
+        <a class="download" href="https://github.com/ManveerAnand/pingleam/releases/latest">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor" stroke="none"><path d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>
+          Download for Windows 11
+        </a>
+        <a class="coffee" href="https://buymeacoffee.com/manveeranand">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 2.5v3M12 2.5v3M3 21.5h14"/></svg>
+          Buy me a coffee
+        </a>
+      </div>
+      <p class="thanks">PinGleam is free and stays free. A coffee is a thank-you, never a requirement.</p>
       <div class="legal">
         <nav aria-label="Footer">
           <a href="https://github.com/ManveerAnand/pingleam">GitHub</a>
+          <a href="https://github.com/ManveerAnand/pingleam/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/ManveerAnand/pingleam/issues/new/choose">Report a bug</a>
           <a href="https://buymeacoffee.com/manveeranand">Support</a>
           <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/ManveerAnand/pingleam/blob/main/SECURITY.md">Security</a>
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/LICENSE">MIT licence</a>
         </nav>
-        <p>winget and Microsoft Store soon.</p>
+        <p>© 2026 Manveer Anand. winget and Microsoft Store soon.</p>
       </div>
     </div>
   </footer>
