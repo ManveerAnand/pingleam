@@ -748,7 +748,7 @@ Before publication, clarify the README and site privacy copy to mention this Git
    `src-tauri/Cargo.toml` and its lockfile. Review the draft's EXE and `latest.json`, then publish as
    the latest stable release. Test both links signed out. For the next version, verify an earlier install
    offers the update, restores pins and restarts at the new version.
-4. Replace the local hash in [the WinGet draft](brand/seo/winget.yaml) with `Get-FileHash -Algorithm SHA256`
+4. Replace the local hash in [the WinGet draft](packaging/winget/) with `Get-FileHash -Algorithm SHA256`
    of the **published** EXE. Rebuilds change its hash. Confirm the licence field, validate again, then
    submit as `manifests/m/ManveerAnand/PinGleam/0.1.0/ManveerAnand.PinGleam.yaml` to microsoft/winget-pkgs.
    GitHub and WinGet are free and unsigned and may show SmartScreen. Follow the
@@ -1402,3 +1402,10 @@ a 2-week launch plan with an asset audit (flagging stale `brand/seo/winget.yaml`
 `brand/seo/microsoft-store.md` missing Peek/Remember), ready-to-use drafts (Show HN, Product Hunt, Reddit, 30s vertical
 video script, X/Bluesky/LinkedIn), and privacy-first analytics/CSP options. Research only; no accounts, posts, or
 submissions were made.
+
+## Store listing and winget prep · 2026-12-19
+
+- Store listing text (`brand/seo/microsoft-store.md`) now covers Peek and Remember.
+- winget: replaced the singleton/Freeware draft with a 3-file MIT manifest set in `packaging/winget/manifests/...`;
+  `winget validate` passed. The InstallerSha256 is a zero placeholder until the v0.1.0 release asset is published.
+- Repo topics raised to the 20-topic maximum.

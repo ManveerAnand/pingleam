@@ -16,6 +16,8 @@ Presenting slides? Pick your speaker cues with the mouse or keyboard. Turn on cl
 
 Off-record shows a live copy of your pinned window. Windows leaves this out of screen shares and recordings. Cameras and phones still see it. Capture tools that bypass Windows can still show it, so test your setup before presenting. Choose Touch to edit the original window. It appears in shares again while you edit.
 
+Need to see what is behind your notes for a second? Hold Ctrl+Alt+Shift+Space to Peek: every pin fades away and lets clicks through until you let go. Bookmark a pinned app and PinGleam remembers it, pinning it the same way the next time it opens.
+
 Manage pins from the system tray. When you finish, press Ctrl+Alt+Shift+Backspace to unpin everything. PinGleam is free and runs locally on Windows 11. No account or transcription needed.
 
 ## Keywords
@@ -38,6 +40,8 @@ Adjust each window’s opacity from 15% to 100%
 Click through notes to advance slides or press Record
 Use Off-record for a live copy excluded from supported Windows captures
 Bring the original window back to edit with Touch
+Hold a key to Peek behind every pin, then let go
+Remember an app and pin it automatically when it opens
 Manage pins from the system tray and unpin everything with one shortcut
 Choose whether to start PinGleam when you sign in
 ```
