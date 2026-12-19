@@ -292,17 +292,24 @@ pub fn flyout_escape(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let id = window.hwnd()?.0 as usize;
     window.with_webview(move |view| unsafe {
         let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
-            if let Some(args) = args {
-                let mut key = 0;
-                let mut kind = Default::default();
-                args.VirtualKey(&mut key)?;
-                args.KeyEventKind(&mut kind)?;
-                if key == VK_ESCAPE.0 as u32 && kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
-                    args.SetHandled(true)?;
-                    PostMessageW(Some(handle(id)), WM_CLOSE, WPARAM(0), LPARAM(0))?;
-                }
-            }
-            Ok(())
+            crate::diagnostics::callback(
+                "flyout-accelerator",
+                || Ok(()),
+                || {
+                    if let Some(args) = args {
+                        let mut key = 0;
+                        let mut kind = Default::default();
+                        args.VirtualKey(&mut key)?;
+                        args.KeyEventKind(&mut kind)?;
+                        if key == VK_ESCAPE.0 as u32 && kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                        {
+                            args.SetHandled(true)?;
+                            PostMessageW(Some(handle(id)), WM_CLOSE, WPARAM(0), LPARAM(0))?;
+                        }
+                    }
+                    Ok(())
+                },
+            )
         }));
         if let Err(e) = view
             .controller()

@@ -651,6 +651,14 @@ impl HostState {
 }
 
 unsafe extern "system" fn host_proc(host: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    crate::diagnostics::callback(
+        "mirror-host-proc",
+        || LRESULT(0),
+        || unsafe { host_body(host, msg, w, l) },
+    )
+}
+
+unsafe fn host_body(host: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     // Handle frame, paint, maximize bounds and close even before GWLP_USERDATA is set.
     match msg {
         WM_NCCALCSIZE => {

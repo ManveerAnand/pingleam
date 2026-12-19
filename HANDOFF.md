@@ -1611,3 +1611,50 @@ light and dark, fold and full) are in `site/shots/v5/`.
 - **Verified:** Markdown targets/heading anchors and YAML parse; new GIF budgets/full decoding and sampled frames; existing `python -B demo/verify.py`; live website/privacy/release destinations and static badges; published installer hash and updater manifest shape; `git diff --check`. No app, UI or site source changed; cargo tests were not needed for this docs-only task.
 - **Privacy:** pattern scan of worktree and all local history found no credentials or updater private key. Local-only checkpoint cache, accepted author-email metadata and historical user paths are distinguished in the audit. Current user paths use `%LOCALAPPDATA%`; no history rewrite.
 - **Next / limits:** merge documentation, review the public README and release body, replace winget's zero hash and validate before submission, wait for Store approval before adding its badge, and have the owner check BMC/remote sharing. Repo and v0.1.0 became public through the coordinator during this task. No desktop control, running app interaction, publication action or Store change by this worker.
+
+## Silent exit diagnostics and shutdown hardening · 2026-12-19
+
+**Root cause remains unproven.** [Full investigation and log guide](docs/QUIT-DIAGNOSTICS.md)
+records the evidence and limits. Ranked candidates: (1) callback panic/native fail-fast,
+supported only by the older Dec 18 dump's `0xC0000409`, parameter 7; (2) main/event-loop
+panic/reentrancy; (3) reentrant `WM_ENDSESSION`/Restart Manager bypassing Tao's Exit callback
+before its direct exit; (4) last-window destruction/WebView2 failure, less consistent with the
+retained journal because the previous normal Exit handler already restored. No Dec 19 exit
+code/dump exists. Explorer restart already re-adds the tray icon; the single-instance plugin
+exits only the newcomer. Native stack overflow/OOM/force termination remain unresolved.
+
+**Changed.** A two-file local log records start/version, clean exit/reason, panic source and
+backtrace, fatal categories, contained callback panics, WebView2 process failures, session end,
+restore result and unexpected Exit. Application-owned Win32/COM/event callbacks contain Rust
+unwinds; long-lived UI/updater mutexes recover poison. WinEvent's message pump correctly stops
+on `GetMessageW == -1` instead of dispatching stale data. Settings subclass installation now
+runs on the owning UI thread, including update cards. Confirmed session end restores immediately
+when possible, otherwise queues cleanup without deadlocking a reentrant session lock; normal
+exit restores before joining the watcher. `run_return` provides a final restoration attempt
+after a main-thread unwind/loop return. New pin changes stop during shutdown; implicit last-window
+exit is prevented so the tray stays alive. Failed restores retain the existing journal.
+
+**Read the log.** `%LOCALAPPDATA%\dev.windowtools.pingleam\logs\pingleam.log`, previous file
+`pingleam.1.log`; about 1 MiB each, UTC Unix-seconds timestamps and PID, flush/sync per record.
+Use `Get-Content "$env:LOCALAPPDATA\dev.windowtools.pingleam\logs\pingleam.log" -Tail 100`.
+No titles, other-app text/files, full paths, URLs or saved window identities are logged.
+Formatted panic payloads/arbitrary fatal details are redacted; source paths become basenames.
+No telemetry/network was added. Save both files after any disappearance.
+
+**Verified without running PinGleam.** Formatting, default and store clippy (`--locked
+--all-targets -- -D warnings`), default tests (86 passed, 8 ignored), store tests (80 passed,
+8 ignored), all UI JavaScript syntax checks and six headless UI suites passed. New regressions
+cover rotation/privacy, an actual extern-system callback panic, reentrant shutdown deferral,
+poison and restore errors. A separate no-window GUI-subsystem release probe verified durable
+panic logs for worker, main and FFI panics: guarded FFI survived; unguarded FFI failed with
+`0xC0000409`. Default hooks with valid stderr pipes did produce output (534/486 bytes for
+worker/main), so empty stderr is useful but launch-handle dependent. Repeat the probe with
+`python scripts/test-diagnostics.py D:\cargo-target\pingleam-quitfix\release\examples\diagnostic_probe.exe`.
+
+**Built, not runtime-verified.** `D:\cargo-target\pingleam-quitfix\release\pingleam.exe`,
+14,388,736 bytes, SHA-256 `115bda39b69ff97d46075b526e5222f410907df3a9dee23735a27a03e092fa55`.
+No visible desktop automation, application launch, ignored application smoke tests, installer,
+replacement, force-stop, push or merge. The owner's PID 38820/PinGleamTest was never touched.
+Owner-controlled long-duration use, live WebView2 failure, actual session/logoff/Restart Manager
+and Explorer restart are next. A force-kill, native fail-fast, power loss or OS termination
+before deferred cleanup still relies on crash-restore at the next launch.

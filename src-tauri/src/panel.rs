@@ -15,8 +15,8 @@ use windows::{
                 DefSubclassProc, RemoveWindowSubclass, SHRegGetBoolUSValueW, SetWindowSubclass,
             },
             WindowsAndMessaging::{
-                SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, WM_NCDESTROY, WM_SETTINGCHANGE,
-                WM_THEMECHANGED,
+                SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, WM_ENDSESSION, WM_NCDESTROY,
+                WM_SETTINGCHANGE, WM_THEMECHANGED,
             },
         },
     },
@@ -133,20 +133,55 @@ fn refresh_material(window: &Window) {
 }
 
 pub fn watch_settings(window: &WebviewWindow) -> tauri::Result<()> {
-    let hwnd = window.hwnd()?;
-    let data = Box::into_raw(Box::new(window.as_ref().window().clone())) as usize;
-    let ok = unsafe {
-        SetWindowSubclass(hwnd, Some(settings_proc), SETTINGS_SUBCLASS_ID, data).as_bool()
-    };
-    if !ok {
-        unsafe {
-            drop(Box::from_raw(data as *mut Window));
-        }
-    }
-    Ok(())
+    let hwnd = window.hwnd()?.0 as usize;
+    let owned = window.as_ref().window().clone();
+    // SetWindowSubclass cannot subclass across threads. Update cards are built
+    // on a worker; with_webview dispatches installation onto the owning UI thread.
+    window.with_webview(move |_| {
+        crate::diagnostics::callback(
+            "install-settings-subclass",
+            || (),
+            || {
+                let data = Box::into_raw(Box::new(owned)) as usize;
+                let ok = unsafe {
+                    SetWindowSubclass(
+                        win::handle(hwnd),
+                        Some(settings_proc),
+                        SETTINGS_SUBCLASS_ID,
+                        data,
+                    )
+                    .as_bool()
+                };
+                if !ok {
+                    unsafe {
+                        drop(Box::from_raw(data as *mut Window));
+                    }
+                    crate::diagnostics::record(
+                        "settings-subclass-unavailable",
+                        "session/material hooks unavailable",
+                    );
+                }
+            },
+        );
+    })
 }
 
 unsafe extern "system" fn settings_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    crate::diagnostics::callback(
+        "settings-proc",
+        || LRESULT(0),
+        || unsafe { settings_body(hwnd, msg, wparam, lparam, id, data) },
+    )
+}
+
+unsafe fn settings_body(
     hwnd: HWND,
     msg: u32,
     wparam: WPARAM,
@@ -163,6 +198,19 @@ unsafe extern "system" fn settings_proc(
             return DefSubclassProc(hwnd, msg, wparam, lparam);
         }
     }
+    if msg == WM_ENDSESSION && data != 0 {
+        crate::diagnostics::record(
+            "session-end",
+            &format!("confirmed={} flags={:#x}", wparam.0 != 0, lparam.0),
+        );
+        if wparam.0 != 0 {
+            let window = unsafe { &*(data as *const Window) }.clone();
+            crate::shell::session_end(window.app_handle());
+            // Tao calls process::exit from its WM_ENDSESSION handler. Route through
+            // our exit handler instead, even when this message arrives reentrantly.
+            return LRESULT(0);
+        }
+    }
     if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED) && data != 0 {
         let area = if msg == WM_SETTINGCHANGE && wparam.0 == 0 && lparam.0 != 0 {
             unsafe { PCWSTR(lparam.0 as *const u16).to_string().ok() }
@@ -170,8 +218,8 @@ unsafe extern "system" fn settings_proc(
             None
         };
         if should_refresh_material(msg, wparam.0, area.as_deref()) {
-            let window = unsafe { &*(data as *const Window) };
-            refresh_material(window);
+            let window = unsafe { &*(data as *const Window) }.clone();
+            refresh_material(&window);
         }
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
@@ -200,7 +248,7 @@ pub fn fit_panel(window: Window, content: u32) -> tauri::Result<()> {
         }
         "flyout" => {
             panels.flyout.store(content, Ordering::Relaxed);
-            let tray = *panels.tray.lock().unwrap();
+            let tray = *panels.tray.lock().unwrap_or_else(|e| e.into_inner());
             if let Some((rect, cursor)) = tray
                 && window.is_visible()?
             {
@@ -244,7 +292,7 @@ pub fn place_flyout(
     cursor: PhysicalPosition<f64>,
 ) -> tauri::Result<()> {
     let panels = window.state::<Panels>();
-    *panels.tray.lock().unwrap() = Some((rect, cursor));
+    *panels.tray.lock().unwrap_or_else(|e| e.into_inner()) = Some((rect, cursor));
     place_tray_panel(
         window,
         rect,
