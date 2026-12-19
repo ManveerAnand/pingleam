@@ -1355,3 +1355,41 @@ Merged `origin/main` (`50c0a8d`, site v3 second pass) and `ManveerAnand/remember
 - `cargo test --locked --features store` — **63 passed, 0 failed, 8 ignored** (58 bin + 4 smoke helpers + 1 updater).
 - `cargo test --locked --test smoke -- --ignored --nocapture` — compiled all 6 smoke tests cleanly and skipped safely while `PinGleam.exe` (pid 29724) is running.
 - UI & site checks (`NODE_PATH=$env:LOCALAPPDATA\Temp\pg-uitest\node_modules`): `node --check ui/app.js ui/dev-mock.js`, `ui/tests/panels.cjs`, `ui/tests/a11y.cjs`, `ui/tests/update-card.cjs`, `ui/tests/remember.cjs`, and Playwright + axe on `site/index.html` (dark/light × 1440/390, 0 axe violations, 0 overflow, 8 hotkeys, 10 FAQs, Peek + Remember in JSON-LD).
+
+## Site v4 polish · 2026-12-19
+
+Kept the v3 layout and section order, Orchid themes, local fonts, original recordings and product claims.
+The monitor, Try-it desk and hotkey plate now have layered edges and shadows. The eight shortcuts fit two
+desktop rows or four phone rows. All ten FAQ answers use native disclosures. The demo notes accept keyboard
+input, and the coffee button and footer links have clearer spacing. All three pages use CSS and JS revision
+`?v=5`. The inline theme script and strict CSP in `_headers` are unchanged.
+
+The hero starts after the headline and monitor settle. Off-record waits for Play. Reduced motion skips the
+entrance and autoplay. Phones stack the two views of one recording, drawing the received half into a canvas
+on each decoded frame. A delayed script exposed a layout shift on the first preview. CSS now reserves the
+stacked space before the script loads. See [framing notes](site/README.md#how-the-clips-are-framed) when
+replacing either recording.
+
+**Verified**
+
+- [Preview branch](https://preview.pingleam.pages.dev) and [fixed deployment](https://33983248.pingleam.pages.dev).
+  The branch served byte-identical home HTML, site CSS and demo JS. Only public files were uploaded. No push,
+  production deploy or DNS changes. Wrangler's local cache was removed.
+- Headless Playwright with the real CSP, locally and on the preview, covered 60 cases each. Tested home,
+  privacy and a missing URL at 360, 390, 768, 1440 and 1920 px, both themes, default and reduced motion.
+  Zero axe violations, unexpected console errors, CSP violations or horizontal overflow. Maximum CLS was
+  0.00026 locally and 0.00536 on preview. The missing URL returned the expected 404. Four extra delayed
+  phone loads on preview had zero layout shifts.
+- Local Lighthouse 13.9 mobile performance was 99 twice, LCP 1.8 s, CLS 0, TBT 0 and 50 ms.
+  Local interaction checks at 360, 390 and 1440 in both themes covered theme switching, video controls,
+  pinning, slider limits, click-through, slide advance and keyboard opening of all ten FAQs. Open answers
+  passed axe. Also checked switching to reduced motion during playback.
+- [16 lossless captures](site/shots/v4/) include before and after, full page and first screen at 390 and 1440
+  in both themes. The after shots pause the hero around 2.6 s.
+- JS syntax and all four headless UI test scripts passed. The first Rust build reported unresolved Windows
+  imports. Retrying `cargo test --locked` from `src-tauri/` passed 69 tests with 8 ignored. No app changes.
+
+**Not verified**
+
+Safari, Firefox and physical touch devices were not run. Browsers without video frame callbacks keep the
+side-by-side comparison. External download and support destinations were outside this pass.

@@ -109,7 +109,7 @@
         "name": "Does Off-record hide a window from everyone?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Windows leaves it out of screen shares and recordings. Cameras and phones still see it."
+          "text": "No. Windows leaves this out of screen shares and recordings. Cameras and phones still see it."
         }
       },
       {
@@ -160,10 +160,10 @@
       if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
     } catch {}
   </script>
-  <link rel="stylesheet" href="tokens.css?v=4">
-  <link rel="stylesheet" href="controls.css?v=4">
-  <link rel="stylesheet" href="site.css?v=4">
-  <script defer src="demo.js?v=4"></script>
+  <link rel="stylesheet" href="tokens.css?v=5">
+  <link rel="stylesheet" href="controls.css?v=5">
+  <link rel="stylesheet" href="site.css?v=5">
+  <script defer src="demo.js?v=5"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -202,7 +202,7 @@
             <video muted loop playsinline controls preload="none" width="1440" height="794" poster="media/hero-poster.webp" aria-label="PinGleam pins a notes window, fades it, clicks through it and turns on Off-record">
               <source src="media/hero.mp4" type="video/mp4">
             </video>
-            <button class="toggle" type="button" aria-label="Pause hero video" hidden>
+            <button class="toggle paused" type="button" aria-label="Play hero video" hidden>
               <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
               <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
             </button>
@@ -236,14 +236,14 @@
           </button>
 
           <div class="notes">
-            <div class="paper">
-              <div class="bar">
+            <button class="paper" type="button">
+              <span class="bar">
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M5 2h14a2 2 0 0 1 2 2v11l-7 7H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM14 22v-7h7M8 8h8m-8 4h4"/></svg>
                 Speaker notes
                 <svg class="pin" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><path d="M15 3l6 6m-7-5-6 6-4 1 9 9 1-4 6-6M8.5 15.5 3 21"/></svg>
-              </div>
-              <p id="line">For a moment, the air cools and the birds go quiet.</p>
-            </div>
+              </span>
+              <span id="line">For a moment, the air cools and the birds go quiet.</span>
+            </button>
             <div id="frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           </div>
 
@@ -279,15 +279,18 @@
       </div>
     </section>
 
-    <section id="off-record" class="band" aria-labelledby="off">
+    <section id="off-record" class="band can-stack" aria-labelledby="off">
       <div class="wrap">
         <h2 id="off"><span class="sr-only">Off-record: </span><span>Your screen</span><span class="sr-only">, and </span><span>What the meeting receives</span></h2>
         <figure class="monitor">
           <div class="shot shot-off">
-            <video muted loop playsinline controls preload="none" width="1440" height="714" poster="media/off-record-meeting-poster.webp" aria-label="Side by side: notes visible on your screen, absent from what the meeting receives">
-              <source src="media/off-record-meeting.mp4" type="video/mp4">
-            </video>
-            <button class="toggle" type="button" aria-label="Pause Off-record video" hidden>
+            <div class="screen">
+              <video muted loop playsinline controls preload="none" width="1440" height="714" poster="media/off-record-meeting-poster.webp" aria-label="Notes visible on your screen, absent from what the meeting receives">
+                <source src="media/off-record-meeting.mp4" type="video/mp4">
+              </video>
+            </div>
+            <canvas width="720" height="636" aria-hidden="true"></canvas>
+            <button class="toggle paused" type="button" aria-label="Play Off-record video" hidden>
               <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
               <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
             </button>
@@ -320,20 +323,50 @@
     </section>
 
     <section id="faq" class="faq" aria-labelledby="questions">
-      <div class="wrap narrow">
+      <div class="wrap">
         <h2 id="questions">Questions</h2>
-        <dl>
-          <div><dt>Is it free?</dt><dd>Yes. PinGleam is free for Windows 11 and stays free. If it saves you time, you can <a href="https://buymeacoffee.com/manveeranand">buy me a coffee</a>.</dd></div>
-          <div><dt>Mac or Linux?</dt><dd>Windows only for now.</dd></div>
-          <div><dt>What do I need?</dt><dd>Windows 11, 64-bit. The installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11.</dd></div>
-          <div><dt>Why does Windows say “Windows protected your PC”?</dt><dd>The installer is not code-signed yet, so Windows shows an unknown publisher warning. Choose <b>More info</b>, then <b>Run anyway</b>. The <a href="https://github.com/ManveerAnand/pingleam">source is on GitHub</a> under the MIT licence if you want to read it first. The Microsoft Store version, once listed, is signed by Microsoft.</dd></div>
-          <div><dt>Which windows can I pin?</dt><dd>Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed games work.</dd></div>
-          <div><dt>Does Off-record hide a window from everyone?</dt><dd>No. Windows leaves it out of screen shares and recordings. Cameras and phones still see it.</dd></div>
-          <div><dt>Do my notes leave my computer?</dt><dd>No. PinGleam runs locally and only contacts GitHub to check for updates. <a href="privacy.html">Read the privacy policy</a>.</dd></div>
-          <div><dt>Does it update itself?</dt><dd>Yes. The installer version checks GitHub when it starts and about twice a day after that, and asks before it installs anything. Microsoft Store copies update through the Store.</dd></div>
-          <div><dt>What if I quit or the app crashes?</dt><dd>Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows.</dd></div>
-          <div><dt>How do I uninstall it?</dt><dd>Quit PinGleam from the tray icon, which puts every window back. Then open <b>Settings</b>, <b>Apps</b>, <b>Installed apps</b> and remove PinGleam.</dd></div>
-        </dl>
+        <div class="answers">
+          <details>
+            <summary>Is it free?</summary>
+            <p>Yes. PinGleam is free for Windows 11 and stays free. If it saves you time, you can <a href="https://buymeacoffee.com/manveeranand">buy me a coffee</a>.</p>
+          </details>
+          <details>
+            <summary>Mac or Linux?</summary>
+            <p>Windows only for now.</p>
+          </details>
+          <details>
+            <summary>What do I need?</summary>
+            <p>Windows 11, 64-bit. The installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11.</p>
+          </details>
+          <details>
+            <summary>Why does Windows say “Windows protected your PC”?</summary>
+            <p>The installer is not code-signed yet, so Windows shows an unknown publisher warning. Choose <b>More info</b>, then <b>Run anyway</b>. The <a href="https://github.com/ManveerAnand/pingleam">source is on GitHub</a> under the MIT licence if you want to read it first. The Microsoft Store version, once listed, is signed by Microsoft.</p>
+          </details>
+          <details>
+            <summary>Which windows can I pin?</summary>
+            <p>Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed games work.</p>
+          </details>
+          <details>
+            <summary>Does Off-record hide a window from everyone?</summary>
+            <p>No. Windows leaves this out of screen shares and recordings. Cameras and phones still see it.</p>
+          </details>
+          <details>
+            <summary>Do my notes leave my computer?</summary>
+            <p>No. PinGleam runs locally and only contacts GitHub to check for updates. <a href="privacy.html">Read the privacy policy</a>.</p>
+          </details>
+          <details>
+            <summary>Does it update itself?</summary>
+            <p>Yes. The installer version checks GitHub when it starts and about twice a day after that, and asks before it installs anything. Microsoft Store copies update through the Store.</p>
+          </details>
+          <details>
+            <summary>What if I quit or the app crashes?</summary>
+            <p>Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows.</p>
+          </details>
+          <details>
+            <summary>How do I uninstall it?</summary>
+            <p>Quit PinGleam from the tray icon, which puts every window back. Then open <b>Settings</b>, <b>Apps</b>, <b>Installed apps</b> and remove PinGleam.</p>
+          </details>
+        </div>
       </div>
     </section>
   </main>
@@ -363,7 +396,7 @@
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/SECURITY.md">Security</a>
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/LICENSE">MIT licence</a>
         </nav>
-        <p>© 2026 Manveer Anand. winget and Microsoft Store soon.</p>
+        <p>© 2026 Manveer Anand. <span>winget and Microsoft Store soon.</span></p>
       </div>
     </div>
   </footer>

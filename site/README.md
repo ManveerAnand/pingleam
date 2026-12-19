@@ -12,14 +12,14 @@ The hero and Off-record clips live in `site/media/` and come from the shared `me
 
 ## Try the demo
 
-- The video clips autoplay muted and loop only while on screen, after the page has loaded. A small round button in the bottom-right corner of each clip pauses and resumes it. With reduced motion they stay on the poster with native controls.
+- The muted hero starts when its monitor settles. Off-record waits for Play. Both clips pause when they leave the screen, and each has a Play/Pause button. Reduced motion skips the entrance and leaves both posters still until you press Play.
 - Select **Pin** or press **P** with focus in the demo to replay the picker outline. In the Windows app, the pin shortcut includes Ctrl, Alt and Shift.
 - Drag the opacity slider or use the arrow keys. Only the notes fade, from 100% down to 15%.
 - Click the notes, turn on **Click-through**, then click the same spot. The slide and speaker line advance together. Keyboard users can press Enter or Space on the slide button.
 
 ## How the clips are framed
 
-Each clip sits in a `.shot` frame whose aspect ratio is the crop, not the file. The crop is four numbers in source pixels in `site.css` (`--cx --cy --cw --ch`, source width `--sw`), so the video is sized and offset inside an `overflow: hidden` frame and no letterbox band can appear. `.shot-hero` crops the 1440 × 794 take to the app on desktop and to the notes window below 640 px. `.shot-off` drops the 78 px label strip baked into the Off-record clip, because the page sets those two labels as the section headline. If you re-record, update the numbers.
+The crop uses four numbers in source pixels in `site.css` (`--cx --cy --cw --ch`, source width `--sw`). The hero shows the app on desktop and the notes window at 640 px and below. Off-record drops the recording’s 78 px label strip. On phones with `requestVideoFrameCallback`, CSS shows the left half and `demo.js` draws the right half of each frame on a canvas underneath. The canvas uses the right half of the same poster before playback. Other browsers keep the side-by-side comparison. If you re-record, check the crop values in both files and the canvas dimensions in `index.html`.
 
 ## Keeping it in sync
 
@@ -28,7 +28,11 @@ Each clip sits in a `.shot` frame whose aspect ratio is the crop, not the file. 
 - Update the FAQ and its JSON-LD together. The software metadata and download link target Windows 11 and GitHub Releases. The canonical URL, social card, sitemap and robots file use [pingleam.manveer.live](https://pingleam.manveer.live/).
 - There are no inline styles. The only inline code is the theme script in the `<head>` of the three pages, and its hash is in `_headers`. If that script changes, recompute the hash.
 
-## Playwright captures (v3)
+## Playwright captures
+
+[The polish pass](shots/v4/) includes before and after captures at 1440 × 900 and 390 × 844, in light and dark. Files ending in `-fold.webp` show the first screen and `-full.webp` show the whole page. The after captures pause the hero around 2.6 seconds, when the controls appear.
+
+### Earlier v3 captures
 
 Before and after, in `shots/v3/`: [before dark](shots/v3/before-1440-dark-full.webp) · [before light](shots/v3/before-1440-light-full.webp) · [before mobile](shots/v3/before-390-full.webp)
 

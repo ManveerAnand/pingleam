@@ -73,6 +73,7 @@
     find('#mode').textContent = on ? 'On' : 'Off';
     find('.pinned-card').classList.toggle('is-ghost', on);
     notes.classList.toggle('through', on);
+    find('.paper').disabled = on;
     announce(on ? 'Click through the notes to advance' : 'Clicks stop at the notes');
   });
   notes.addEventListener('click', () => announce('Turn on click-through to advance here'));
@@ -84,26 +85,60 @@
     announce('');
   });
 
-  // Clips play only while visible, never with reduced motion. Without JS or with
-  // reduced motion the poster and the native controls remain.
+  // The mobile comparison stacks the two halves of one recording. Copy the
+  // received view from the same decoded frame, so it can't drift out of sync.
+  const meeting = find('.shot-off video');
+  const received = find('.shot-off canvas');
+  const phone = matchMedia('(max-width: 640px)');
+  let nextFrame = 0;
+  function followMeeting() {
+    if (nextFrame) meeting.cancelVideoFrameCallback(nextFrame);
+    if (!phone.matches || meeting.readyState < 2) return;
+    received.getContext('2d').drawImage(meeting, 720, 78, 720, 636, 0, 0, 720, 636);
+    if (!meeting.paused) nextFrame = meeting.requestVideoFrameCallback(followMeeting);
+  }
+  if (meeting.requestVideoFrameCallback) {
+    meeting.addEventListener('playing', followMeeting);
+    phone.addEventListener('change', followMeeting);
+  } else {
+    find('.band').classList.remove('can-stack');
+  }
+
+  // Only the hero starts on its own, once the monitor has settled. A user's
+  // choice during the entrance takes precedence over the automatic start.
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   document.querySelectorAll('.shot').forEach(clip => {
     const video = clip.querySelector('video');
     const toggle = clip.querySelector('.toggle');
-    let paused = still.matches;
-    if (paused) return;
+    const label = toggle.getAttribute('aria-label');
+    let autoplay = clip.classList.contains('shot-hero') && !still.matches;
     video.controls = false;
     toggle.hidden = false;
-    // Start well after load so decoding never competes with the first paint or input.
-    addEventListener('load', () => setTimeout(() => new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && !paused) video.play().catch(() => {});
-      else video.pause();
-    }).observe(video), 3000));
+
+    function syncButton() {
+      toggle.classList.toggle('paused', video.paused);
+      toggle.setAttribute('aria-label', video.paused ? label : label.replace('Play', 'Pause'));
+    }
+    function play() {
+      video.play().catch(syncButton);
+    }
+    video.addEventListener('play', syncButton);
+    video.addEventListener('pause', syncButton);
     toggle.addEventListener('click', () => {
-      paused = !paused;
-      if (paused) video.pause(); else video.play().catch(() => {});
-      toggle.classList.toggle('paused', paused);
-      toggle.setAttribute('aria-label', toggle.getAttribute('aria-label').replace(paused ? 'Pause' : 'Play', paused ? 'Play' : 'Pause'));
+      autoplay = false;
+      if (video.paused) play(); else video.pause();
+    });
+    still.addEventListener('change', () => {
+      autoplay = false;
+      if (still.matches) video.pause();
+    });
+    new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) video.pause();
+    }).observe(clip);
+    if (autoplay) addEventListener('load', async () => {
+      await Promise.allSettled(clip.parentElement.getAnimations().map(a => a.finished));
+      const bounds = clip.getBoundingClientRect();
+      if (autoplay && bounds.bottom > 0 && bounds.top < innerHeight) play();
     });
   });
 })();
