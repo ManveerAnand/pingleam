@@ -78,10 +78,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: roun
 
 /* Header */
 header { display: flex; align-items: center; justify-content: space-between; padding-block: 18px; border-bottom: 1px solid var(--rule); }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 1.45rem; font-weight: 700; letter-spacing: -.045em; }
+.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 1.45rem; font-weight: 700; letter-spacing: -.045em; }
 .brand:hover { color: var(--orchid); text-decoration: none; }
 nav { display: flex; align-items: center; gap: clamp(16px, 2.6vw, 36px); color: var(--ink2); font-weight: 600; font-size: .95rem; }
-nav a { display: flex; align-items: center; min-height: 44px; }
+nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
 nav a:hover { color: var(--orchid); }
 #theme {
   width: 44px;
@@ -184,8 +184,9 @@ h1 { font-size: max(2rem, 5.85cqi); line-height: 1.04; letter-spacing: -.042em; 
 }
 .shot-hero { --sw: 1280; --cx: 0; --cy: 0; --cw: 1280; --ch: 720; }
 .shot-off { --sw: 1280; --cx: 0; --cy: 0; --cw: 1280; --ch: 636; }
+.shot-trailer video { height: 100%; object-fit: contain; }
 .shot-trailer { --sw: 1920; --cx: 0; --cy: 0; --cw: 1920; --ch: 1080; }
-.toggle {
+.toggle, .sound {
   position: absolute;
   right: 12px;
   bottom: 12px;
@@ -203,9 +204,15 @@ h1 { font-size: max(2rem, 5.85cqi); line-height: 1.04; letter-spacing: -.042em; 
   opacity: .92;
   transition: opacity var(--dur-fast), transform var(--dur-fast) var(--ease-spring);
 }
-.toggle:hover, .toggle:focus-visible, .shot:hover .toggle { opacity: 1; }
-.toggle:hover { transform: scale(1.06); }
-.toggle:focus-visible { outline-color: #ffb24d; outline-offset: 2px; }
+.toggle:hover, .toggle:focus-visible, .sound:hover, .sound:focus-visible, .shot:hover .toggle { opacity: 1; }
+.toggle:hover, .sound:hover { transform: scale(1.06); }
+.toggle:focus-visible, .sound:focus-visible { outline-color: #ffb24d; outline-offset: 2px; }
+.sound .i-on, .sound.on .i-off { display: none; }
+.sound.on .i-on { display: block; }
+.sound[hidden] { display: none; }
+/* Top corners on the trailer: the burned-in captions run along the bottom. */
+.shot-trailer .toggle { right: auto; left: 12px; top: 12px; bottom: auto; }
+.shot-trailer .sound { top: 12px; bottom: auto; }
 .toggle .i-play, .toggle.paused .i-pause { display: none; }
 .toggle.paused .i-play { display: block; fill: currentColor; }
 .toggle[hidden] { display: none; }
@@ -218,7 +225,7 @@ h1 { font-size: max(2rem, 5.85cqi); line-height: 1.04; letter-spacing: -.042em; 
 }
 
 /* Trailer: the same glass monitor as the clips, one calm 16:9 player below the hero. */
-.trailer { padding-top: var(--space); }
+section.trailer { padding-top: var(--space); }
 .trailer .monitor { width: min(100%, 960px); margin-inline: auto; }
 
 /* Try it: a centred desk with the demo on it. */
@@ -396,7 +403,7 @@ h1 { font-size: max(2rem, 5.85cqi); line-height: 1.04; letter-spacing: -.042em; 
 }
 .card-top button:hover, .card-top button:focus-visible { color: var(--orchid); }
 #mode { min-width: 3ch; text-align: left; }
-.opacity-slider { height: 40px; }
+.opacity-slider { height: 44px; }
 .opacity-value { font-size: 13px; }
 .opacity-slider::-moz-range-track { height: 7px; border-radius: 7px; background: var(--track-bg); }
 .opacity-slider::-moz-range-progress { height: 7px; border-radius: 7px; background: var(--accent-grad); }
@@ -563,14 +570,18 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
   .download { font-size: 1rem; padding-inline: 20px; }
 }
 @media (max-width: 720px) {
-  #top header nav a:not(.github):not([href="#try"]) { display: none; }
+  #top header { position: relative; flex-wrap: wrap; padding-block: 8px 0; }
+  #top .brand { flex: 1 0 100%; min-height: 44px; padding-right: 56px; }
+  #top header nav { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  #top header nav a { justify-content: center; }
+  #top header nav .github { display: none; }
+  #top #theme { position: absolute; top: 8px; right: 0; }
   footer .wrap { grid-template-columns: 1fr; }
   .mark { grid-column: 1; grid-row: 1; width: 76px; margin-bottom: 18px; }
   .keyboard dl div, .keyboard dl .wide { grid-template-columns: 1fr; row-gap: 14px; align-items: start; }
-  .keyboard dt { grid-column: 1; grid-row: 2; font-size: .9375rem; text-align: center; text-wrap: balance; }
+  .keyboard dt { grid-column: 1; grid-row: 2; align-self: start; font-size: .9375rem; text-align: center; text-wrap: balance; }
 }
 @media (max-width: 640px) {
-  header { padding-block: 12px; }
   .brand { font-size: 1.2rem; gap: 7px; }
   .brand img { width: 34px; height: 34px; }
   header nav { font-size: .875rem; }
@@ -661,6 +672,16 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
   .card-top { gap: 4px; }
   #line { padding: 10px; }
   .hold { gap: 5px; }
+}
+/* Landscape phones: headline beside the promise, and the clips sized to fit the screen height. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .hero-copy { grid-template-columns: 1.3fr 1fr; gap: 5%; padding-block: 20px 24px; }
+  .hero-copy h1 { font-size: clamp(1.75rem, 4.4cqi, 2.6rem); }
+  .hero-aside { grid-template-columns: 1fr; }
+  .hero-aside p { grid-row: auto; font-size: 1rem; }
+  .hero-aside small { justify-self: start; }
+  .stage .monitor, .trailer .monitor { width: min(100% - 2 * var(--gutter), calc((100svh - 40px) * 16 / 9)); }
+  section.trailer { padding-top: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

@@ -188,10 +188,10 @@
       if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
     } catch {}
   </script>
-  <link rel="stylesheet" href="tokens.css?v=6">
-  <link rel="stylesheet" href="controls.css?v=6">
-  <link rel="stylesheet" href="site.css?v=6">
-  <script defer src="demo.js?v=6"></script>
+  <link rel="stylesheet" href="tokens.css?v=7">
+  <link rel="stylesheet" href="controls.css?v=7">
+  <link rel="stylesheet" href="site.css?v=7">
+  <script defer src="demo.js?v=7"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -227,12 +227,12 @@
       <div class="stage">
         <figure class="wrap monitor">
           <div class="shot shot-hero">
-            <video muted loop playsinline controls preload="none" width="1280" height="720" poster="media/pin-fade-click-poster.webp" aria-label="PinGleam pins a notes window, fades it, clicks through it and turns on Off-record">
+            <video muted loop playsinline preload="metadata" width="1280" height="720" poster="media/pin-fade-click-poster.webp" aria-label="PinGleam pins a notes window, fades it, clicks through it and turns on Off-record">
               <source src="media/pin-fade-click.mp4" type="video/mp4">
             </video>
             <button class="toggle paused" type="button" aria-label="Play hero video" hidden>
-              <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
               <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
+              <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
             </button>
           </div>
         </figure>
@@ -246,10 +246,17 @@
         </div>
         <figure class="monitor">
           <div class="shot shot-trailer">
-            <video class="trailer" controls playsinline preload="none" width="1920" height="1080" poster="media/trailer-poster.webp" aria-label="PinGleam trailer, one minute, with captions">
-              <source src="media/trailer-720.mp4" type="video/mp4" media="(max-width: 720px)">
-              <source src="media/trailer.mp4" type="video/mp4">
+            <video muted loop playsinline preload="none" width="1920" height="1080" poster="media/trailer-poster.webp" aria-label="PinGleam trailer, one minute, with captions">
+              <source src="media/trailer-720.mp4" type="video/mp4">
             </video>
+            <button class="toggle paused" type="button" aria-label="Play trailer" hidden>
+              <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
+              <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+            </button>
+            <button class="sound" type="button" aria-label="Turn sound on" hidden>
+              <svg class="i-off" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9.5l5 5m0-5-5 5"/></svg>
+              <svg class="i-on" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9a4 4 0 0 1 0 6m2.5-9a8 8 0 0 1 0 12"/></svg>
+            </button>
           </div>
         </figure>
       </div>
@@ -329,14 +336,14 @@
         <figure class="monitor">
           <div class="shot shot-off">
             <div class="screen">
-              <video muted loop playsinline controls preload="none" width="1280" height="636" poster="media/off-record-poster.webp" aria-label="Notes visible on your screen, absent from what the recording sees">
+              <video muted loop playsinline preload="none" width="1280" height="636" poster="media/off-record-poster.webp" aria-label="Notes visible on your screen, absent from what the recording sees">
                 <source src="media/off-record.mp4" type="video/mp4">
               </video>
             </div>
             <canvas width="640" height="636" aria-hidden="true"></canvas>
             <button class="toggle paused" type="button" aria-label="Play Off-record video" hidden>
-              <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
               <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
+              <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
             </button>
           </div>
         </figure>

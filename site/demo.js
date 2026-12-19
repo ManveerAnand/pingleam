@@ -104,46 +104,51 @@
     find('.band').classList.remove('can-stack');
   }
 
-  // Playing the trailer pauses the muted loops. It never starts on its own.
-  find('video.trailer').addEventListener('play', () => {
-    document.querySelectorAll('.shot-hero video, .shot-off video').forEach(video => video.pause());
-  });
-
-  // Only the hero starts on its own, once the monitor has settled. A user's
-  // choice during the entrance takes precedence over the automatic start.
+  // Every clip starts muted when it scrolls into view and pauses when it leaves,
+  // to save battery and data. The HTML has muted and playsinline (iOS needs both) but not
+  // autoplay, which ignores reduced motion and fetches video before it is seen. Reduced motion skips the autostart: the poster stays
+  // and a play button (hidden for everyone else) starts it. Sound is never automatic.
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  document.querySelectorAll('.shot-hero, .shot-off').forEach(clip => {
+  document.querySelectorAll('.shot-hero, .shot-off, .shot-trailer').forEach(clip => {
     const video = clip.querySelector('video');
     const toggle = clip.querySelector('.toggle');
+    const sound = clip.querySelector('.sound');
     const label = toggle.getAttribute('aria-label');
-    let autoplay = clip.classList.contains('shot-hero') && !still.matches;
-    video.controls = false;
-    toggle.hidden = false;
+    // The HTML names the 720p file, which is what phones download. A frame over 720 px wide gets 1080p.
+    if (sound && clip.clientWidth > 720 && !navigator.connection?.saveData) video.src = 'media/trailer.mp4';
 
     function syncButton() {
       toggle.classList.toggle('paused', video.paused);
       toggle.setAttribute('aria-label', video.paused ? label : label.replace('Play', 'Pause'));
     }
+    function setSound(on) {
+      video.muted = !on;
+      sound.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
+      sound.classList.toggle('on', on);
+    }
     function play() {
-      video.play().catch(syncButton);
+      video.play().catch(() => { toggle.hidden = false; }); // autoplay refused (low-power mode): offer a tap
+    }
+    function syncMotion() {
+      toggle.hidden = !still.matches;
+      if (still.matches) video.pause();
     }
     video.addEventListener('play', syncButton);
     video.addEventListener('pause', syncButton);
-    toggle.addEventListener('click', () => {
-      autoplay = false;
-      if (video.paused) play(); else video.pause();
-    });
-    still.addEventListener('change', () => {
-      autoplay = false;
-      if (still.matches) video.pause();
-    });
+    toggle.addEventListener('click', () => (video.paused ? play() : video.pause()));
+    still.addEventListener('change', syncMotion);
+    syncMotion();
+    if (sound) {
+      sound.hidden = false;
+      sound.addEventListener('click', () => setSound(video.muted));
+    }
     new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) video.pause();
-    }).observe(clip);
-    if (autoplay) addEventListener('load', async () => {
-      await Promise.allSettled(clip.parentElement.getAnimations().map(a => a.finished));
-      const bounds = clip.getBoundingClientRect();
-      if (autoplay && bounds.bottom > 0 && bounds.top < innerHeight) play();
-    });
+      if (entry.isIntersecting) {
+        if (!still.matches) play();
+      } else {
+        video.pause();
+        if (sound) setSound(false);
+      }
+    }, { threshold: .2 }).observe(clip);
   });
 })();
