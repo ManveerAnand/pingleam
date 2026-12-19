@@ -1,0 +1,20 @@
+{
+  "name": "pingleam-motion",
+  "version": "1.0.0",
+  "description": "Motion-graphics trailer for PinGleam (Remotion). Footage stays outside the repo.",
+  "scripts": {
+    "build": "python build.py",
+    "frames": "node frames.mjs",
+    "studio": "remotion studio src/index.ts --public-dir D:/PinGleamFootage/motion/work/public"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@remotion/cli": "^4.0.550",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.550",
+    "@remotion/bundler": "^4.0.550",
+    "@remotion/renderer": "^4.0.550"
+  },
+  "private": true
+}

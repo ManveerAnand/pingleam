@@ -1558,3 +1558,9 @@ Both artifacts were verified on disk. This build step did not install, launch, u
 
 - **Verified** — `node demo/edit/edit.cjs` cuts the approved files into `D:\PinGleamFootage\edit\`. The [edit report](docs/video/EDIT-REPORT.md) lists the silent 55.4 s trailer, 30 s vertical short, four MP4/GIF pairs, seven stills, poster and review sheets. Encoding, duration and size checks passed. Sampled all outputs and verified split timing within one frame. Eight demo tests passed.
 - **Scope** — C2 uses the local Chrome share receiver. A remote meeting remains untested. No desktop capture or publication during the edit.
+
+## Motion trailer · 2026-12-19
+
+- **Verified** — `cd demo/motion; npm install; python build.py D:/PinGleamFootage` builds the [motion package](docs/video/MOTION-REPORT.md) into `D:\PinGleamFootage\motion\`. It uses Remotion 4 with the original numpy-synthesized music, SFX, stems and an MIT licence note. Outputs: a 60 s 16:9 trailer, a 30 s 9:16 short and a music-free 16:9 cut that keeps the SFX, plus a poster and a thumbnail. Both mixed videos measure −14.0 LUFS, with true peaks of −3.5 and −1.7 dBTP. Split slide changes match on the same frame in the final trailer, because C1's capture side is retimed 0.835% for recorder drift. Contact sheets were reviewed at 1 s. The music is byte-identical across runs. 82 Rust tests passed (8 ignored).
+- **Built but not verified** — No one has listened to the music on speakers; only meters and the spectrogram were checked. Two full video renders were not compared.
+- **Gotchas** — `timeline.json` drives the picture, the SFX and the music arrangement. Edit segment frames there, not in the components. Proxies need `-bf 0`, or Remotion's compositor fails with "No frame found". B1's second shortcut press is at 9.083 s, later than the plain cut's out-point. Nothing was published.
