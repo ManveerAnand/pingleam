@@ -7,3 +7,14 @@ src-tauri/target/
 src-tauri/gen/
 .wrangler/
 TODO.md
+
+# Local credentials, signing material and private capture output
+.env
+.env.*
+!.env.example
+updater.key
+updater.key.*
+*.pem
+*.pfx
+*.p12
+*.key

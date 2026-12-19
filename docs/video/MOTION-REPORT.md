@@ -74,7 +74,7 @@ There are no letterbox bands.
   screen and 3.983 s apart in the capture. A constant offset left the second change 3 frames out. The capture side
   is retimed by 0.835% (`otherRate`), so both changes match to the frame. C2 needed only the +0.16 s offset and is
   frame-exact. Checked on the proxies and on the final trailer.
-- Captions follow CLAUDE.md: no "invisible", "hidden" or similar. Off-record is described only as Windows
+- Captions follow CLAUDE.md. Off-record is described only as Windows
   leaving it out of screen shares and recordings, always with "Cameras and phones still see it." There is no Store badge.
 
 ## Music

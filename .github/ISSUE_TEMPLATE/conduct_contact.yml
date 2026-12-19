@@ -1,0 +1,14 @@
+name: Request a private conduct contact
+description: Ask the maintainer for a private contact channel without posting incident details.
+title: Request for private conduct contact
+body:
+  - type: markdown
+    attributes:
+      value: Do not name people, describe the incident, or include personal contact information here. This issue only asks the maintainer to arrange a private channel. For a software vulnerability, use the private reporting link in SECURITY.md instead.
+  - type: checkboxes
+    id: request
+    attributes:
+      label: Private channel request
+      options:
+        - label: Please arrange a private contact channel for a Code of Conduct report.
+          required: true

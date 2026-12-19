@@ -1,89 +1,27 @@
-# PinGleam demo recordings
+# README footage
 
-These are captures of the release app on Windows 11 at 2560 × 1600 and 150% scaling.
-The presentation is a standalone version of the site's eclipse deck. The notes are
-[talk-notes.txt](../demo/scene/talk-notes.txt) in classic Windows Notepad.
+The README uses the approved Windows recordings from 2026-12-19, cut from the trailer shoot. These are recordings of the app, rather than the earlier staged demo. The motion trailer poster links to the [trailer on the website](https://pingleam.manveer.live/#trailer).
 
-## What the comparisons show
+| File | Action | Bytes |
+|---|---|---:|
+| `pick-real.gif` | Pick and pin a notes window | 4,250,012 |
+| `opacity-click-through.gif` | Fade notes and click the presentation through them | 2,286,430 |
+| `off-record.gif` | Compare the presenter's screen with Windows desktop capture | 1,604,337 |
+| `peek.gif` | Hold Peek, then release to restore the pins | 860,446 |
+| `trailer-poster.png` | Motion trailer poster | 1,959,084 |
 
-**Your screen** is a second run of the same slide changes and drag path with Off-record
-**off**. A screen capture that respects Windows' exclusion cannot show the excluded
-window. This run illustrates the presenter's view. The mouse pointer and active title
-bar can differ slightly between runs.
+All four GIFs are 1280 pixels wide and below 5 MB. They are copied without re-encoding from `edit/loops/` in the local footage output; the poster comes from `motion/poster-motion.png`. The source clips and stills remain outside Git.
 
-**Screen recording** is FFmpeg's desktop capture with Off-record on.
-**What the meeting receives** is the monitor video stream from the
-[local Chrome receiver](../demo/meeting/README.md), captured during that same
-Off-record run. The receiver calls `getDisplayMedia` and records the video track
-with MediaRecorder. It uses no microphone and places no call. Both right sides
-show actual captured frames, cropped to the presentation and scaled for comparison.
-The labels sit outside the captured regions.
+## What Off-record shows
 
-Windows leaves this out of screen shares and recordings. Cameras and phones still
-see it. Check your own sharing setup before presenting. Editing with Touch brings the
-source back into view in captures.
+The presenter's half is a matched control take with Off-record off. A recording that respects Windows' capture exclusion cannot show the excluded copy, so the paired run illustrates the presenter's view. Pointer positions and title-bar activation can differ between runs.
 
-## Reproduce
+The recording half in `off-record.gif` is FFmpeg's Windows desktop capture (C1). The trailer also includes C2, a local Chrome `getDisplayMedia` receiver with Off-record on. The receiver uses no microphone and makes no remote call. Neither comparison is evidence of a remote meeting app's behavior. [Receiver details](../demo/meeting/README.md), [reviewed takes](../docs/video/TAKE-REPORT.md), and [edit report](../docs/video/EDIT-REPORT.md).
 
-Use an idle, unlocked Windows 11 desktop with one monitor, desktop transparency on,
-English Windows Notepad resources, Edge, Chrome, WebView2, Python 3.12, Node 22,
-the project's Rust/MSVC build tools and FFmpeg with gdigrab, drawtext and libx264.
-Use at least 1120 × 724 logical pixels. The recorder expects the standard shortcuts
-and 80% default opacity. Exit your normal PinGleam instance first.
+Windows leaves the Off-record copy out of supported screen shares and recordings. Cameras and phones still see it. Check the intended recording or sharing setup before presenting. **Touch** brings the source back into captures while editing.
 
-**The capture command sends real keyboard and pointer input and records your
-entire monitor during the browser comparison.** Silence notifications and keep
-private material away. The script uses disposable browser profiles, covers the
-desktop and crops the frame. It leaves taskbar and desktop icon settings alone.
-It restores the original cursor and requests focus back on the previously active
-window after closing its own fixtures. Run from the repository root.
+## Reproduce without desktop capture
 
-```powershell
-# Headless checks, including FFmpeg testsrc
-powershell -NoProfile -ExecutionPolicy Bypass -File demo/record.ps1 -Test
+See the [edit report](../docs/video/EDIT-REPORT.md) and [motion report](../docs/video/MOTION-REPORT.md). Editing approved takes needs no desktop access. Raw takes, timing evidence and review sheets stay outside the repository. Sample the output for private material before publication.
 
-# Build, stage, capture, restore the desktop and encode
-powershell -NoProfile -ExecutionPolicy Bypass -File demo/record.ps1
-
-# Optional repeat encode from the local takes, without desktop access
-powershell -NoProfile -ExecutionPolicy Bypass -File demo/record.ps1 -EncodeOnly
-
-# Check formats, budgets, decoding and the notes area in every comparison frame
-python -B demo/verify.py
-```
-
-The wrapper sets `CARGO_TARGET_DIR=D:/cargo-target/pingleam-demo` and runs
-`npx @tauri-apps/cli@2.12.6 build --no-bundle -- --locked`. The release executable
-uses its normal settings and recovery journal. No debug fixtures are enabled. The
-script opens a temporary copy of Windows' classic Notepad executable and language
-resources to avoid opening the demo in an existing tab. It uses a separate WebView2
-profile, real hotkeys, eased pointer moves and SendInput clicks. It runs
-`node demo/meeting/run.mjs 12` for the comparison.
-
-Keep `demo/out/` and `demo/meeting/out/` private. They contain local takes,
-including the uncropped monitor WebM, timing data and review sheets. Re-recording
-replaces the takes. Check the review sheets and PNGs for obstructions or private
-content before publishing. The contrast test is a check for this particular deck
-and light Notepad background. It cannot detect every unwanted overlay.
-
-## Files
-
-Each clip has an H.264 MP4 at 30 fps with yuv420p and faststart, plus a looping
-15 fps GIF. [encode.py](../demo/encode.py) uses FFmpeg palettegen and paletteuse
-with Bayer dithering. The PNGs preserve native display resolution, with an FFmpeg
-palette fallback for large frames.
-
-| Base name | Action |
-| --- | --- |
-| `hero` | One continuous take paced to 12 seconds. Pick notes, fade, click through twice, then enable Off-record. |
-| `pick` | Ctrl+Alt+Shift+W, the glowing outline and the first pin. |
-| `opacity` | Drag the board slider down and back to 65%. |
-| `click-through` | Turn on click-through and advance two slides through the notes. |
-| `unpin-all` | Release both the notes and the presentation with one click. |
-| `off-record-recording` | Drag the notes over the deck alongside the Windows recording. |
-| `off-record-meeting` | Compare that same motion with Chrome's screen-share stream. |
-
-`app-dark.png` and `app-light.png` show the acrylic board with one pin.
-`flyout.png` shows the real compact panel positioned over the backdrop by the
-script, without opening the system tray. `picker.png` is a crop of the live picker
-from the hero take.
+The other files in this directory belong to the earlier `demo/record.ps1` pipeline. They remain for its reproducible verification and are not featured in the current README or release notes. In particular, `pick.gif` is the earlier clip; `pick-real.gif` is the current one. That recorder sends real input and captures the monitor; run it only during a separately authorized recording session. `python -B demo/verify.py` checks those legacy assets, not the new trailer loops.

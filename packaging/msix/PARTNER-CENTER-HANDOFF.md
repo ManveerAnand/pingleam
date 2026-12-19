@@ -1,5 +1,7 @@
 # Handoff: fill in the PinGleam submission in Microsoft Partner Center
 
+> Historical submission-preparation guide. As of 2026-12-19 the submission is in certification and will publish automatically after approval. Do not repeat these draft steps for the current submission.
+
 You are helping the owner, Manveer Anand, fill in the first Microsoft Store submission for **PinGleam** in Partner
 Center. The owner is signed in to https://partner.microsoft.com/dashboard in their browser.
 
@@ -8,8 +10,8 @@ Center. The owner is signed in to https://partner.microsoft.com/dashboard in the
 - Fill in and **Save draft** only. **Do not click "Submit to the Store"**. The owner submits after a final check.
 - Don't change account, payout, tax, publisher name or identity settings. Don't buy anything. Don't invite users.
 - Don't upload the package until the owner confirms the final build (section 4). Everything else can be filled now.
-- Use the exact text below. Never describe PinGleam as invisible, undetectable, stealth, or for interviews, exams
-  or proctoring. Off-record wording is always: "Windows leaves it out of screen shares and recordings."
+- Use the exact text below and follow CLAUDE.md's wording rules. Off-record wording is always:
+  "Windows leaves it out of screen shares and recordings. Cameras and phones still see it."
 - If a field isn't listed here, leave Microsoft's default and tell the owner.
 - File uploads need the owner to pick files in the dialog. Give them the exact path when a dialog opens.
 
@@ -40,9 +42,7 @@ Open: Partner Center → **Apps and games** → **PinGleam** → **Start submiss
 ## 2. Properties
 
 - Category: **Productivity** (subcategory: none, or the closest to utilities if required)
-- Privacy policy URL: `https://pingleam.manveer.live/privacy`
-  (The site goes live before final submission. If Partner Center insists the URL respond now, use
-  `https://preview.pingleam.pages.dev/privacy.html` temporarily and tell the owner to change it back.)
+- Privacy policy URL: `https://pingleam.manveer.live/privacy` (production site).
 - Website: `https://pingleam.manveer.live`
 - Support contact info: `https://github.com/ManveerAnand/pingleam/issues`
 - Game settings: not a game, leave unset

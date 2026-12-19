@@ -4,195 +4,128 @@
 
 <h1 align="center">PinGleam</h1>
 
-<p align="center">
-  Pin any window on top, fade it, click through it, and keep it out of screen shares.
-</p>
+<p align="center">Notes on top while you record or present.</p>
 
 <p align="center">
-  <a href="https://github.com/ManveerAnand/pingleam/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ManveerAnand/pingleam?color=8b5fbf"></a>
-  <a href="https://github.com/ManveerAnand/pingleam/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ManveerAnand/pingleam/total?color=8b5fbf"></a>
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-orange">
-  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-8b5fbf">
-  <a href="https://buymeacoffee.com/manveeranand"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=000"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-orange"></a>
+  <img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-8b5fbf">
+  <a href="https://buymeacoffee.com/manveeranand"><img alt="Support PinGleam" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=000"></a>
 </p>
 
 <p align="center">
   <a href="https://pingleam.manveer.live">Website</a> ·
-  <a href="https://github.com/ManveerAnand/pingleam/releases/latest">Download</a> ·
+  <a href="#install">Install</a> ·
   <a href="#hotkeys">Hotkeys</a> ·
   <a href="#faq">FAQ</a>
 </p>
 
-<p align="center">
-  <img src="media/hero.gif" alt="Pick a notes window, fade it over a recording preview, click through it, then turn on Off-record" width="800">
-</p>
+[![Watch the 60-second PinGleam trailer](media/trailer-poster.png)](https://pingleam.manveer.live/#trailer)
 
-PinGleam is a small Windows 11 tray app. Point at a window you already have open, such as your script in Notepad, speaker notes or a PDF, and it floats above everything else. It changes how that window is shown and nothing else: no AI, no transcription, no cloud.
+PinGleam is a free Windows 11 tray app. Pick a window you already use, such as Notepad, a PDF reader or speaker notes, and keep it on top with adjustable opacity and click-through. **Off-record** uses a live copy that Windows leaves out of screen shares and recordings. Cameras and phones still see it.
 
-It is free, about 4 MB and runs locally.
+No account, telemetry, AI or transcription. [Watch the trailer](https://pingleam.manveer.live/#trailer) or see the real Windows recordings below.
 
 ## What it does
 
-### Pick a window
+### Pick and pin
 
-Click **Pick a window** (or press `Ctrl+Alt+Shift+W`), then click the window you want. The picker outlines whatever is under the pointer, on any monitor. To pin the window already in front, press `Ctrl+Alt+Shift+P`.
+Press `Ctrl+Alt+Shift+W`, then click a window. The picker outlines the window under the pointer on any monitor. **Pin front** (`Ctrl+Alt+Shift+P`) pins the window already in front.
 
-<img src="media/pick.gif" alt="The picker outlines a notes window and pins it on click" width="600">
+<img src="media/pick-real.gif" alt="The real Windows picker outlines a notes window and pins it on click" width="800">
 
-### Opacity
+### Opacity and click-through
 
-Fade a pinned window from 100% down to 15% with its slider, or with `Ctrl+Alt+Shift+Up` and `Down`. Read your notes and still see the preview or slides beneath them.
+Use a pinned card's slider to fade its window from 100% to 15%. Turn on **click-through** to send clicks to the app behind your notes; turn it off to edit or scroll. Both have shortcuts.
 
-<img src="media/opacity.gif" alt="An opacity slider fading a notes window over a recording preview" width="600">
-
-### Click-through
-
-Turn on click-through and mouse clicks pass through the pinned window to the app behind it, so you can press Record or advance a slide without moving your notes. Turn it off to scroll or edit. `Ctrl+Alt+Shift+T` toggles it.
-
-<img src="media/click-through.gif" alt="A click lands on the slide behind a pinned notes window" width="600">
+<img src="media/opacity-click-through.gif" alt="Fade real notes over a presentation, then advance slides through them" width="800">
 
 ### Off-record
 
-Turn on **Off-record** for a pinned window and Windows leaves it out of screen shares and recordings. Cameras and phones still see it.
+Windows leaves the Off-record copy out of screen shares and recordings. PinGleam uses Windows' capture-exclusion setting on its own live copy and parks the source off-screen. The copy supports opacity, click-through, dragging and edge resizing. It follows the source's minimize and restore state.
 
-**How it works.** PinGleam can't change another app's capture setting, and it doesn't inject code into other apps. Instead it opens its own window, marks that window as excluded from capture with a standard Windows setting (`SetWindowDisplayAffinity`), and shows a live copy of your window inside it. The real window waits off-screen. The copy follows opacity and click-through, and you can drag it like any window.
+<img src="media/off-record.gif" alt="Paired real recordings: notes on the presenter's screen and the Windows recording without the notes" width="800">
 
-Your screen, and what a screen recording keeps:
+- The copy is a picture. **Touch** (the pencil on the card) brings the source back for editing; **shares and recordings can see the source while you edit**. Turn Off-record on again afterward.
+- Mouse-wheel scrolling reaches some apps; use Touch if it doesn't.
+- Capture behavior depends on your setup. Test with your recording or meeting app before presenting. The comparison above uses Windows desktop capture; the trailer also includes a local browser screen-share receiver. No remote meeting call was tested. [How the footage was made](media/README.md).
+- Cameras, phones and capture outside Windows' exclusion mechanism still see the window. Sharing one window or tab usually avoids including other windows in the first place.
 
-<img src="media/off-record-recording.gif" alt="Side by side: notes visible on your screen, absent from the screen recording" width="800">
+### Peek and Remember
 
-Your screen, and what a meeting receives (a browser screen-share stream):
+Hold `Ctrl+Alt+Shift+Space` or the board's **Peek** button to fade all pins to about 10% and let clicks through. Release it to restore each pin's opacity and click-through state.
 
-<img src="media/off-record-meeting.gif" alt="Side by side: notes visible on your screen, absent from what the meeting receives" width="800">
+<img src="media/peek.gif" alt="Hold Peek to see and click the presentation behind the notes, then release to restore them" width="800">
 
-Things to know:
+Click a card's **bookmark** to remember an app's opacity, click-through and Off-record settings. PinGleam pins eligible main windows when the app opens, including those already open at startup. Closed remembered apps appear as dimmed rows; click their bookmark to forget them.
 
-- The copy is a picture. To type in the notes, press **Touch** (the pencil) on the pinned card. That brings the real window back so you can edit it, and **while it is out, shares and recordings show it**. Turn Off-record back on when you are done.
-- Scrolling the copy with the mouse wheel reaches some apps (Notepad and Obsidian in our tests) and not others. If it doesn't scroll, use Touch.
-- If you share a single window or browser tab instead of the whole screen, nothing floating on top is in the share in the first place.
-- Off-record covers capture done by Windows. A phone pointed at the screen, a camera, and anything that captures outside Windows still see it.
+### Shortcuts, tray and restore
 
-### Peek
+Choose shortcuts during onboarding or open the **keyboard icon** on the board or tray flyout to edit them. Left-click the tray icon for compact controls; right-click for **Pick a window**, **Unpin all** and **Start with Windows** (off by default).
 
-Hold `Ctrl+Alt+Shift+Space` and every pinned window fades almost away and lets clicks through, so you can read or click what is behind it. Let go and each one returns to its own opacity and click-through. The board also has a hold-to-peek button.
-
-### Remember per app
-
-Click the bookmark on a pinned card and PinGleam remembers that app's opacity, click-through and Off-record setting. The next time the app opens, its main window is pinned the same way. Remembered apps that are closed show as dimmed rows; click the bookmark again to forget one.
-
-### Unpin all, and crash-safe restore
-
-`Ctrl+Alt+Shift+Backspace` unpins everything, and it works even when a window is click-through. Before PinGleam changes a window it saves the window's original styles to disk. Unpinning, quitting, or reopening PinGleam after a crash puts each window back exactly as it was.
-
-<img src="media/unpin-all.gif" alt="Unpin all returns every pinned window to normal" width="600">
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="media/app-light.png">
-    <img src="media/app-dark.png" alt="The PinGleam board with one pinned window, its opacity slider and the Off-record switch" width="420">
-  </picture>
-</p>
-
-## Why PinGleam
-
-Other tools do parts of this well. This table is a summary, and each tool's own docs are the source of truth.
-
-| | PinGleam | [PowerToys Always On Top](https://learn.microsoft.com/en-us/windows/powertoys/always-on-top) | [WindowTop](https://windowtop.info/) | [OnTopReplica](https://github.com/LorenzCK/OnTopReplica) | [DeskPins](https://efotinis.neocities.org/deskpins/) |
-|---|---|---|---|---|---|
-| Pins the real window | Yes | Yes | Yes | No, shows a live copy | Yes |
-| Opacity | Yes | Yes, since v0.98 | Yes | Yes | No |
-| Click-through | Yes | Not yet ([#47800](https://github.com/microsoft/PowerToys/issues/47800)) | Yes | Yes | No |
-| Out of screen shares and recordings | Yes, per window (Off-record) | No ([#46333](https://github.com/microsoft/PowerToys/issues/46333) asks for it) | No | No | No |
-| Crop or picture-in-picture | No | No (separate Crop and Lock tool) | Yes | Yes | No |
-| Price | Free | Free, open source | Free; Pro is $20 per seat | Free, open source | Free, open source |
-| Maintenance | New (v0.1) | Active | Active | Last push July 2023 | Last release February 2015 |
-
-What they do well:
-
-- **PowerToys** is maintained by Microsoft, runs on Windows 10 and 11, and adds a colored border, a sound and a game-mode pause.
-- **WindowTop** has the widest toolset, including picture-in-picture, crop and a dark mode for other apps.
-- **OnTopReplica** crops a window to just the region you need.
-- **DeskPins** is 104 KiB, simple, and can pin automatically by window title or class.
-
-PinGleam is for a narrower job: notes or a reference on top while you record or present, with the click and the capture handled. It doesn't crop. Source for the comparison: [docs/research/features.md](docs/research/features.md) (researched 2026-12-18).
+**Unpin all** works even with click-through on. PinGleam saves original window styles before changing them, restores windows on unpin and quit, and retries recovery on its next launch after a crash. Recovery checks window identity before restoring a saved window.
 
 ## Install
 
-**GitHub Releases** has the installer: [download the latest release](https://github.com/ManveerAnand/pingleam/releases/latest) and run `PinGleam_<version>_x64-setup.exe`. It installs for your user only and doesn't ask for administrator rights.
+Windows 11 x64 and WebView2 (included with Windows 11) are required.
 
-- **winget:** coming soon.
-- **Microsoft Store:** coming soon.
+- **GitHub Releases:** [download the installer](https://github.com/ManveerAnand/pingleam/releases/latest), `PinGleam_0.1.0_x64-setup.exe`. It installs for your user without administrator rights. The GitHub installer is not code-signed, so Windows may show a SmartScreen warning. Check the source and release before deciding to run it.
+- **Microsoft Store:** coming soon; the submission is in certification and will publish automatically after approval.
+- **winget:** planned after the GitHub release and manifest review. No winget install command is available yet.
 
-**Windows may show a SmartScreen warning.** The installer isn't code-signed yet, so Windows says it doesn't recognize it. To continue, choose **More info**, then **Run anyway**. You can check the file against the SHA256 listed in the release notes first. The Store version will be signed by Microsoft.
+<!-- After Store approval, verify https://apps.microsoft.com/detail/9PF1BBPR810R
+and apply the ready-to-use link/badge in docs/LAUNCH-AUDIT.md. -->
 
-Needs Windows 11. WebView2, which draws the interface, is already part of Windows 11.
-
-Updates: the installer version asks GitHub whether a newer version exists when it starts and about every 12 hours (or right away from **Check for updates** in the tray menu). If one does, a small card offers **Update now**. It installs only if the download's signature checks out, and your pins are restored first.
+The GitHub build checks for updates at startup and about every 12 hours when enabled. It offers **Update and restart** for a newer signed update and restores pins before installing. Store builds leave updates to Microsoft Store.
 
 ## Hotkeys
 
-Choose your shortcuts during setup or change them in **Settings > Shortcuts** using the keyboard icon on the board. Select a shortcut and press a new combination with Ctrl, Alt or Win. Esc cancels. Backspace or Delete clears any shortcut except **Unpin all**.
-
-By default, hold `Ctrl + Alt + Shift` and press the key below.
+Defaults use `Ctrl + Alt + Shift` plus:
 
 | Key | Action |
 |---|---|
 | `W` | Pick a window |
-| `P` | Pin the window in front |
-| `U` | Unpin |
+| `P` | Pin front |
+| `U` | Unpin the active pin, or the most recently pinned window |
 | `Up` / `Down` | Opacity up / down |
 | `T` | Toggle click-through |
 | `Space` (hold) | Peek behind all pins |
-| `Backspace` | Unpin all (always works) |
+| `Backspace` | Unpin all |
 
-Off-record and Touch are buttons on each pinned card, in the board and the tray flyout. Right-click the tray icon for **Pick a window**, **Unpin all** and **Start with Windows** (off by default).
+In **Settings > Shortcuts**, select a shortcut and press a combination with Ctrl, Alt or Win. Esc cancels; Backspace or Delete clears a binding. **Unpin all** must always keep a binding. Off-record and Touch are per-card buttons.
 
 ## FAQ
 
-**Does it work on Mac or Linux?** Not yet. PinGleam uses Windows window APIs, so it is Windows 11 only for now.
+**Can I change the shortcuts?** Yes, during onboarding or with the keyboard icon on the board or tray flyout. Changes apply immediately; reset one binding or all eight.
 
-**Does it read my windows?** No. It changes a window's style and its place in the stacking order, and nothing else. It doesn't read what is in your windows, their memory or their files, and it doesn't inject code into other programs.
+**Can it pin administrator apps or exclusive full-screen games?** Administrator apps are outside the normal permission boundary. Exclusive full-screen games bypass normal desktop composition; use borderless windowed mode, whose behavior can still vary by app.
 
-**Does it use the network?** Only the update check against GitHub Releases, at start and about every 12 hours. The Store version leaves updates to the Store. Pinning, settings and recovery data stay on your PC. There's no telemetry, account or analytics.
+**Does Off-record work everywhere?** It relies on Windows capture exclusion. Check your particular recording or share with a viewer. Touch brings the real window back into captures while you edit.
 
-**Can it pin an app that runs as administrator?** No. Windows doesn't let a normal program change windows of an elevated one. PinGleam says so instead of failing quietly. Run the other app without elevation.
+**What if it crashes?** Reopen PinGleam to recover saved window styles and Off-record placement for surviving windows. **Unpin all** and quit also restore pins.
 
-**Does it work over full-screen games?** No. A game in exclusive full-screen draws around the Windows desktop, and nothing can sit above it without injecting into the game, which PinGleam won't do. Borderless windowed mode works.
-
-**Is Off-record foolproof?** No. It is a setting that tells Windows to leave one window out of screen shares and recordings. Cameras, phones and capture that doesn't go through Windows still see it. Check what your meeting app shows before you rely on it.
-
-**What if PinGleam crashes while windows are pinned?** Open it again. It restores every window it saved before changing.
+**Mac or Linux?** Windows 11 only; the app uses Windows window APIs.
 
 ## Privacy
 
-PinGleam runs on your PC. There is no telemetry, no account, no analytics and no AI. The only network request is the update check on GitHub (see the [privacy policy](https://pingleam.manveer.live/privacy)). It never reads other apps' content, memory or files. Settings and crash-recovery data live in `%APPDATA%\dev.windowtools.pingleam`.
+PinGleam does not extract text, read app files or process memory, or inject code. Off-record uses Windows' live thumbnail display. Window titles and app paths are used locally to identify pins and remembered apps. GitHub builds use the network for update checks and, when requested, downloads; Store builds use the Store for updates. There is no telemetry or account. See the [privacy policy](https://pingleam.manveer.live/privacy).
 
-## Build from source
+GitHub-build settings and recovery data stay in `%APPDATA%\dev.windowtools.pingleam`; Store builds use their package's `LocalState` folder.
 
-You need Windows 11 and Rust 1.95 (MSVC toolchain).
+## Build and contribute
+
+Windows 11 and Rust 1.95 (MSVC) are required. The UI is plain HTML, CSS and JavaScript with no build step.
 
 ```powershell
 cd src-tauri
-cargo run --locked          # run in debug
-cargo test --locked         # unit tests
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo run --locked
 ```
 
-To build the installer, from the repository root: `npx --yes @tauri-apps/cli@2.12.6 build --ci -- --locked`. [CONTRIBUTING.md](CONTRIBUTING.md) covers the smoke tests, which run on a hidden desktop, and the commit rules.
+To build the installer from the repository root: `npx --yes @tauri-apps/cli@2.12.6 build --ci -- --locked`.
 
-## Contributing and security
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [CHANGELOG.md](CHANGELOG.md) for changes, and our [Code of Conduct](CODE_OF_CONDUCT.md). Use the [issue templates](.github/ISSUE_TEMPLATE) for bugs and ideas. Report vulnerabilities privately through [SECURITY.md](SECURITY.md).
 
-Bug reports and ideas are welcome: use the [issue templates](.github/ISSUE_TEMPLATE) and read [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+## Support and license
 
-## Support PinGleam
+[Buy me a coffee](https://buymeacoffee.com/manveeranand) supports development. Bug reports and sharing the app help too.
 
-PinGleam is free and stays free. If it saves you time, a coffee helps me keep building it.
-
-<a href="https://buymeacoffee.com/manveeranand"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000" height="40"></a>
-
-Stars, bug reports and telling a friend help too.
-
-## License
-
-[MIT](LICENSE). Free to use, change and share; keep the copyright notice.
+[MIT licensed](LICENSE). Free to use, change and share; keep the copyright notice.

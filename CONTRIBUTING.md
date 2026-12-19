@@ -6,9 +6,9 @@ Bug reports, ideas and pull requests are welcome. For a larger change, open an i
 
 These come from [CLAUDE.md](CLAUDE.md) and apply to every change.
 
-- **Read-only toward other apps** beyond window style and z-order. Never read their content, memory or files. No DLL injection.
-- **Off-record is a setting, not invisibility.** Describe it as "Windows leaves this out of screen shares and recordings. Cameras and phones still see it." Don't build anything meant to defeat proctoring or monitoring software, and don't hide or disguise the process.
-- **Marketing:** notes on top for recording and presenting. Not "cheating".
+- **Respect other apps.** Limit changes to window styles, stacking order and Off-record placement. Do not extract app content, process memory or files, or inject code. Local window identity metadata and Windows' live thumbnail display support pinning and Off-record.
+- **Describe Off-record precisely:** "Windows leaves this out of screen shares and recordings. Cameras and phones still see it." Do not build features that evade monitoring or disguise the process.
+- **Marketing:** notes on top for recording and presenting. Follow the wording rules in CLAUDE.md.
 - **All Win32 calls live in the Rust core** (`src-tauri/`). The UI reaches them only through Tauri commands.
 - **No UI for features that don't work yet.** The app is glass and nearly wordless: icons, sliders, short labels.
 - **Say what you ran.** Don't write that something works unless you ran it. Keep "verified" and "built but not verified" separate in your PR description.
@@ -25,7 +25,7 @@ The UI in `ui/` is plain HTML, CSS and JavaScript with no build step.
 
 ## Test
 
-Before every commit, from `src-tauri/`:
+For app changes, from `src-tauri/`:
 
 ```powershell
 cargo fmt --check
@@ -36,6 +36,8 @@ node --check ../ui/picker/picker.js
 ```
 
 CI runs the same commands on Windows.
+
+For documentation and media changes, check relative links, image sizes and decoding, external destinations, and `git diff --check`. Rust tests are not needed when app code is unchanged. All contributions follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ### Smoke tests
 
@@ -82,6 +84,8 @@ Cut a release from a clean `main` branch using `release.ps1` at the repository r
 ```
 
 The script checks that `main` is clean and the tag does not exist locally or on `origin`, validates the Store MSIX version mapping (`(major+1).minor.patch.0` via `packaging/msix/version.ps1`), updates `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `CHANGELOG.md` as UTF-8 without BOM, runs `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked`, commits `Release vX.Y.Z`, tags `vX.Y.Z`, and pushes `main` and the tag atomically to `origin`. It prints a summary and asks `y/N` before making any change (`-Yes` skips the prompt; `-DryRun` changes nothing). Pushing the tag triggers `.github/workflows/release.yml` to build, sign, verify, and draft the GitHub Release and `latest.json`.
+
+The script requires a version newer than the app's current version. It does not bootstrap the existing 0.1.0 version or publish a draft. Review the built installer, signed manifest, release notes and final checksum before publishing through the owner's release process.
 
 ## Commits and pull requests
 

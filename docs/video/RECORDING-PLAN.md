@@ -75,7 +75,7 @@ Give it: the footage folder, this file, `brand/` (icon, colours), and these rule
 
 **Caption wording (must follow, from CLAUDE.md):**
 - Off-record = "Windows leaves this out of screen shares and recordings. Cameras and phones still see it."
-- Never say *invisible*, *undetectable*, *hidden* or anything about interviews, exams or cheating.
+- Follow CLAUDE.md wording rules; describe capture exclusion precisely for recording and presenting.
 - Pitch it for recording, presenting, streaming, teleprompter notes.
 - Short captions, sentence case, one idea per caption.
 

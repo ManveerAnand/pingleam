@@ -140,8 +140,8 @@ Add matching SFX (keycap clicks, soft whooshes, the REC blip) generated the same
 
 - **Real footage only.** No AI-generated or faked UI, desktops or screenshots. Do not paint the notes into the
   Off-record capture or remove them from the "Your screen" side. Graphics go *around* the footage.
-- **Wording:** never use invisible, undetectable, hidden, stealth, secret, or anything about interviews, exams,
-  proctoring or cheating. Off-record is always described as "Windows leaves it out of screen shares and
+- **Wording:** follow CLAUDE.md and focus on recording and presenting. Off-record is described as
+  "Windows leaves it out of screen shares and
   recordings", and wherever it appears, add "Cameras and phones still see it." Pitch: recording, presenting,
   streaming, teaching, teleprompter notes.
 - No Microsoft Store badge yet (not approved). No claims you can't see in the footage (no "AI", no "#1").
