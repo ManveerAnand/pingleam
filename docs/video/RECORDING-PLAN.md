@@ -71,7 +71,7 @@ Give it: the footage folder, this file, `brand/` (icon, colours), and these rule
 **Trailer order (≈55 s):** A1 → A2 → B1 → B2 → C1 (split) → C2 (split) → B3 → D1 → E2 → end card.
 **Short order (30 s):** use `docs/research/launch.md` §5.4, swapping in the real clips (A1, A2, B1+B2, C1 split, B3+E2, end card).
 
-**End card:** PinGleam icon, `pingleam.manveer.live`, "Free · Open source · Windows 11", Microsoft Store badge (after approval).
+**End card:** PinGleam icon, `pingleam.manveer.live`, "Free · Open source · Windows 11", official Microsoft Store badge from `media/microsoft-store-dark.svg` or its light variant. The Store listing is live at https://apps.microsoft.com/detail/9PF1BBPR810R.
 
 **Caption wording (must follow, from CLAUDE.md):**
 - Off-record = "Windows leaves this out of screen shares and recordings. Cameras and phones still see it."

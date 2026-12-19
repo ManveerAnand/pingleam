@@ -115,8 +115,8 @@ Each is a frame from the named recording in `media/` and exceeds the
 
 ## Publisher checklist (internal, omit from listing)
 
-- [PinGleam on Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R) is the
-  reserved product link. Check it after publication. The site is
+- [PinGleam on Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R) is live,
+  verified HTTP 200 with PinGleam in the page on 2026-12-19. The site is
   [pingleam.manveer.live](https://pingleam.manveer.live/). Set the price to **Free**.
 - The [reserved identity](../../packaging/msix/identity.json) belongs to Manveer Anand.
   Use [the MSIX build instructions](../../packaging/msix/README.md) and upload only

@@ -1,6 +1,7 @@
 // Local site checks. Needs Playwright + axe-core (NODE_PATH=$TEMP/pg-uitest/node_modules) and Chrome installed.
 //   node site/check.cjs shots <prefix>   fold, trailer and full-page captures into site/shots/v6 (phones, tablet, desktop, light and dark)
 //   node site/check.cjs mobile           touch emulation: overflow, tap targets, axe, trailer frame, autoplay, first-view weight
+//   node site/check.cjs store-shots      Store hero captures into site/shots/v7 (1440px + 360px, light + dark)
 //   node site/check.cjs test             axe, CSP, overflow, CLS, links, trailer and loops, 60 cases
 // BASE=https://preview.pingleam.pages.dev runs the same checks against a deployment instead of the local server.
 const http = require('http');
@@ -128,6 +129,10 @@ async function test(base) {
         html: document.documentElement.outerHTML,
         images: [...document.images].filter(i => !i.hasAttribute('width') || !i.hasAttribute('height')).map(i => i.getAttribute('src')),
         hrefs: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')),
+        badges: [...document.querySelectorAll('.store-badge')].map(a => ({ href: a.href, images: [...a.querySelectorAll('img')].map(i => ({
+          src: i.getAttribute('src'), alt: i.alt, visible: getComputedStyle(i).display !== 'none', loaded: i.complete && i.naturalWidth > 0,
+          height: i.getBoundingClientRect().height
+        })) })),
         ids: [...document.querySelectorAll('[id]')].map(e => e.id),
         ld: [...document.querySelectorAll('script[type="application/ld+json"]')].map(s => JSON.parse(s.textContent))
       };
@@ -140,7 +145,22 @@ async function test(base) {
     if (info.videos.length !== 3) fail(where, 'expected 3 videos, found ' + info.videos.length);
     for (const v of info.videos) if (!v.muted || !v.loop || !v.playsinline || v.controls) fail(where, 'video attributes ' + JSON.stringify(v));
     if (!info.faq.some(q => /shortcut/i.test(q))) fail(where, 'FAQ has no Shortcuts question');
-    if (/store badge|get it from microsoft/i.test(info.html)) fail(where, 'Store badge present');
+    if (info.badges.length !== 3) fail(where, 'expected Store badges in hero, FAQ and download section');
+    for (const badge of info.badges) {
+      if (badge.href !== 'https://apps.microsoft.com/detail/9PF1BBPR810R') fail(where, 'wrong Store badge destination ' + badge.href);
+      const visible = badge.images.filter(i => i.visible);
+      if (visible.length !== 1 || !visible[0].src.endsWith(`microsoft-store-${dark ? 'dark' : 'light'}.svg`)) fail(where, 'wrong Store badge theme');
+      // The FAQ image has no box while its details element is closed.
+      if (visible.some(i => !i.loaded || !i.alt || (i.height > 0 && i.height < 32))) fail(where, 'Store badge unavailable or undersized');
+    }
+    const software = info.ld.find(x => x['@type'] === 'SoftwareApplication');
+    if (software?.installUrl !== 'https://apps.microsoft.com/detail/9PF1BBPR810R') fail(where, 'missing Store installUrl');
+    if (/coming soon|once listed|Store soon/.test(info.text)) fail(where, 'stale Store availability copy');
+    // An explicit site theme must override the OS preference, including badge artwork.
+    await page.locator('#theme').click();
+    const toggled = await page.locator('.hero .store-badge img:visible').getAttribute('src');
+    if (!toggled.endsWith(`microsoft-store-${dark ? 'light' : 'dark'}.svg`)) fail(where, 'Store badge did not follow theme toggle');
+    await page.locator('#theme').click();
     const banned = info.text.match(/\b(invisible|undetectable|hidden from|stealth|interview|exam|cheat)\w*/gi);
     if (banned) fail(where, 'banned wording ' + banned);
     if (info.images.length) fail(where, 'images without width/height ' + info.images);
@@ -212,7 +232,9 @@ async function mobile(base) {
       if (first > 1.5 * 1024 * 1024) fail(where, 'first view ' + (first / 1048576).toFixed(2) + ' MB');
       const fetched = await page.evaluate(() => performance.getEntriesByType('resource').map(r => r.name).filter(n => /(trailer(-720)?|off-record)\.mp4/.test(n)));
       if (fetched.length) fail(where, 'below-fold video fetched before scrolling ' + fetched);
-      // Hero starts on its own.
+      // Hero starts on its own when in view; short landscape screens can place it below the fold.
+      await page.evaluate(() => document.querySelector('.shot-hero').scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(2500);
       const hero = await page.evaluate(() => { const v = document.querySelector('.shot-hero video'); return { paused: v.paused, t: v.currentTime, muted: v.muted }; });
       if (hero.paused || !(hero.t > 0.5)) fail(where, 'hero not playing ' + JSON.stringify(hero));
       // A quick flick past the trailer interrupts play(); that must not leave a play button behind.
@@ -292,12 +314,30 @@ async function mobile(base) {
   process.exitCode = failures ? 1 : 0;
 }
 
+async function storeShots(base) {
+  const out = path.join(root, 'shots', 'v7');
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    for (const [width, height] of [[1440, 900], [360, 780]]) {
+      for (const dark of [true, false]) {
+        const page = await newPage(browser, { width, height, dark, mobile: width === 360 });
+        await page.goto(base + '/', { waitUntil: 'load' });
+        await page.waitForTimeout(2600);
+        await page.screenshot({ path: path.join(out, `store-${width}-${dark ? 'dark' : 'light'}-hero.png`) });
+        await page.context().close();
+      }
+    }
+  } finally { await browser.close(); }
+}
+
 (async () => {
   const [mode, prefix] = process.argv.slice(2);
   const local = process.env.BASE ? null : await serve();
   const base = process.env.BASE || local.base;
   try {
-    if (mode === 'shots') await shots(base, prefix || 'after');
+    if (mode === 'store-shots') await storeShots(base);
+    else if (mode === 'shots') await shots(base, prefix || 'after');
     else if (mode === 'mobile') await mobile(base);
     else await test(base);
   } finally {

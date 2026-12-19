@@ -20,7 +20,7 @@ First release for Windows 11 x64.
 - **Unpin all** (`Ctrl+Alt+Shift+Backspace`) and crash-safe recovery of original window styles and Off-record placement on the next launch.
 - Acrylic board and tray flyout with light and dark themes; tray menu includes **Start with Windows** (off by default) and optional support links.
 - GitHub update checks at startup and about every 12 hours when enabled. **Update and restart** accepts only signed updates and restores pins before installing. Store builds use Microsoft Store updates.
-- Per-user NSIS installer (`PinGleam_0.1.0_x64-setup.exe`) and Microsoft Store packaging. The GitHub installer is not code-signed; SmartScreen may warn. Store availability depends on certification.
+- Per-user NSIS installer (`PinGleam_0.1.0_x64-setup.exe`) and [Microsoft Store release](https://apps.microsoft.com/detail/9PF1BBPR810R) (live 2026-12-19). The Store package is signed by Microsoft. The GitHub installer is not code-signed; SmartScreen may warn.
 
 ### Fixed
 

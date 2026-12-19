@@ -1,6 +1,6 @@
 # Handoff: fill in the PinGleam submission in Microsoft Partner Center
 
-> Historical submission-preparation guide. As of 2026-12-19 the submission is in certification and will publish automatically after approval. Do not repeat these draft steps for the current submission.
+> Historical submission-preparation guide. Certification passed and [PinGleam is live on Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R), verified HTTP 200 with PinGleam in the page on 2026-12-19. Do not repeat these draft steps for the current submission.
 
 You are helping the owner, Manveer Anand, fill in the first Microsoft Store submission for **PinGleam** in Partner
 Center. The owner is signed in to https://partner.microsoft.com/dashboard in their browser.

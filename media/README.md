@@ -1,5 +1,7 @@
 # README footage
 
+The README's official Store card uses `microsoft-store-dark.svg` and `microsoft-store-light.svg`, copied unchanged from Microsoft's [dark](https://get.microsoft.com/images/en-us%20dark.svg) and [light](https://get.microsoft.com/images/en-us%20light.svg) badge artwork. A `<picture>` selects the GitHub theme. Keep the artwork proportional, at least 32 px tall, with a quarter-height clear space; see the [badge guidelines](https://download.microsoft.com/download/0/7/D/07DF43D4-B1A8-4D38-BC02-4903BB36CEE8/Microsoft_Store_Badge_Guidelines.pdf). The card renders at 200 px wide (54.7 px tall), with a centered paragraph and blank lines around it.
+
 The README uses the approved Windows recordings from 2026-12-19, cut from the trailer shoot. These are recordings of the app, rather than the earlier staged demo. The motion trailer poster links to the [trailer on the website](https://pingleam.manveer.live/#trailer).
 
 | File | Action | Bytes |

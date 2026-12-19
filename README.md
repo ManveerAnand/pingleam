@@ -9,6 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-orange"></a>
   <img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows-11%20x64-8b5fbf">
+  <a href="https://apps.microsoft.com/detail/9PF1BBPR810R"><img alt="Microsoft Store: available" src="https://img.shields.io/badge/Microsoft%20Store-Get%20PinGleam-8b5fbf"></a>
   <a href="https://buymeacoffee.com/manveeranand"><img alt="Support PinGleam" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=000"></a>
 </p>
 
@@ -18,6 +19,20 @@
   <a href="#hotkeys">Hotkeys</a> ·
   <a href="#faq">FAQ</a>
 </p>
+
+<div align="center">
+  <h3>Get PinGleam from Microsoft Store</h3>
+  <p>Free for Windows 11 x64. Signed by Microsoft, with updates through the Store.</p>
+  <p><br>
+    <a href="https://apps.microsoft.com/detail/9PF1BBPR810R">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="media/microsoft-store-dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="media/microsoft-store-light.svg">
+        <img src="media/microsoft-store-dark.svg" alt="Get it from Microsoft Store" width="200">
+      </picture>
+    </a>
+  <br><br></p>
+</div>
 
 [![Watch the 60-second PinGleam trailer](media/trailer-poster.png)](https://pingleam.manveer.live/#trailer)
 
@@ -68,12 +83,9 @@ Choose shortcuts during onboarding or open the **keyboard icon** on the board or
 
 Windows 11 x64 and WebView2 (included with Windows 11) are required.
 
-- **GitHub Releases:** [download the installer](https://github.com/ManveerAnand/pingleam/releases/latest), `PinGleam_0.1.0_x64-setup.exe`. It installs for your user without administrator rights. The GitHub installer is not code-signed, so Windows may show a SmartScreen warning. Check the source and release before deciding to run it.
-- **Microsoft Store:** coming soon; the submission is in certification and will publish automatically after approval.
-- **winget:** planned after the GitHub release and manifest review. No winget install command is available yet.
-
-<!-- After Store approval, verify https://apps.microsoft.com/detail/9PF1BBPR810R
-and apply the ready-to-use link/badge in docs/LAUNCH-AUDIT.md. -->
+1. **Microsoft Store (recommended):** [get PinGleam](https://apps.microsoft.com/detail/9PF1BBPR810R). The package is signed by Microsoft and updates through the Store.
+2. **GitHub Releases:** Or [download the installer from GitHub](https://github.com/ManveerAnand/pingleam/releases/latest), `PinGleam_0.1.0_x64-setup.exe`. It installs for your user without administrator rights. The GitHub installer is not code-signed, so Windows may show a SmartScreen warning. Check the source and release before deciding to run it.
+3. **winget (pending):** `winget install ManveerAnand.PinGleam` will be available after [microsoft/winget-pkgs#511494](https://github.com/microsoft/winget-pkgs/pull/511494) merges and the package reaches the winget index. The PR was still open on 2026-12-19.
 
 The GitHub build checks for updates at startup and about every 12 hours when enabled. It offers **Update and restart** for a newer signed update and restores pins before installing. Store builds leave updates to Microsoft Store.
 

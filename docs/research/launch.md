@@ -114,8 +114,8 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
   - **Keyword limits:** Maximum **7 search terms**, each **≤40 characters**, with **≤21 unique words total** across all search terms. Never put competitor names ("PowerToys", "WindowTop") or generic claims ("best", "free") in search terms (policy violation).
   - **Current draft check (`brand/seo/microsoft-store.md`):** Currently has 7 keywords (`always on top`, `pin window`, `floating notes`, `transparent window`, `click through`, `teleprompter`, `window opacity` = 13 unique words — valid!). Consider updating `brand/seo/microsoft-store.md` long description & feature bullets to add **Peek** and **Remember per app**, which shipped after that draft was written.
   - **Visuals:** 5 PNG screenshots already exist in `packaging/msix/listing/01..05.png` at 1440×794 (exceeds 1366×768 minimum; Microsoft recommends 4–10 screenshots). Add a 6th screenshot showing **Off-record side-by-side** (from `media/off-record-meeting.mp4`), since that is PinGleam's strongest visual differentiator.
-  - **Trust & conversion:** Microsoft signs certified MSIX packages, **eliminating the SmartScreen warning**. Add the official Microsoft Store badge to `README.md` and `site/index.html` as soon as `9PF1BBPR810R` is live. Use Partner Center **Campaign IDs** (`?cid=...`) on site/README/social Store links to attribute Store installs.
-- **Effort:** Medium (already ~90% built in `packaging/msix/`; needs WACK test, IARC rating, live privacy URL, and submission).
+  - **Trust & conversion:** Microsoft signs certified MSIX packages, **eliminating the SmartScreen warning**. [PinGleam is live on Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R), verified 2026-12-19. The Store launch branch adds official self-hosted badges to `README.md` and `site/index.html`; merge and deploy through the coordinator. Optional Partner Center **Campaign IDs** (`?cid=...`) can distinguish social Store links when the owner plans attribution.
+- **Publication:** Certification and Store publication are complete. Future package or listing updates belong to a separate owner release task; do not repeat the initial submission.
 - **Expected payoff:** **Very High** (solves SmartScreen + captures built-in Windows 11 search intent for "always on top" and "teleprompter").
 
 ### 2.8 GitHub Visibility (Awesome Lists, Tauri Showcase, Topics)
@@ -200,14 +200,14 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
 |---|---|---|
 | **README footage** (`media/pick-real.gif`, `opacity-click-through.gif`, `off-record.gif`, `peek.gif`, `trailer-poster.png`) | Real Windows recordings and trailer poster, with provenance in `media/README.md`. | Merge the documentation branch before linking the new raw GitHub media. Legacy clips remain for recorder verification. |
 | **Website** | Production live at [pingleam.manveer.live](https://pingleam.manveer.live), with trailer and real footage. | Verify destinations after documentation merges; submit the sitemap when ready. |
-| **Microsoft Store** | Submission for `9PF1BBPR810R` is in certification and publishes automatically after approval (owner-reported). | Wait for approval, then verify the listing before adding its badge. Do not repeat the submission. |
-| **winget manifests** (`packaging/winget/manifests/`) | Three-file manifest set exists; installer SHA-256 is still a zero placeholder. | Hash the published release installer, fill the hash, validate the manifest and submit through the owner's release process. |
+| **Microsoft Store** | [PinGleam](https://apps.microsoft.com/detail/9PF1BBPR810R) is live; HTTP 200 and product title verified 2026-12-19 at 14:55 UTC. | Merge the official badge branch and let the coordinator deploy. A fresh Store installation remains unverified. Do not repeat the submission. |
+| **winget manifests** (`packaging/winget/manifests/`) | [microsoft/winget-pkgs#511494](https://github.com/microsoft/winget-pkgs/pull/511494) is open as of 2026-12-19. | Await merge and index propagation before treating `winget install ManveerAnand.PinGleam` as available. Do not change or duplicate the PR. |
 | **GitHub repository and v0.1.0** | Public repository and published release verified on 2026-12-19; private vulnerability reporting enabled per coordinator. | Merge README, changelog and community-file polish; see [launch audit](../LAUNCH-AUDIT.md) for current checks and remaining decisions. |
 | **9:16 short video** | A 30-second motion short exists in the local footage output; see [motion report](../video/MOTION-REPORT.md). | Review and use approved output for launch. |
 | **Product Hunt and technical article** | Research and drafts only; publication is a separate owner task. | Review the proposed assets and copy before launch. |
 | **Remote meeting verification** | Windows capture and local Chrome receiver footage exist; no remote meeting was tested. | Check a remote viewer before claiming that setup is verified. |
 
-> The schedule below is the original proposed plan, not a current completion tracker. Store submission, repo publication and release publication have since happened; use the inventory above and launch audit for current status.
+> The schedule below is the original proposed plan, not a current completion tracker. Store publication, repo publication and release publication have since happened; use the inventory above and launch audit for current status. Store submission and certification steps are historical and must not be repeated.
 
 ### Week 1 — Prep, Trust Infrastructure & Silent Seeding
 
@@ -226,10 +226,10 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
   - Prepare Product Hunt 240×240 logo + 5× 1270×760 gallery slides.
 - **Day 5 (Vertical Video & Modmail):**
   - Cut the 30-second 9:16 demo video (script in §5) with burned-in captions.
-  - Send polite Modmail to `r/Windows11` requesting permission to post a free MIT Windows 11 utility once the Store listing clears certification.
+  - Send polite Modmail to `r/Windows11` requesting permission to post a free MIT Windows 11 utility with the live Store listing.
 - **Day 6–7 (Store & WinGet Go-Live Verification):**
-  - Once Microsoft Store (`9PF1BBPR810R`) and WinGet PR merge, update `README.md` and `site/index.html` to replace "coming soon" with the official Microsoft Store badge/link (with Partner Center `?cid=` campaign tags) and `winget install ManveerAnand.PinGleam`.
-  - Smoke-test installing both the Store version and `winget` version on a clean user profile. *(If Store review takes longer than Day 7, hold Show HN / `r/Windows11` 2–3 days until Store is live—eliminating SmartScreen friction on launch day is worth the wait.)*
+  - Store is live; merge the official Store badge/link changes in `README.md` and `site/index.html`. The command `winget install ManveerAnand.PinGleam` remains explicitly pending [PR #511494](https://github.com/microsoft/winget-pkgs/pull/511494) and index propagation.
+  - Smoke-test installing the Store version on a clean user profile; test the `winget` version after it is available. Public listing verification alone does not verify installation.
 
 ### Week 2 — Launch Wave & Follow-Up
 
@@ -307,7 +307,7 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
   > - **Remember per app:** One-click bookmark to auto-pin an app with its saved settings next time it opens.
   > - **Crash-safe restore:** Saves original window styles to disk so quitting or recovering from a crash restores every window cleanly.
   >
-  > No telemetry, no account, no cloud, no AI. Available free via Microsoft Store, `winget`, and GitHub Releases. Would love honest feedback—especially from people presenting on multi-monitor / mixed-DPI setups!
+  > No telemetry, no account, no cloud, no AI. Available free via Microsoft Store and GitHub Releases; `winget` is pending manifest review. Would love honest feedback—especially from people presenting on multi-monitor / mixed-DPI setups!
 
 ---
 
@@ -371,7 +371,7 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
   >
   > **What it doesn't do:** No region cropping yet (OnTopReplica and PowerToys Crop & Lock still win there), Windows 11 only, no elevated admin windows, no exclusive full-screen games.
   >
-  > Links: [Website](https://pingleam.manveer.live) · [GitHub (MIT)](https://github.com/ManveerAnand/pingleam) · [Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R) · `winget install ManveerAnand.PinGleam`
+  > Links: [Website](https://pingleam.manveer.live) · [Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R) · [GitHub (MIT)](https://github.com/ManveerAnand/pingleam) · `winget install ManveerAnand.PinGleam` (pending manifest review)
 
 ---
 

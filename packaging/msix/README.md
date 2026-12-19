@@ -1,5 +1,7 @@
 # PinGleam for the Microsoft Store
 
+[Get PinGleam from Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R). The listing is live as of 2026-12-19; these instructions build packages for future versions, not a new submission of 0.1.0.
+
 Run from the repository root on Windows 11 x64 with Windows PowerShell 5.1,
 the Windows 11 SDK (MakePri, MakeAppx and SignTool), MSVC, Rust 1.95 and Node 22.
 

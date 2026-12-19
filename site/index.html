@@ -38,6 +38,8 @@
     "url": "https://pingleam.manveer.live/",
     "image": "https://pingleam.manveer.live/og.png",
     "downloadUrl": "https://github.com/ManveerAnand/pingleam/releases/latest",
+    "installUrl": "https://apps.microsoft.com/detail/9PF1BBPR810R",
+    "sameAs": "https://apps.microsoft.com/detail/9PF1BBPR810R",
     "operatingSystem": "Windows 11",
     "applicationCategory": "UtilitiesApplication",
     "softwareVersion": "0.1.0",
@@ -47,6 +49,7 @@
     "offers": {
       "@type": "Offer",
       "price": "0",
+      "url": "https://apps.microsoft.com/detail/9PF1BBPR810R",
       "priceCurrency": "USD"
     },
     "description": "PinGleam keeps a window on top with adjustable opacity and optional click-through for recording, presenting and reference work.",
@@ -97,7 +100,7 @@
         "name": "Why does Windows say “Windows protected your PC”?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "The installer is not code-signed yet, so Windows shows an unknown publisher warning. Choose More info, then Run anyway. The source is on GitHub under the MIT licence if you want to read it first. The Microsoft Store version, once listed, is signed by Microsoft."
+          "text": "Get PinGleam from Microsoft Store for a package signed by Microsoft. The GitHub installer is not code-signed, so Windows may show an unknown publisher warning. Review the source and release checksum before deciding to run it."
         }
       },
       {
@@ -129,7 +132,7 @@
         "name": "Do my notes leave my computer?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. PinGleam runs locally and only contacts GitHub to check for updates."
+          "text": "No. PinGleam runs locally. Microsoft Store handles updates for Store copies; the GitHub installer checks GitHub for updates."
         }
       },
       {
@@ -188,10 +191,10 @@
       if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
     } catch {}
   </script>
-  <link rel="stylesheet" href="tokens.css?v=8">
-  <link rel="stylesheet" href="controls.css?v=8">
-  <link rel="stylesheet" href="site.css?v=8">
-  <script defer src="demo.js?v=8"></script>
+  <link rel="stylesheet" href="tokens.css?v=9">
+  <link rel="stylesheet" href="controls.css?v=9">
+  <link rel="stylesheet" href="site.css?v=9">
+  <script defer src="demo.js?v=9"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -216,10 +219,13 @@
         <h1 id="tagline">Read the next line.<br>Click right through.</h1>
         <div class="hero-aside">
           <p>Pin any window on top, fade it, click through it, and keep it out of screen shares.</p>
-          <a class="download" href="https://github.com/ManveerAnand/pingleam/releases/latest">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor" stroke="none"><path d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>
-            Download for Windows 11
-          </a>
+          <div class="install-options">
+            <a class="store-badge" href="https://apps.microsoft.com/detail/9PF1BBPR810R">
+              <img class="badge-dark" src="assets/microsoft-store-dark.svg" alt="Get it from Microsoft Store" width="161" height="44">
+              <img class="badge-light" src="assets/microsoft-store-light.svg" alt="Get it from Microsoft Store" width="161" height="44">
+            </a>
+            <a class="installer" href="https://github.com/ManveerAnand/pingleam/releases/latest">Or download the installer from GitHub</a>
+          </div>
           <small>Free. Windows 11 only for now.</small>
         </div>
       </div>
@@ -391,7 +397,14 @@
           </details>
           <details>
             <summary>Why does Windows say “Windows protected your PC”?</summary>
-            <p>The installer is not code-signed yet, so Windows shows an unknown publisher warning. Choose <b>More info</b>, then <b>Run anyway</b>. The <a href="https://github.com/ManveerAnand/pingleam">source is on GitHub</a> under the MIT licence if you want to read it first. The Microsoft Store version, once listed, is signed by Microsoft.</p>
+            <p>Get PinGleam from Microsoft Store for a package signed by Microsoft. The GitHub installer is not code-signed, so Windows may show an unknown publisher warning. Review the <a href="https://github.com/ManveerAnand/pingleam">source</a> and release checksum before deciding to run it.</p>
+            <div class="install-options">
+              <a class="store-badge" href="https://apps.microsoft.com/detail/9PF1BBPR810R">
+                <img class="badge-dark" src="assets/microsoft-store-dark.svg" alt="Get it from Microsoft Store" width="161" height="44">
+                <img class="badge-light" src="assets/microsoft-store-light.svg" alt="Get it from Microsoft Store" width="161" height="44">
+              </a>
+              <a class="installer" href="https://github.com/ManveerAnand/pingleam/releases/latest">Or download the installer from GitHub</a>
+            </div>
           </details>
           <details>
             <summary>Can I change the shortcuts?</summary>
@@ -407,7 +420,7 @@
           </details>
           <details>
             <summary>Do my notes leave my computer?</summary>
-            <p>No. PinGleam runs locally and only contacts GitHub to check for updates. <a href="privacy.html">Read the privacy policy</a>.</p>
+            <p>No. PinGleam runs locally. Microsoft Store handles updates for Store copies; the GitHub installer checks GitHub for updates. <a href="privacy.html">Read the privacy policy</a>.</p>
           </details>
           <details>
             <summary>Does it update itself?</summary>
@@ -431,10 +444,13 @@
       <img class="mark" src="icon.svg" alt="" width="240" height="240">
       <h2 id="close">Put your notes where you can see them.</h2>
       <div class="cta">
-        <a class="download" href="https://github.com/ManveerAnand/pingleam/releases/latest">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor" stroke="none"><path d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"/></svg>
-          Download for Windows 11
-        </a>
+        <div class="install-options">
+          <a class="store-badge" href="https://apps.microsoft.com/detail/9PF1BBPR810R">
+            <img class="badge-dark" src="assets/microsoft-store-dark.svg" alt="Get it from Microsoft Store" width="161" height="44">
+            <img class="badge-light" src="assets/microsoft-store-light.svg" alt="Get it from Microsoft Store" width="161" height="44">
+          </a>
+          <a class="installer" href="https://github.com/ManveerAnand/pingleam/releases/latest">Or download the installer from GitHub</a>
+        </div>
         <a class="coffee" href="https://buymeacoffee.com/manveeranand">
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 2.5v3M12 2.5v3M3 21.5h14"/></svg>
           Buy me a coffee
@@ -451,7 +467,7 @@
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/SECURITY.md">Security</a>
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/LICENSE">MIT licence</a>
         </nav>
-        <p>© 2026 Manveer Anand. <span>winget and Microsoft Store soon.</span></p>
+        <p>© 2026 Manveer Anand. <span>On Microsoft Store. <a href="https://github.com/microsoft/winget-pkgs/pull/511494">winget pending review</a>.</span></p>
       </div>
     </div>
   </footer>

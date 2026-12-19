@@ -2,7 +2,9 @@
 
 ## About
 
-PinGleam pins windows above your work on Windows. Adjust opacity and click through floating notes, PDFs or browser windows while you record, present or code.
+Keep notes on top while you record or present. Opacity, click-through and Windows capture exclusion. Free Windows 11 app on Microsoft Store. MIT, Rust + Tauri.
+
+Homepage: https://pingleam.manveer.live. Primary install: [Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R); alternate: [GitHub Releases](https://github.com/ManveerAnand/pingleam/releases/latest). `winget install ManveerAnand.PinGleam` is pending [manifest PR #511494](https://github.com/microsoft/winget-pkgs/pull/511494) and index propagation, checked 2026-12-19.
 
 ## Topics
 

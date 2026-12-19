@@ -2,6 +2,8 @@
 
 Current public documentation is in [README.md](README.md); the [launch audit](docs/LAUNCH-AUDIT.md) records publication checks and remaining owner tasks. Older sections below preserve the design and verification history; dated preview references link to the current website.
 
+[PinGleam is live on Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R), verified 2026-12-19. See [Microsoft Store launch](#microsoft-store-launch) for badge changes, release-body text, screenshots and validation. winget PR #511494 remains open.
+
 Written 2026-12-18 from the Alter repo, to be copied into the new project's folder as its first `HANDOFF.md`.
 **Phase 0a and Phase 1 complete (G1 and G4 passed).** See [Spike results](#spike-results) and [Phase 1 core app](#phase-1-core-app).
 [docs/PLAN.md](docs/PLAN.md) supersedes the original Electron stack, phases and package commands below.
@@ -598,7 +600,7 @@ approved Orchid Glass look (`ui/tokens.css`, Orchid Prism icon in `brand/final/`
   real app screenshots (`site/assets/` from `ui/shots/` and `ui/picker/shots/`), all 7 real hotkeys, `SoftwareApplication`
   + `FAQPage` JSON-LD, `robots.txt`, `sitemap.xml`, and a 1200×630 Orchid OG card (`site/og.png`).
 - `README.md`: short GitHub-SEO-ready root README with Orchid Prism icon, dark/light theme-aware app screenshot,
-  feature summary, all 7 hotkeys, install channels (Releases live link; Store & winget marked coming soon), build
+  feature summary, all 7 hotkeys, install channels (at that date: Releases live link; Store & winget pending; Store is now live, see Store launch below), build
   steps (Rust 1.95 + `src-tauri/`), privacy commitments, and `TBD by owner` licence placeholder.
 
 ### Verified (2026-12-18)
@@ -631,7 +633,7 @@ approved Orchid Glass look (`ui/tokens.css`, Orchid Prism icon in `brand/final/`
 
 - Deploy `site/` (excluding `output/` and `shots/` if desired) to `https://pingleam.manveer.live` once DNS is ready.
 - Set the final open-source or proprietary licence in `README.md` (currently `TBD by owner`), and update Store / winget
-  "coming soon" notes once Phase 4 channels go live.
+  availability notes once Phase 4 channels go live (Store completed 2026-12-19; winget PR #511494 is pending).
 
 ## Phase 3 landing page v2
 
@@ -1205,7 +1207,7 @@ Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls 
   clips in a dark plum monitor. Body 18 px desktop / 16 px mobile.
 - New rhythm: hero + monitor, centred Try-it desk, full-bleed Off-record band whose two labels are the headline, one keyboard
   plate for hotkeys, single-column Questions, closing with Download, GitHub, Support, Privacy, MIT licence and
-  "winget and Microsoft Store soon". Motion: hero entrance only.
+  pending-channel copy at that date (superseded by the Store launch below). Motion: hero entrance only.
 - `privacy.html` and `404.html` restyled through new `page.css` (no inline `<style>`). `_headers` `style-src` is now `'self'`
   only; the theme-script hash is unchanged. `404.html` now serves as a real 404 on the preview.
 - Posters are regenerated at full clip width; `sync-media.ps1` does the same. Video playback starts 3 s after load
@@ -1265,7 +1267,7 @@ Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls 
   not 5), update check on start and every 12 h ± 15 min with a card that asks before downloading (`updates.rs`, `card.rs`),
   elevated targets are refused (`win.rs`), exclusive full-screen is not supported (README).
 - **Footer:** © 2026 Manveer Anand, links to GitHub, Changelog, Report a bug (`issues/new/choose`), Support, Privacy,
-  Security (`SECURITY.md`), MIT licence, and "winget and Microsoft Store soon."
+  Security (`SECURITY.md`), MIT licence, and pending-channel copy at that date (superseded by the Store launch below).
 - **`og.png`** regenerated at 1200 × 630 from the real hero frame (`site/media/hero-poster.webp`), solid headline, no gradient
   text. Filename unchanged, so social caches only refresh on the platforms' schedule. `og:image:alt` updated.
 - **JSON-LD** SoftwareApplication now has `softwareVersion` 0.1.0, `license` MIT and `author`; it already had Windows 11,
@@ -1678,3 +1680,78 @@ Live at https://pingleam.manveer.live (Cloudflare Pages `pingleam`, `?v=8` on CS
 - Static pages (privacy, 404) show an occasional CLS of 0.04 to 0.05 on live runs from the web-font swap; not reproducible locally.
 - buymeacoffee.com answers 403 to curl (bot protection); open it in a browser to confirm. The GitHub repo URLs already return 200.
 - An autoplaying loop longer than 5 s ideally has a pause control (WCAG 2.2.2); the owner asked for none. Reduced-motion users have one.
+
+## Microsoft Store launch
+
+2026-12-19, branch `ManveerAnand/store-live-gpt`. The Store listing returned HTTP 200 with
+`PinGleam - Free download and install on Windows | Microsoft Store` in its title at 14:55 UTC,
+and again immediately before the published release edit at 15:02 UTC and at final verification
+at 15:15 UTC. No polling delay was needed.
+This verifies the public listing, not a fresh Store install.
+
+**Changed.** Store is the primary download in the hero, SmartScreen FAQ and closing download area;
+each has the official badge and “Or download the installer from GitHub”. CSS selects the official
+light/dark SVG for both OS preference and the manual theme switch. The files were downloaded
+unchanged from `https://get.microsoft.com/images/en-us%20dark.svg` and its light variant, then
+copied to `site/assets/` and `media/`. At 200 px wide they are 54.7 px tall with 14 px of clear
+space around each site badge. README has a centered Store card, theme-aware official artwork,
+the prepared status badge and Store/GitHub/winget install order. The winget command is explicitly
+pending [PR #511494](https://github.com/microsoft/winget-pkgs/pull/511494), still open at verification.
+Software JSON-LD includes Store `installUrl`, `sameAs` and offer URL. All CSS/JS queries use `?v=9`
+on all three HTML pages, on top of Sonnet's v8 phone/autoplay pass at `081c56f`. This branch was
+rebased onto `origin/main` at that commit; `demo.js` and `_headers` match it exactly.
+
+Updated current Store/install status in launch, packaging, security, SEO, video and design docs;
+older handoff entries identify their pending-channel copy as historical. Sitemap already uses
+the correct origin and 2026-12-19 date, so no sitemap change was needed. CONTRIBUTING already
+describes developer builds and docs-only validation correctly.
+
+**Published changes.** After confirming the listing was live, ran
+`gh release edit v0.1.0 --notes-file docs/release-notes/v0.1.0.md`. The complete release-body text is
+in [docs/release-notes/v0.1.0.md](docs/release-notes/v0.1.0.md) and matches the GitHub body after
+normalizing line endings. It retains SHA-256
+`14964e11eef585a13b2ec3dd228ddb152ac86138d22505d497cc67048ae37ba0`, the unsigned GitHub installer
+SmartScreen explanation, and the published build's Off-record minimize and unexpected-exit issues.
+Later source fixes do not change the released installer. GitHub About description is now:
+
+> Keep notes on top while you record or present. Opacity, click-through and Windows capture exclusion. Free Windows 11 app on Microsoft Store. MIT, Rust + Tauri.
+
+The homepage remains `https://pingleam.manveer.live`; topics and other settings were unchanged.
+
+**Verified.** `NODE_PATH=$TEMP/pg-uitest/node_modules node site/check.cjs test` passed all 60
+cases, including axe, CSP, overflow, layout shift, badge links/artwork/theme switching and playback.
+`node --check site/check.cjs` and `git diff --check` passed. A temporary local Markdown/HTML link
+checker verified 158 relative destinations and heading anchors across 41 tracked Markdown files.
+Four headless Chrome hero captures were generated with `node site/check.cjs store-shots` and
+visually reviewed at desktop 1440 × 900 and phone 360 × 780 (phone images use device scale 2):
+
+- [Desktop dark](site/shots/v7/store-1440-dark-hero.png)
+- [Desktop light](site/shots/v7/store-1440-light-hero.png)
+- [360 px dark](site/shots/v7/store-360-dark-hero.png)
+- [360 px light](site/shots/v7/store-360-light-hero.png)
+
+Before the rebase, the additional `mobile` suite initially failed only its two 844 × 390 hero-autoplay assertions:
+the Store install block places the hero below the fold, so the existing visibility observer
+correctly pauses it. The check now scrolls the hero into view before asserting playback; the
+first-view weight and below-fold download checks still run before any scrolling. The final
+mobile run passed all 22 device/theme and reduced-motion cases. After rebasing onto `081c56f`,
+both the 60-case site suite and all 22 mobile cases passed again, including Sonnet's quick-scroll
+regression check. All four screenshots were refreshed and visually reviewed on the rebased branch.
+
+**Files changed (31).** `README.md`, `CHANGELOG.md`, `SECURITY.md`, `HANDOFF.md`;
+`brand/seo.md`, `brand/seo/head.html`, `brand/seo/launch.md`, `brand/seo/microsoft-store.md`;
+`docs/LAUNCH-AUDIT.md`, `docs/release-notes/v0.1.0.md`, `docs/research/launch.md`,
+`docs/video/RECORDING-PLAN.md`; `media/README.md`, `media/microsoft-store-dark.svg`,
+`media/microsoft-store-light.svg`; `packaging/msix/README.md`,
+`packaging/msix/PARTNER-CENTER-HANDOFF.md`, `packaging/winget/README.md`;
+`site/index.html`, `site/site.css`, `site/check.cjs`, `site/README.md`, `site/DESIGN-v3.md`,
+`site/404.html`, `site/privacy.html`, `site/assets/microsoft-store-dark.svg`,
+`site/assets/microsoft-store-light.svg`, and the four `site/shots/v7/` captures linked above.
+
+**Next / limits.** Coordinator merges this branch, which now includes Sonnet's `081c56f` phone/autoplay
+work as its base, and deploys the combined site. Both workers' `site/check.cjs` changes are preserved;
+asset query versions are `v9`. The CSP still blocks the Cloudflare Web Analytics beacon; the owner
+will disable that beacon separately. No push, merge, deploy, Store-listing edit, DNS change,
+winget PR change, application launch, visible desktop control or interaction with the running
+PinGleam was performed. Rust/app UI checks were not rerun because only site, docs and badge
+assets changed; CONTRIBUTING permits docs-only checks. A fresh Store install remains unverified.

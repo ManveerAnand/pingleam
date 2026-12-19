@@ -113,24 +113,19 @@ h1 { font-size: max(2rem, 5.85cqi); line-height: 1.04; letter-spacing: -.042em; 
 .hero-aside { display: grid; justify-items: start; gap: 20px; }
 .hero-aside p { color: var(--ink2); font-size: clamp(1.0625rem, 1.65cqi, 1.3125rem); line-height: 1.5; text-wrap: pretty; }
 .hero-aside small { margin-top: -10px; color: var(--ink2); font-size: .9rem; }
-.download {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 14px 26px;
-  border-radius: var(--radius-pill);
-  font-weight: 750;
-  font-size: 1.0625rem;
-  letter-spacing: -.02em;
-  color: var(--ink-on-accent);
-  background: var(--accent-grad);
-  box-shadow: inset 0 1px 1px #fff9, inset 0 -1px 1px #99360255, 0 0 0 1px light-dark(rgb(179 67 11 / 38%), transparent), 0 8px 28px -10px var(--accent-glow);
-  transition: filter var(--dur-fast), transform var(--dur-fast) var(--ease-out);
+.install-options { display: grid; justify-items: start; max-width: 100%; }
+/* Official, unmodified artwork: >32px tall, with a quarter-height clear space. */
+.store-badge { display: inline-flex; padding: 14px; border-radius: 6px; }
+.store-badge img { display: block; width: 200px; height: auto; }
+.store-badge .badge-light { display: none; }
+:root[data-theme="light"] .store-badge .badge-dark { display: none; }
+:root[data-theme="light"] .store-badge .badge-light { display: block; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .store-badge .badge-dark { display: none; }
+  :root:not([data-theme="dark"]) .store-badge .badge-light { display: block; }
 }
-.download svg { fill: currentColor; stroke: none; }
-.download:hover { text-decoration: none; filter: brightness(1.06); transform: translateY(-1px); }
-.download:active { transform: none; }
+.installer { display: inline-flex; align-items: center; min-height: 44px; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+details .install-options { padding-bottom: 24px; }
 
 .stage {
   position: relative;
@@ -516,7 +511,7 @@ footer.desk { padding-block: var(--space) 32px; border-top: 1px solid var(--rule
 footer .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gap); align-items: center; }
 footer h2, footer .cta, footer .thanks { grid-column: 1; }
 .mark { grid-column: 2; grid-row: 1 / span 3; width: clamp(120px, 17vw, 240px); height: auto; filter: drop-shadow(0 22px 24px var(--lift)); }
-footer .cta { display: flex; flex-wrap: wrap; gap: 14px; justify-self: start; }
+footer .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-self: start; }
 .coffee {
   display: inline-flex;
   align-items: center;
@@ -567,7 +562,6 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
   .hero-aside p { grid-row: span 2; align-self: center; }
   .hero-aside small { justify-self: center; }
   .off-text { grid-template-columns: 1fr; }
-  .download { font-size: 1rem; padding-inline: 20px; }
 }
 @media (max-width: 720px) {
   #top header { position: relative; flex-wrap: wrap; padding-block: 8px 0; }
@@ -663,7 +657,7 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
 }
 @media (max-width: 480px) {
   .hero-aside small { justify-self: center; }
-  .cta, .download, .coffee { width: 100%; justify-content: center; }
+  .cta, .coffee { width: 100%; justify-content: center; }
   footer .cta { gap: 12px; }
   .thanks { text-align: center; text-wrap: balance; }
 }
@@ -685,6 +679,6 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  .download:hover, .coffee:hover, .toggle:hover, .icon-btn:hover, .icon-btn:active { transform: none; }
+  .coffee:hover, .toggle:hover, .icon-btn:hover, .icon-btn:active { transform: none; }
   .opacity-slider:hover::-webkit-slider-thumb { transform: none; transition: none; }
 }

@@ -4,7 +4,7 @@ Scope: public visitor documentation, media, community files, release configurati
 
 ## Current publication state
 
-The owner made [ManveerAnand/pingleam](https://github.com/ManveerAnand/pingleam) public during this task. [v0.1.0](https://github.com/ManveerAnand/pingleam/releases/tag/v0.1.0) was published by the coordinator's release work on 2026-12-19 at 14:14:22 UTC. The [website](https://pingleam.manveer.live), trailer destination and [privacy policy](https://pingleam.manveer.live/privacy) return HTTP 200. Store submission `9PF1BBPR810R` remains in certification per the coordinator; it will publish automatically after approval. No Store badge is active.
+The owner made [ManveerAnand/pingleam](https://github.com/ManveerAnand/pingleam) public during the launch audit. [v0.1.0](https://github.com/ManveerAnand/pingleam/releases/tag/v0.1.0) was published by the coordinator's release work on 2026-12-19 at 14:14:22 UTC. The [website](https://pingleam.manveer.live), trailer destination and [privacy policy](https://pingleam.manveer.live/privacy) return HTTP 200. Follow-up verification on 2026-12-19 at 14:55 UTC: [PinGleam on Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R) returns HTTP 200 with PinGleam in the page title. Certification passed and the listing is live. The Store launch branch enables official self-hosted badges in README and site; the coordinator must merge and deploy the site changes. [winget PR #511494](https://github.com/microsoft/winget-pkgs/pull/511494) is open, so winget availability remains pending.
 
 ## Fixed
 
@@ -31,7 +31,7 @@ Root contains expected project entrypoints, policy files, the release script, CL
 
 Large tracked assets are intentional: the website trailer is about 10.2 MB, its mobile cut about 4.8 MB, and README loops total about 9 MB. Screenshot/design archives and legacy `media/*` recordings add repository weight. Legacy recordings remain because `demo/verify.py` checks them; their provenance is explicit in `media/README.md`, and the current README/release notes do not feature them. No Git LFS migration or history cleanup was attempted.
 
-GitHub About already has the correct homepage, a useful description and 20 relevant topics, so no metadata mutation was needed. Optional description refinement: “Keep notes on top while you record or present. Opacity, click-through and Windows capture exclusion. Free Windows 11 app, MIT, Rust + Tauri.” Existing topics cover Windows, Rust, Tauri, pinning, recording, presenting and productivity; no additions are necessary.
+GitHub About has the correct homepage and 20 relevant topics. The Store launch follow-up updates only its description to mention Microsoft Store availability, preserving the homepage and topics. Existing topics cover Windows, Rust, Tauri, pinning, recording, presenting and productivity; no additions are necessary.
 
 The public profile does not expose a contact email via the GitHub API. Policies therefore use private vulnerability reporting first and a request for a private contact channel as fallback; conduct requests have a dedicated form with no incident details. A monitored public contact address would make reporting more direct if the owner wants one. Buy Me a Coffee returns HTTP 403 to automated requests; the link and funding configuration agree, but a human browser check is still needed.
 
@@ -41,7 +41,7 @@ The public profile does not expose a contact email via the GitHub API. Policies 
 - The release workflow listens for `v*` tags, checks the tag against Cargo's version, builds the locked app, bundles NSIS with GitHub-held updater secrets, verifies the updater manifest through the existing integration test, then uploads the installer and manifest to a draft. The Store workflow is manual and uploads MSIX artifacts; it does not submit to the Store. Neither workflow was changed.
 - The published installer is named exactly `PinGleam_0.1.0_x64-setup.exe` (3,903,153 bytes). Downloaded bytes were hashed without running the installer: SHA-256 `14964e11eef585a13b2ec3dd228ddb152ac86138d22505d497cc67048ae37ba0`.
 - Published `latest.json` reports `0.1.0`, contains a signature field, and its `windows-x86_64` URL matches that asset. This check validates manifest shape and destination, not a fresh install or signature validation run. Updater signing and Windows executable code signing are distinct; the GitHub installer remains unsigned.
-- `release.ps1` only accepts a version newer than the current one; it is for subsequent releases and does not bootstrap 0.1.0. This is now explicit in CONTRIBUTING. The three-file winget manifest still has a zero SHA-256 placeholder and must not be submitted as-is.
+- `release.ps1` only accepts a version newer than the current one; it is for subsequent releases and does not bootstrap 0.1.0. This is now explicit in CONTRIBUTING. The initial audit found a zero SHA-256 placeholder in the local winget manifest; follow-up work has opened [PR #511494](https://github.com/microsoft/winget-pkgs/pull/511494). Do not repeat that submission or infer package availability until it merges and reaches the index.
 
 ## Validation
 
@@ -54,17 +54,17 @@ The public profile does not expose a contact email via the GitHub API. Policies 
 ## Steps left
 
 1. Merge this branch through the coordinator's normal review process; recheck the rendered README, new media URLs and GitHub community profile on main. Repo visibility and v0.1.0 publication are already complete; do not repeat them.
-2. If desired, use `docs/release-notes/v0.1.0.md` as the published release body after the new media is on main. Confirm the installer hash against the value above. Release-body editing remains with the release owner.
-3. For winget, replace the zero `InstallerSha256` in `packaging/winget/manifests/m/ManveerAnand/PinGleam/0.1.0/ManveerAnand.PinGleam.installer.yaml` with the published asset hash, run `winget validate --manifest packaging/winget/manifests/m/ManveerAnand/PinGleam/0.1.0`, then follow the owner's manifest PR process. Add an install command only after the package is accepted and available.
-4. Wait for Store certification. Verify the public listing and installation, then replace “coming soon” with the link below. Let the site owner update `site/` separately.
+2. The Store launch follow-up uses `docs/release-notes/v0.1.0.md` for the published release body after verifying the live listing. It retains the installer SHA-256, unsigned-installer SmartScreen explanation and both known issues from the released build.
+3. Await [winget PR #511494](https://github.com/microsoft/winget-pkgs/pull/511494) and index propagation. The README shows `winget install ManveerAnand.PinGleam` explicitly as pending. Do not change or duplicate that PR.
+4. Store certification and public listing verification are complete. Merge the Store badge branch and let the coordinator deploy `site/`; a fresh Store installation is still an owner-controlled check.
 5. Check Buy Me a Coffee in a browser and Off-record through an actual remote viewer before claiming that particular meeting setup is verified. Consider enabling GitHub secret scanning/push protection and Dependabot security updates, and decide whether historical internal notes need presentation cleanup.
 
-Ready after Store approval (not active in README):
+Official Store badges (active on the Store launch branch):
 
 ```html
 <a href="https://apps.microsoft.com/detail/9PF1BBPR810R">
-  <img alt="Get it from Microsoft Store" src="https://img.shields.io/badge/Microsoft%20Store-Get%20PinGleam-8b5fbf">
+  <img alt="Get it from Microsoft Store" src="media/microsoft-store-dark.svg" width="200">
 </a>
 ```
 
-Check the badge SVG returns 200 before applying it. This neutral text badge avoids relying on an unverified Store badge-image endpoint.
+README uses a light/dark `<picture>` card plus the prepared text status badge. The official SVG files are self-hosted in `media/` and `site/assets/`; provenance, minimum size and clear space are documented in their READMEs. Store listing verification does not verify a new install or a remote meeting setup.

@@ -44,7 +44,7 @@ HEADER   wordmark ............................ Try it  Off-record  Hotkeys  FAQ 
 
 HERO     Read the next line.            | Pin any window on top, fade it,
          Click right through.           | click through it, and keep it out
-         (h1 spans 7/12)                | of screen shares.  [ Download for Windows 11 ]
+         (h1 spans 7/12)                | of screen shares.  [ Get it from Microsoft Store ]
          +--------------------------------------------------------------+
          | monitor bezel                                                |
          |   clip fills frame exactly, cropped to the app (16:8.5)      |
@@ -74,8 +74,9 @@ HOTKEYS  Hold [Ctrl][Alt][Shift] and press          keyboard plate (4-col grid, 
 
 FAQ      Questions                single column, 64 ch, question in display-ish 24 px, answer 18 px, hairlines
 
-CLOSE    Put your notes where you can see them.   [ Download for Windows 11 ]
-         GitHub  Support  Privacy  MIT licence                winget and Microsoft Store soon
+CLOSE    Put your notes where you can see them.   [ Get it from Microsoft Store ]
+         Or download the installer from GitHub
+         GitHub  Support  Privacy  MIT licence                winget pending review
 ```
 
 Mobile (360–600): hero copy stacks, the monitor bleeds edge to edge and shows a **tighter crop** (deck window with the
