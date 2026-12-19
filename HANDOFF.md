@@ -1564,3 +1564,41 @@ Both artifacts were verified on disk. This build step did not install, launch, u
 - **Verified** — `cd demo/motion; npm install; python build.py D:/PinGleamFootage` builds the [motion package](docs/video/MOTION-REPORT.md) into `D:\PinGleamFootage\motion\`. It uses Remotion 4 with the original numpy-synthesized music, SFX, stems and an MIT licence note. Outputs: a 60 s 16:9 trailer, a 30 s 9:16 short and a music-free 16:9 cut that keeps the SFX, plus a poster and a thumbnail. Both mixed videos measure −14.0 LUFS, with true peaks of −3.5 and −1.7 dBTP. Split slide changes match on the same frame in the final trailer, because C1's capture side is retimed 0.835% for recorder drift. Contact sheets were reviewed at 1 s. The music is byte-identical across runs. 82 Rust tests passed (8 ignored).
 - **Built but not verified** — No one has listened to the music on speakers; only meters and the spectrogram were checked. Two full video renders were not compared.
 - **Gotchas** — `timeline.json` drives the picture, the SFX and the music arrangement. Edit segment frames there, not in the components. Proxies need `-bf 0`, or Remotion's compositor fails with "No frame found". B1's second shortcut press is at 9.083 s, later than the plain cut's out-point. Nothing was published.
+
+## Site: real trailer and footage, preview only · 2026-12-19
+
+The site now plays the finished trailer and uses the real Windows recordings. Preview deployed
+(<https://preview.pingleam.pages.dev>, fixed <https://423630fc.pingleam.pages.dev>). No production deploy, DNS change,
+release or public repo. CSS/JS links are `?v=6` on all three pages.
+
+**What changed.** A "Watch the trailer" glass monitor sits between the hero and Try it (`#trailer`): native controls,
+`preload="none"`, WebP poster, `playsinline`, no autoplay, aria-label; screens up to 720 px get `trailer-720.mp4`.
+Starting it pauses the two muted loops (`demo.js`). The hero now plays the real `opacity-click-through` loop and
+Off-record the real `off-record` loop (pre-cropped to 1280×636; the right-half canvas for phones copies x 640, 640×636;
+the label under it now reads "What the recording sees", matching the footage). `og.png` is the trailer poster cropped to
+1200×630, plus `og:video` and a `VideoObject` (uploadDate 2026-12-19, PT1M). Old `hero.mp4`/`off-record-meeting*` removed;
+new media have new names because media is cached 30 days. `sync-media.ps1` rebuilds all media and `og.png` from
+`D:\PinGleamFootage` (verified in Windows PowerShell 5.1). New `site/check.cjs` (see site/README.md) is the committed
+site test. Deploy exclusion now also skips `*.cjs` and `DESIGN-v3.md`.
+
+**Media sizes.** trailer.mp4 10,208,590 B (1080p60, H.264 High, AAC 160k, +faststart); trailer-720.mp4 4,844,965 B
+(720p30, AAC 128k); trailer-poster.webp 35,322; pin-fade-click.mp4 629,408; pin-fade-click-poster.webp 45,850;
+off-record.mp4 161,933; off-record-poster.webp 46,162; og.png 590,626. All far under the 25 MiB cap.
+
+**Verified.** `node site/check.cjs test`, locally with the real CSP and again against the preview: 60 cases (home,
+privacy, missing URL × 360/390/768/1440/1920 × light/dark × normal/reduced motion), 0 axe violations, 0 console/CSP/request
+errors, no horizontal overflow, CLS ≤ 0.02, 404 returns 404; home: trailer attributes, FAQ has "Can I change the shortcuts?",
+no Store badge, no banned wording, all images sized, in-page anchors, VideoObject present; trailer plays in Chrome
+(fresh Playwright profile, headless) at 1920×1080, 60 s. Preview responses: trailer.mp4 200 video/mp4 10,208,590 B,
+cache 30 days, CSP unchanged (`media-src 'self'`), `/nope` and `/check.cjs` 404. Before/after captures (1440 and 360 px,
+light and dark, fold and full) are in `site/shots/v5/`.
+
+**Not verified / owner's eyes.**
+- External links: the GitHub repo, releases, changelog, issues, SECURITY and LICENSE URLs return 404 while the repo is
+  private (expected; recheck after it goes public). Buy Me a Coffee returns 403 to curl (bot block): open it in a browser.
+- The preview alias still serves the old `/media/hero.mp4` from edge cache (fixed deployment URL 404s it); harmless, and
+  nothing links to it.
+- Trailer audio was not listened to, only that it decodes and plays. Check the first-frame poster (it is the end card with
+  the URL) and the 360 px layout by eye. Light-mode screenshots were captured, only dark full-page and the 360 px dark page were viewed.
+- Safari, Firefox, real phones; Lighthouse was not re-run. `og:video` is untested in social validators.
+- Nav has no "Trailer" link; add one only if wanted.
