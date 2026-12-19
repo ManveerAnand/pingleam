@@ -125,12 +125,41 @@ def send(events):
         raise c.WinError()
 
 
-def hotkey(letter, expected):
+def chord(keys, expected, hold=0, during=None):
     if u.GetForegroundWindow() not in expected:
         raise RuntimeError('Focus left the scene before a shortcut')
-    keys = [0x11, 0x12, 0x10, ord(letter)]
-    send([Input(1, Payload(key=Key(k, 0, flag))) for seq, flag in
-          ((keys, 0), (reversed(keys), 2)) for k in seq])
+    def events(seq, flags):
+        return [Input(1, Payload(key=Key(k, 0, flags | int(k in (0x23, 0x28))))) for k in seq]
+    try:
+        send(events(keys, 0))
+        if hold:
+            until = monotonic() + hold
+            if during:
+                during()
+            sleep(max(0, until - monotonic()))
+    finally:
+        send(events(reversed(keys), 2))
+
+
+def hotkey(letter, expected, **kwargs):
+    key = ord(letter) if len(letter) == 1 else {'Down': 0x28, 'Backspace': 8, 'Space': 32}[letter]
+    chord([0x11, 0x12, 0x10, key], expected, **kwargs)
+
+
+def type_line(hwnd, line, interval):
+    chord([0x11, 0x23], [hwnd])  # Ctrl+End
+    chord([13], [hwnd])
+    for char in line:
+        if u.GetForegroundWindow() != hwnd or u.GetAsyncKeyState(27) & 0x8000:
+            raise RuntimeError('Stopped typing in demo Notepad')
+        send([Input(1, Payload(key=Key(0, ord(char), flag))) for flag in (4, 6)])
+        sleep(interval)
+
+
+def wheel(hwnd):
+    if top(cursor()) != hwnd:
+        raise RuntimeError('Unexpected window under wheel')
+    send([Input(0, Payload(mouse=Mouse(data=-120, flags=0x0800)))])
 
 
 def cursor():

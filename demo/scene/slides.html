@@ -67,11 +67,13 @@
 <b>→</b>
 <script>
   const slides = ['Totality', 'The corona', 'First light'];
-  document.body.onclick = () => {
+  function advance() {
     const i = (+document.body.dataset.slide + 1) % slides.length;
     document.body.dataset.slide = i;
     document.title = document.querySelector('h1').textContent = slides[i];
     document.querySelector('span').textContent = '0' + (i + 1) + ' / 03';
-  };
+  }
+  document.body.onclick = advance;
+  document.body.onwheel = event => { if (event.deltaY > 0) advance(); };
 </script>
 </html>

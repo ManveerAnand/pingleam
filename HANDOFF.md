@@ -1543,3 +1543,8 @@ Both artifacts were verified on disk. This build step did not install, launch, u
 
 **Not verified on live desktop**
 - Real visible-desktop picking of packaged Win11 Notepad and Electron (Orca), live elevated-target prompt, child-process `tests/smoke.rs` (skipped while `PinGleam.exe` pid 13216 runs), and installed MSIX runtime behavior.
+
+## Trailer recorder and first shoot · 2026-12-19
+
+- **Verified** — [Recorder](demo/TRAILER.md), 42 offline timelines, seven demo tests, synthetic receiver, six headless UI suites and 81 Rust tests passed (eight ignored). During the approved shoot, captured and sampled three takes each for A1–F1 except D2, including A2 light and the paired C controls, desktop captures and local C2 Chrome receiver. See [selects and durations](docs/video/TAKE-REPORT.md). No remote meeting test.
+- **Built but not verified** — The 08:29 release lacked the flyout keyboard button. Reject D2 take 1. The rebuilt demo release and dedicated E1-tray hold await a new screen release. Do not touch the owner's running instance. The temporary tray promotion was reverted. Screen access ended before confirming wallpaper playback and window restoration.

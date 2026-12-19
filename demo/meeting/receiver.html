@@ -59,11 +59,11 @@
     release();
   }
 
-  async function connect() {
+  async function connect(fps = 30) {
     button.disabled = true;
     if (!MediaRecorder.isTypeSupported(mimeType)) throw Error('VP9 recording unavailable');
     const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { displaySurface: 'monitor', frameRate: { ideal: 30, max: 30 } },
+      video: { displaySurface: 'monitor', frameRate: { ideal: fps, max: fps } },
       audio: false
     });
     preview.srcObject = stream;

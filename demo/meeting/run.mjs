@@ -45,7 +45,7 @@ export async function serve(file) {
   return { url: origin + path, close: () => server.close() };
 }
 
-export async function capture(seconds, file) {
+export async function capture(seconds, file, fps = 30) {
   await mkdir(dirname(file), { recursive: true });
   const local = await serve(file);
   let browser, timeout;
@@ -72,7 +72,7 @@ export async function capture(seconds, file) {
     const session = await page.context().newCDPSession(page);
     const { windowId } = await session.send('Browser.getWindowForTarget');
     // Start sharing while focused, then keep the preview out of the recording.
-    await page.evaluate(() => connect());
+    await page.evaluate(rate => connect(rate), fps);
     await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
     await delay(700);
     const { bounds } = await session.send('Browser.getWindowBounds', { windowId });
@@ -91,10 +91,12 @@ export async function capture(seconds, file) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const seconds = Number(process.argv[2]);
-  if (!(seconds >= 1 && seconds <= 90) || process.argv.length !== 3) {
-    console.error('Usage: node demo/meeting/run.mjs <seconds, 1 to 90>');
+  const trailer = process.argv[3];
+  if (!(seconds >= 1 && seconds <= 90) || process.argv.length > 4) {
+    console.error('Usage: node demo/meeting/run.mjs <seconds, 1 to 90> [trailer.webm]');
     process.exitCode = 2;
   } else {
-    await capture(seconds, join(here, 'out', 'meeting.webm'));
+    if (trailer) await capture(seconds, resolve(trailer), 60);
+    else await capture(seconds, join(here, 'out', 'meeting.webm'));
   }
 }

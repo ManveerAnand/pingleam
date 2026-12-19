@@ -10,10 +10,11 @@ import subprocess as sp
 import tempfile
 from time import monotonic, sleep, time
 import winreg
+import shots
 
 from encode import FFMPEG, HERE, TAKE, encode
 from windows import (acrylic, alpha, click, client, cursor, excluded, find, hotkey, move,
-                     place, rect, through, title, top, u, wait, windows)
+                     place, rect, through, title, top, type_line, u, wait, wheel, windows)
 
 SCENE = HERE / 'scene'
 APP = Path('D:/cargo-target/pingleam-demo/release/pingleam.exe')
@@ -31,11 +32,11 @@ def preflight():
         raise RuntimeError('An existing PinGleam instance must be closed by its owner first')
     for folder in [CONFIG, CONFIG.with_name('dev.windowtools.pinning')]:
         journal = folder / 'restore.json'
-        if journal.exists() and json.loads(journal.read_bytes()) != []:
+        if journal.exists() and app_json(journal) != []:
             raise RuntimeError('Existing PinGleam recovery pending')
     settings = CONFIG / 'settings.json'
     if settings.exists():
-        cfg = json.loads(settings.read_bytes())
+        cfg = app_json(settings)
         if (cfg['defaultOpacity'] != 80 or cfg['hotkeys'].get('picker', 'Ctrl+Alt+Shift+W') !=
                 'Ctrl+Alt+Shift+W' or cfg['hotkeys']['pin'] != 'Ctrl+Alt+Shift+P'):
             raise RuntimeError('Needs default picker, pin shortcut and 80% initial opacity')
@@ -87,12 +88,12 @@ def drag_path(stage, host):
 
 
 class Stage:
-    def __init__(self):
+    def __init__(self, trailer=False):
         self.scale = u.GetDpiForSystem() / 96
         w, h = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
         self.w, self.h = self.px(1104), self.px(608)
         self.x, self.y = (w - self.w) // 2, (h - self.h) // 2
-        if self.x < 8 or self.y < self.px(58):
+        if self.x < 8 or self.y < self.px(54 if trailer else 58):
             raise RuntimeError('Needs at least 1120 by 724 logical pixels')
         self.meta = dict(display=(w, h), region=(self.x, self.y, self.px(688), self.h),
                          width=self.w, clips={}, stills={}, receivers=[])
@@ -116,7 +117,13 @@ class Stage:
         place(window, (a - inner[0] + frame[0], b - inner[1] + frame[1],
                        width + frame[2] - inner[2], height + frame[3] - inner[3]))
 
-    def launch(self, stack, tmp):
+    def open_notes(self, stack, exe, script, box):
+        self.notepad = sp.Popen([exe, script])
+        stack.callback(end_process, self.notepad)
+        self.notes = wait('private Notepad', lambda: find(self.notepad, 'talk-notes'), 8)
+        place(self.notes, self.box(*box))
+
+    def launch(self, stack, tmp, *, trailer=False, app=APP, deck=DECK, notes=NOTES):
         def browser(exe, page, caption, box):
             p = sp.Popen([exe, f'--user-data-dir={tmp / page}', '--no-first-run',
                           '--no-default-browser-check', '--disable-background-mode',
@@ -128,8 +135,9 @@ class Stage:
             return h
 
         w, h = self.meta['display']
-        self.wall = browser(EDGE, 'backdrop', 'Orchid dusk', (-30, -120, w + 60, h + 160))
-        self.slides = browser(CHROME, 'slides', 'Totality', self.box(*DECK))
+        if not trailer:
+            self.wall = browser(EDGE, 'backdrop', 'Orchid dusk', (-30, -120, w + 60, h + 160))
+        self.slides = browser(CHROME, 'slides', 'Totality', self.box(*deck))
 
         # Run the classic Windows binary from a disposable directory so a
         # packaged Notepad session cannot absorb the notes into an existing tab.
@@ -140,17 +148,18 @@ class Stage:
             lang = tmp / mui.parent.name
             lang.mkdir(exist_ok=True)
             shutil.copy2(mui, lang / (exe.name + '.mui'))
-        p = sp.Popen([exe, SCENE / 'talk-notes.txt'])
-        stack.callback(end_process, p)
-        self.notes = wait('private Notepad', lambda: find(p, 'talk-notes'), 8)
-        place(self.notes, self.box(*NOTES))
+        self.script = tmp / 'talk-notes.txt'
+        shutil.copyfile(SCENE / self.script.name, self.script)
+        self.open_notes(stack, exe, self.script, notes)
         env = dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=str(tmp / 'webview'))
-        self.app = sp.Popen([APP], env=env)
+        self.app = sp.Popen([app], env=env)
         stack.callback(self.quit)
         wait('both panels', lambda: len(self.panels()) == 2, 12)
         self.board, self.flyout = sorted(self.panels(), key=lambda h: -rect(h)[2])
         self.panel(self.board, *BOARD, 380, 300)
         wait('board WebView', lambda: top(self.control(118, 24)) == self.board)
+        if trailer:
+            return
         move(self.control(118, 24), .3)
         click(self.board)
         sleep(.55)
@@ -213,22 +222,26 @@ class Stage:
         sp.run([FFMPEG, '-v', 'error', '-y', *self.source(box, 0),
                 '-frames:v', '1', '-update', '1', TAKE / (name + '.png')], check=True)
 
-    def source(self, box, mouse):
+    def source(self, box, mouse, fps=30):
         x, y, w, h = box
-        return ['-f', 'gdigrab', '-framerate', '30', '-draw_mouse', str(mouse),
+        return ['-f', 'gdigrab', '-framerate', str(fps), '-draw_mouse', str(mouse),
                 '-offset_x', str(x), '-offset_y', str(y), '-video_size', f'{w}x{h}',
                 '-probesize', '32', '-i', 'desktop']
 
     @contextmanager
-    def rolling(self, name):
+    def rolling(self, name, *, raw=None):
         self.check_scene()
         box = self.x, self.y, self.w, self.h
+        args = ['-y', *self.source(box, 1), '-t', '24', '-fps_mode', 'cfr', '-c:v', 'libx264rgb',
+                '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '0', TAKE / (name + '.mkv')]
+        if raw:
+            args = ['-n', *self.source((0, 0, *self.meta['display']), 1, 60), '-t', '60',
+                    '-fps_mode', 'cfr', '-c:v', 'libx264', '-preset', 'ultrafast',
+                    '-tune', 'zerolatency', '-crf', '18', '-pix_fmt', 'yuv420p', raw]
         print('Recording', name)
         # The first progress packet timestamps the start. Keep subsequent
         # packets well below the Windows pipe buffer throughout a 24s take.
-        with sp.Popen([FFMPEG, '-v', 'error', '-y', '-progress', 'pipe:1', '-stats_period', '3',
-                       *self.source(box, 1), '-t', '24', '-fps_mode', 'cfr', '-c:v', 'libx264rgb',
-                       '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '0', TAKE / (name + '.mkv')],
+        with sp.Popen([FFMPEG, '-v', 'error', '-progress', 'pipe:1', '-stats_period', '3', *args],
                       stdin=sp.PIPE, stdout=sp.PIPE, text=True) as p:
             try:
                 for line in p.stdout:
@@ -396,9 +409,269 @@ def capture():
     print('Desktop released')
 
 
-if __name__ == '__main__':
+SETTINGS = CONFIG / 'settings.json'
+
+
+def app_json(path):
+    # The app atomically replaces both files. Windows may briefly deny opens
+    # while Rust is renaming the new version over the old one.
+    for attempt in range(6):
+        try:
+            return json.loads(path.read_bytes())
+        except PermissionError:
+            if attempt == 5:
+                raise
+            sleep(.035)
+
+
+def settings():
+    return app_json(SETTINGS)
+
+
+def check_defaults():
+    preflight()
+    if SETTINGS.exists():
+        cfg = settings()
+        keys = dict(pin='P', unpin='U', increase='ArrowUp', decrease='ArrowDown',
+                    toggle='T', unpinAll='Backspace', picker='W', peek='Space')
+        if (cfg.get('remembered') or cfg['step'] != 5 or any(
+                cfg['hotkeys'].get(k, 'Ctrl+Alt+Shift+' + v) != 'Ctrl+Alt+Shift+' + v
+                for k, v in keys.items())):
+            raise RuntimeError('Trailer needs default shortcuts, step and no Remember rules')
+
+
+def tray_point():
+    data = sp.check_output(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                            '-File', HERE / 'tray.ps1'], creationflags=sp.CREATE_NO_WINDOW, timeout=10)
+    x, y = map(int, data.split())
+    return x, y
+
+
+class Trailer(Stage):
+    def __init__(self, take, app):
+        super().__init__(trailer=True)
+        self.take = take
+        self.release = app
+        self.receiver = None
+        self.original = SETTINGS.read_bytes() if SETTINGS.exists() else None
+
+    def quit(self):
+        # Only ever terminate our Popen handle. Even a failed take must leave
+        # D1/D2 settings and the recovery journal in a usable state.
+        try:
+            if self.app.poll() is None and hasattr(self, 'board'):
+                if any(alpha(h) is not None for h in (self.notes, self.slides)):
+                    hotkey('Backspace', [self.board, self.notes, self.slides, self.flyout,
+                                        find(self.app, 'PinGleam Off-record')])
+                    wait('empty journal', self.restored)
+        finally:
+            end_process(self.app)
+            if self.take.shot in ('D1', 'D2') and self.original and SETTINGS.exists():
+                self.restore_settings()
+
+    def restore_settings(self):
+        if SETTINGS.read_bytes() == self.original:
+            return
+        # Only undo this shoot's temporary changes and serde's default fields.
+        cfg, before = settings(), json.loads(self.original)
+        before.setdefault('remembered', [])
+        before['hotkeys'].setdefault('peek', 'Ctrl+Alt+Shift+Space')
+        before['hotkeys'].setdefault('picker', 'Ctrl+Alt+Shift+W')
+        if self.take.shot == 'D1' and all(
+                Path(r['exe']) == self.tmp / 'Presenter.exe' for r in cfg.get('remembered', [])):
+            cfg['remembered'] = []
+        if self.take.shot == 'D2' and cfg['hotkeys']['picker'] == 'Ctrl+Alt+Shift+K':
+            cfg['hotkeys']['picker'] = before['hotkeys']['picker']
+        if cfg != before:
+            raise RuntimeError('Unexpected settings change, inspect settings.json')
+        with tempfile.NamedTemporaryFile(dir=CONFIG, delete=False) as replacement:
+            replacement.write(self.original)
+        os.replace(replacement.name, SETTINGS)
+
+    def restored(self):
+        journal = CONFIG / 'restore.json'
+        return (not journal.exists() or app_json(journal) == []) and all(
+            alpha(h) is None and not through(h) for h in (self.notes, self.slides))
+
+    def check_scene(self):
+        if top(self.point(132, 210)) != self.slides:
+            raise RuntimeError('Slides obstructed')
+        if self.take.shot not in ('A1', *shots.TRAY) and top(self.control(120, 24)) != self.board:
+            raise RuntimeError('Board obstructed')
+        if self.take.shot not in ('B2', 'E2') and not find(self.app, 'PinGleam Off-record'):
+            if top(self.point(400, 406)) != self.notes:
+                raise RuntimeError('Notes obstructed')
+
+    def verify(self, name, expected):
+        if name == 'picker':
+            self.picker = wait('picker', lambda: find(self.app, 'Pick a window'))
+            return
+        if name == 'Off-record':
+            def correct():
+                host = find(self.app, 'PinGleam Off-record')
+                if expected:
+                    return host and excluded(host) and top(self.point(400, 406)) == host
+                return not host and not excluded(self.notes) and top(self.point(400, 406)) == self.notes
+            wait('Off-record ' + str(expected), correct)
+            return
+        checks = {
+            'opacity': lambda: abs((alpha(self.notes) or 0) - expected * 2.55) < 3.5,
+            'through': lambda: through(self.notes) == expected,
+            'covered': lambda: top(self.point(360, 400)) == (self.slides if expected else self.notes),
+            'slide': lambda: expected in title(self.slides),
+            'board': lambda: bool(u.IsWindowVisible(self.board)) == expected,
+            'flyout': lambda: u.IsWindowVisible(self.flyout) and u.GetForegroundWindow() == self.flyout,
+            'two pins': lambda: alpha(self.slides) == 204 and through(self.notes),
+            'restored': self.restored,
+            'remembered': lambda: bool(settings().get('remembered')) == expected,
+            'shortcuts': lambda: u.IsWindowVisible(self.board) and client(self.board)[3] > self.px(350),
+            'picker key': lambda: settings()['hotkeys']['picker'] == 'Ctrl+Alt+Shift+' + expected,
+        }
+        wait(f'{name} {expected}', checks[name])
+
+    def receiver_done(self):
+        if self.receiver is not None:
+            output, _ = self.receiver.communicate(timeout=38)
+            self.receiver = None
+            if 'SAVED' not in output:
+                raise RuntimeError('Meeting receiver did not finish')
+            print(output, flush=True)
+
+    def run(self):
+        with ExitStack() as stack:
+            tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix='PinGleam-', ignore_cleanup_errors=True))
+            self.tmp = Path(tmp)
+            for step in self.take.steps:
+                op, args, seconds = step.action, step.args, step.seconds
+                print(op, *args, flush=True)
+                if op == 'stage':
+                    self.launch(stack, self.tmp, trailer=True, app=self.release, deck=self.take.deck)
+                    stack.callback(self.receiver_done)
+                elif op == 'onboarding':
+                    sleep(.7)
+                    if client(self.board)[3] > self.px(200):
+                        move(self.control(*args[1]))
+                        click(self.board)
+                    self.height(140)
+                elif op == 'theme':
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                        r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize') as k:
+                        light = bool(winreg.QueryValueEx(k, 'AppsUseLightTheme')[0])
+                    if light != (args[0] == 'light'):
+                        self.theme()
+                    wait('acrylic', lambda: acrylic(self.board))
+                elif op == 'minimise board':
+                    u.ShowWindow(self.board, 0)
+                elif op == 'reveal':
+                    w, h = self.meta['display']
+                    move((round(w * .85), h - 1), .75)
+                    sleep(.45)
+                elif op == 'locate':
+                    self.tray_xy = tray_point()
+                    self.tray = u.FindWindowW('Shell_TrayWnd', None)
+                    if top(self.tray_xy) != self.tray:
+                        raise RuntimeError('Tray icon obstructed')
+                elif op == 'receiver':
+                    self.receiver = sp.Popen(['node', HERE / 'meeting/run.mjs', str(args[1]), args[0]],
+                                             stdout=sp.PIPE, text=True)
+                    for line in self.receiver.stdout:
+                        print(line.strip())
+                        if line.startswith('RECORDING '):
+                            break
+                    else:
+                        raise RuntimeError('Receiver failed to start')
+                elif op == 'record':
+                    self.film = ExitStack()
+                    stack.callback(self.film.close)
+                    self.film.enter_context(self.rolling(args[0].stem, raw=args[0]))
+                elif op == 'stop':
+                    self.film.close()
+                    self.receiver_done()
+                elif op == 'move':
+                    area, x, y = args
+                    if area == 'scene':
+                        point = self.point(x, y)
+                    elif area == 'PinGleam tray centre':
+                        point = self.tray_xy[0] + self.px(x), self.tray_xy[1] + self.px(y)
+                    else:
+                        left, upper, _, _ = client(getattr(self, area))
+                        point = left + self.px(x), upper + self.px(y)
+                    move(point, seconds)
+                elif op == 'still':
+                    sleep(seconds)
+                elif op == 'click':
+                    target, drag = args
+                    click(getattr(self, target), self.control(*drag) if drag else None, seconds)
+                elif op == 'hotkey':
+                    key, target = args
+                    expected = [self.board, self.notes, self.slides] if target == 'scene' else [getattr(self, target)]
+                    hotkey(key.split('+')[-1], expected, hold=seconds,
+                           during=lambda: self.verify('opacity', 10))
+                elif op == 'check':
+                    self.verify(*args)
+                elif op == 'reopen':
+                    self.notepad.wait(timeout=4)
+                    sleep(.6)
+                    self.open_notes(stack, self.tmp / 'Presenter.exe', self.script, args[0])
+                elif op == 'wheel':
+                    wheel(self.slides)
+                elif op == 'type':
+                    type_line(self.notes, args[1], seconds / len(args[1]))
+                elif op != 'cleanup':
+                    raise ValueError(op)
+        if not self.restored():
+            raise RuntimeError('Inspect recovery journal before continuing')
+
+
+def trailer(args):
+    ids = shots.IDS if args.shot == 'all' else [args.shot]
+    takes = [shots.Take(s, n, args.out) for s in ids for n in range(args.first, args.first + args.takes)]
+    if args.dry_run:
+        seconds = sum(t.describe() for t in takes)
+        print(f'{len(takes)} takes, {seconds:.1f}s plus launch, checks, encoding and cleanup')
+        return
+    if not args.app.is_file():
+        raise FileNotFoundError(args.app)
+    if 'C2' in ids and not (HERE / 'meeting/node_modules/playwright-core').is_dir():
+        raise RuntimeError('Install the receiver first: npm ci --prefix demo/meeting --ignore-scripts')
+    if not u.SetProcessDpiAwarenessContext(c.c_void_p(-4)):
+        raise c.WinError()
+    check_defaults()
+    args.out.mkdir(parents=True, exist_ok=True)
+    for take in takes:
+        for file in take.files:
+            if file.exists():
+                raise FileExistsError(file)
+    with ExitStack() as stack:
+        stack.callback(u.SetForegroundWindow, u.GetForegroundWindow())
+        stack.callback(u.SetCursorPos, *cursor())
+        for take in takes:
+            check_defaults()
+            Trailer(take, args.app).run()
+    print('Desktop released')
+
+
+def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--capture', action='store_true', required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--capture', action='store_true', help='legacy cropped demo and encodes')
+    mode.add_argument('--shot', choices=shots.IDS + ['E1-tray', 'all'])
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--takes', type=int, default=1)
+    parser.add_argument('--first', type=int, default=1)
+    parser.add_argument('--out', type=Path, default=Path('D:/PinGleamFootage'))
+    parser.add_argument('--app', type=Path, default=APP)
     args = parser.parse_args()
-    capture()
-    encode()
+    if args.capture:
+        if args.dry_run:
+            parser.error('--dry-run requires --shot')
+        capture()
+        encode()
+    elif min(args.first, args.takes) < 1:
+        parser.error('--first and --takes must be positive')
+    else:
+        trailer(args)
+
+
+if __name__ == '__main__':
+    main()
