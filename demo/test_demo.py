@@ -10,10 +10,21 @@ import unittest
 from encode import comparison, ff, probe, still, video
 from record import Stage, DECK, NOTES, app_json, main
 from shots import IDS, Take
-from windows import Input, ease
+from windows import Input, ease, hotkey
 
 
 class Tests(unittest.TestCase):
+    def test_shortcut_editor_receives_scan_codes(self):
+        with patch('windows.u') as api, patch('windows.send') as sender:
+            api.GetForegroundWindow.return_value = 42
+            api.MapVirtualKeyW.side_effect = lambda vk, _: {17: 29, 18: 56, 16: 42, 75: 37}[vk]
+            hotkey('K', [42])
+            pressed, released = ([event.payload.key for event in call.args[0]]
+                                 for call in sender.call_args_list)
+            self.assertEqual([event.scan for event in pressed], [29, 56, 42, 37])
+            self.assertEqual([event.scan for event in released], [37, 42, 56, 29])
+            self.assertTrue(all(event.flags & 2 for event in released))
+
     def test_dry_run(self):
         with TemporaryDirectory() as tmp:
             out = Path(tmp) / 'untouched'

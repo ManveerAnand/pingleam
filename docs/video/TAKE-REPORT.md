@@ -7,8 +7,9 @@ were visible in the selected frames. This was a sample review, so scrub the
 final cuts before publishing. The raw recordings include the Windows taskbar
 at times. Prefer the central action when cropping.
 
-The MP4s are real 2560 × 1600 desktop captures at 60 fps. Each completed
-shot below has three takes, including the light picker variant. The C2
+The selected MP4s are real 2560 × 1600 desktop captures at 60 fps. Each
+main shot has three usable takes, including the light picker variant. The
+extra full-resolution tray hold has one take. The C2
 receiver is the original local Chrome monitor-share WebM at variable cadence.
 Its length below uses the last packet timestamp. Align the slide changes.
 
@@ -27,8 +28,9 @@ Its length below uses the last packet timestamp. Align the slide changes.
 | C2 capture | `C2-capture-take2.mp4` | 14.750 | Off-record on. |
 | C2 receiver | `C2-receiver-take2.webm` | 17.974 | Local share with Off-record on. |
 | D1 | `D1-take3.mp4` | 10.833 | Bookmark hint and return at 60%. During closure the rule reads Presenter, the temporary executable name for classic Windows Notepad. |
-| D2 | No usable take | — | Reject `D2-take1.mp4`. The flyout lacks the keyboard button. |
-| E1 | `E1-take1.mp4` | 15.533 | Tray icon, flyout, Pick tooltip around 8 s and board. The flyout predates the keyboard button. |
+| D2 | `D2-take2.mp4` | 19.567 | Open Shortcuts from the flyout. The updated Pick tooltip reads Ctrl+Alt+Shift+K around 18 s. |
+| E1 | `E1-take4.mp4` | 15.450 | Tray icon, flyout, keyboard button with Shortcuts tooltip around 9.7 s, then the board. |
+| E1 tray | `E1-tray-take2.mp4` | 7.667 | Use 2–5 s for the tray hold. Icon centre near (2154, 1564) on the native frame. |
 | E2 | `E2-take1.mp4` | 8.700 | Two pins restore together. |
 | F1 | `F1-take2.mp4` | 20.183 | Scroll the deck, then type in Notepad. |
 
@@ -38,19 +40,12 @@ notes out of the desktop recording and the local Chrome share. Cameras and
 phones still see them. No compositing, remote meeting, OBS preview or phone
 footage was used.
 
-## Pending a new screen release
+## Flyout retakes
 
-The 08:29 release used in the shoot predates the flyout shortcut change.
-The default demo release has since been rebuilt from this branch but has
-not been run. The separate `E1-tray-take1.mp4` is a 160 × 90 crop. Exclude
-it pending a fresh full-resolution hold. Keep the three full E1 takes.
+Use D2 takes 2–4 and E1 takes 4–6. These and the new tray hold use the
+desktop release from main `f5c8400`. D2 take 1 and E1 takes 1–3 predate
+the keyboard button. E1-tray take 1 is a 160 × 90 crop. Exclude those
+files and anything under `review/rejected`. For D2 the shortcut was reset
+to Ctrl+Alt+Shift+W after each recording stopped.
 
-See [the recorder guide](../../demo/TRAILER.md) for setup. After the owner
-releases the screen again, use the following commands to avoid overwriting
-the rejected files. Allow about 18–20 minutes for a full three-take run,
-excluding desktop preparation and review.
-
-```powershell
-python demo/record.py --shot D2 --first 2 --takes 3 --out D:\PinGleamFootage
-python demo/record.py --shot E1-tray --first 2 --out D:\PinGleamFootage
-```
+See [the recorder guide](../../demo/TRAILER.md) for setup and retake numbering.

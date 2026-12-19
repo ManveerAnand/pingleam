@@ -128,8 +128,16 @@ def send(events):
 def chord(keys, expected, hold=0, during=None):
     if u.GetForegroundWindow() not in expected:
         raise RuntimeError('Focus left the scene before a shortcut')
+
+    # WebView2's shortcut recorder reads KeyboardEvent.code. A virtual key
+    # without a scan code triggers global hotkeys but gives it no physical key.
+    scans = {k: u.MapVirtualKeyW(k, 0) for k in keys}
+    if not all(scans.values()):
+        raise RuntimeError('No keyboard scan code for shortcut')
+
     def events(seq, flags):
-        return [Input(1, Payload(key=Key(k, 0, flags | int(k in (0x23, 0x28))))) for k in seq]
+        return [Input(1, Payload(key=Key(k, scans[k], flags | int(k in (0x23, 0x28))))) for k in seq]
+
     try:
         send(events(keys, 0))
         if hold:

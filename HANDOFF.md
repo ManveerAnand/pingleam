@@ -1548,3 +1548,8 @@ Both artifacts were verified on disk. This build step did not install, launch, u
 
 - **Verified** — [Recorder](demo/TRAILER.md), 42 offline timelines, seven demo tests, synthetic receiver, six headless UI suites and 81 Rust tests passed (eight ignored). During the approved shoot, captured and sampled three takes each for A1–F1 except D2, including A2 light and the paired C controls, desktop captures and local C2 Chrome receiver. See [selects and durations](docs/video/TAKE-REPORT.md). No remote meeting test.
 - **Built but not verified** — The 08:29 release lacked the flyout keyboard button. Reject D2 take 1. The rebuilt demo release and dedicated E1-tray hold await a new screen release. Do not touch the owner's running instance. The temporary tray promotion was reverted. Screen access ended before confirming wallpaper playback and window restoration.
+
+## Trailer flyout retakes · 2026-12-19
+
+- **Verified** — The approved second shoot used the locked desktop release from main `f5c8400`. WebView2 needed keyboard scan codes for recording a shortcut. After the recorder fix, D2 takes 2–4 showed the new Pick hint and reset to W after each take. E1 takes 4–6 show the keyboard button. E1-tray take 2 is full resolution. [Reviewed selects](docs/video/TAKE-REPORT.md) supersede the earlier flyout picks. Eight demo tests, six headless UI suites and 81 Rust tests passed (eight ignored).
+- **Screen released** — Wallpaper Engine playback resumed, tray promotion and cursor were restored, and no windows remained minimized by the shoot. Staged apps closed, the settings file matched its starting hash and the recovery journal was empty. The owner's PinGleamTest executable was never launched.
