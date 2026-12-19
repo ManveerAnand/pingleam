@@ -8,7 +8,7 @@
 
 ## Executive Summary: Top 5 Moves in Order
 
-PinGleam is a free, MIT-licensed, ~4 MB Rust + Tauri 2 Windows 11 tray app for keeping notes or references on top with opacity, click-through, Peek (`Ctrl+Alt+Shift+Space`), Remember per app, and Off-record capture exclusion (`SetWindowDisplayAffinity` + DWM thumbnail mirror, zero DLL injection). Marketing must stay strictly on the **teleprompter / notes-on-top for recording, presenting, streaming, studying, and coding** angle—never "cheat in interviews", never "invisible/undetectable", and never anti-proctoring (`CLAUDE.md`).
+PinGleam is a free, MIT-licensed, ~4 MB Rust + Tauri 2 Windows 11 tray app for keeping notes or references on top with opacity, click-through, Peek (`Ctrl+Alt+Shift+Space`), Remember per app, and Off-record capture exclusion (`SetWindowDisplayAffinity` + DWM thumbnail mirror, zero DLL injection). Positioning: **notes on top for recording, presenting, streaming, studying, and coding**. Follow the wording rules in `CLAUDE.md`.
 
 For a solo developer with a $0 budget, the highest-leverage launch sequence is:
 
@@ -33,14 +33,9 @@ Ranked by **(a) pain intensity** (needs opacity + click-through + Off-record tog
 | **5** | **Remote workers & knowledge workers** | Keep agendas, checklists, or reference docs floating during Zoom/Teams/Meet calls without alt-tabbing. Large pool, but lower urgency to hunt GitHub tools—best reached via Microsoft Store, AlternativeTo, and LinkedIn. | **Medium–Low** | Microsoft Store, LinkedIn, `r/productivity` (strict), Product Hunt, tech press roundups (Ghacks, Neowin, Windows Latest). |
 | **6** | **Students & self-learners** | Watch a lecture/tutorial or read a PDF formula sheet over notes/IDE/drawing canvas on a single laptop screen. High Windows share, zero budget; reached mainly via Shorts/TikTok, Store search, and organic SEO. | **Low–Medium** | YouTube Shorts, TikTok, Microsoft Store, `r/studying`, `r/GetStudying`, `r/Surface` / `r/Windows11`. |
 
-### Where NOT to Market (Hard Positioning Guardrails)
+### Positioning boundaries
 
-Per `CLAUDE.md` and `brand/positioning.md`, PinGleam must **never** be pitched as an interview-cheating tool, an "invisible/undetectable overlay", or an anti-proctoring bypass.
-
-**Communities where that crowd gathers — DO NOT post, link, or engage there** (checked 2026-12-19):
-- **`r/Cluely`**, **`r/csMajors`** (AI interview-copilot / HackerRank / CoderPad bypass threads), **`r/jobsearchhacks`** (screen-share-invisible copilot threads), **`r/overemployed`**, and interview-cheat / LeetCode-bypass Discord servers or TikTok hashtags (`#interviewcheat`, `#cluely`, `#undetectable`, `#codinginterviewhack`).
-- **Copy words to ban everywhere:** *"invisible"*, *"undetectable"*, *"stealth"*, *"bypass"*, *"proctoring"*, *"interview helper"*, *"cheat"*, *"hide from employers/interviewers"*.
-- **How to respond if a commenter brings it up on HN/Reddit:** Answer plainly and once, matching `README.md` and `site/index.html`: *"Off-record uses Windows' standard `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on PinGleam's own mirror window so speaker notes stay out of screen recordings and full-screen presentations. PinGleam does not hide its process, does not inject DLLs, is visible to cameras/phones/non-OS capture, and is not built for proctored tests or interviews."*
+Use recording, presenting and reference workflows. Do not market PinGleam for monitoring evasion. Follow CLAUDE.md and brand/positioning.md. Describe Off-record as a Windows capture-exclusion setting, with its camera, phone and capture-method limits.
 
 ---
 
@@ -153,7 +148,7 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
 
 ### 2.11 Short-Form Video (YouTube Shorts & TikTok)
 - **Format & rules (checked 2026-12-19):** **15–30 seconds**, **9:16 vertical (1080×1920)**, bold captions for muted autoplay, zero logo intro, show the "magic moment" (notes fading + clicking through to advance a slide + Off-record disappearing in a screen recording) in the first **2 seconds**. Never shrink a 16:9 desktop into tiny black bars—zoom tightly onto the notes + slide + PinGleam panel, or split top/bottom (top: "Your screen", bottom: "What the recording sees").
-- **Positioning guard:** Tag with `#windows11`, `#teleprompter`, `#obs`, `#productivity`, `#opensource`, `#screenrecording`. Never use interview-cheating tags.
+- **Positioning guard:** Tag with `#windows11`, `#teleprompter`, `#obs`, `#productivity`, `#opensource`, `#screenrecording`. Keep tags relevant to recording and presenting.
 - **Effort:** Medium (1–2 hours to record/cut a vertical 9:16 clip; existing `media/*.mp4` are 16:9 widescreen so a tight vertical re-cut is needed).
 - **Expected payoff:** **Medium–High wildcard** (short Windows utility tips regularly go viral on Shorts/TikTok with 0 existing followers).
 
@@ -203,16 +198,16 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
 
 | Asset | Current Status in Repo (Checked 2026-12-19) | Action Needed Before Launch |
 |---|---|---|
-| **Demo GIFs & MP4s** (`media/hero.{gif,mp4}`, `pick`, `opacity`, `click-through`, `unpin-all`, `off-record-recording`, `off-record-meeting`) | **Ready** (18 verified assets in `media/`, 16:9, 30 fps MP4 + 15 fps GIF). | Reuse for GitHub README, Reddit, X, LinkedIn, PH video. |
-| **Static PNG stills** (`media/app-dark.png`, `app-light.png`, `flyout.png`, `picker.png`) | **Ready**. | Use in GitHub, AlternativeTo, dev.to, MajorGeeks. |
-| **Website** (`site/index.html`, `privacy.html`, `404.html`, `og.png`, `site/media/*.mp4`, `robots.txt`, `sitemap.xml`) | **Preview live** at `preview.pingleam.pages.dev` (v4 polish committed, mobile stacked Off-record view included). | Deploy to production (`--branch main`), attach custom domain `pingleam.manveer.live`, verify `/privacy` & `og.png` 200, submit sitemap to Google Search Console. |
-| **Microsoft Store MSIX & listing** (`packaging/msix/`, `packaging/msix/listing/01..05.png`, `brand/seo/microsoft-store.md`) | **Built locally**, product ID `9PF1BBPR810R` reserved. **Stale copy:** `microsoft-store.md` omits **Peek** and **Remember per app** and has no Off-record comparison screenshot. | Update `brand/seo/microsoft-store.md` with Peek + Remember; export a 6th 1440×794 PNG from `off-record-meeting.mp4`; run WACK + IARC; submit MSIX once `/privacy` is live. |
-| **WinGet manifest** (`brand/seo/winget.yaml`) | **Stale / invalid format:** uses `ManifestType: singleton` (prohibited by `winget-pkgs`) and `License: Freeware` (should be `MIT`) + placeholder SHA-256. | Regenerate as a **3-file manifest set** with `wingetcreate` after GitHub v0.1.0 release is public; test `winget validate` and silent install `/S`. |
-| **GitHub Repo & v0.1.0 Release** (`README.md`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE`, `docs/release-notes/v0.1.0.md`) | Repo currently **private**; `README.md` has `winget: coming soon` / `Store: coming soon`; release notes SHA-256 placeholder. | Make repo public, enable Private Vulnerability Reporting + Discussions, tag & publish `v0.1.0` with real SHA-256, update `README.md` + `site/index.html` links when Store/WinGet go live. |
-| **Product Hunt assets** (240×240 logo + 5× 1270×760 gallery cards) | **Missing** (only `brand/final/` icon exports and 1440×794 Store PNGs exist; `brand/seo/launch.md` copy predates Off-record, Peek, Remember). | Export 240×240 PNG icon + crop/frame 5× 1270×760 PNG gallery slides (can reuse Store frames resized/padded neatly). |
-| **Technical blog post** (Rust + DWM thumbnail mirror without DLL injection) | **Missing**. | Write 1,200–1,800 word post with architecture diagram + Win32 spike table from `HANDOFF.md` (`ERROR_ACCESS_DENIED` -> `DwmRegisterThumbnail`). |
-| **9:16 vertical short video** (30s for YouTube Shorts / TikTok) | **Missing** (current clips are 16:9 widescreen; `HANDOFF.md` already noted Off-record is small on 360 px mobile). | Cut a 30s 1080×1920 vertical demo with zoomed notes/slide + top/bottom Off-record split + captions. |
-| **Real remote-viewer call verification** (`HANDOFF.md`) | **Pending owner check** (local Chrome receiver passed; real Google Meet / Zoom remote participant still flagged pending). | Run a 5-minute test call with a second device before claiming live meeting verification publicly. |
+| **README footage** (`media/pick-real.gif`, `opacity-click-through.gif`, `off-record.gif`, `peek.gif`, `trailer-poster.png`) | Real Windows recordings and trailer poster, with provenance in `media/README.md`. | Merge the documentation branch before linking the new raw GitHub media. Legacy clips remain for recorder verification. |
+| **Website** | Production live at [pingleam.manveer.live](https://pingleam.manveer.live), with trailer and real footage. | Verify destinations after documentation merges; submit the sitemap when ready. |
+| **Microsoft Store** | Submission for `9PF1BBPR810R` is in certification and publishes automatically after approval (owner-reported). | Wait for approval, then verify the listing before adding its badge. Do not repeat the submission. |
+| **winget manifests** (`packaging/winget/manifests/`) | Three-file manifest set exists; installer SHA-256 is still a zero placeholder. | Hash the published release installer, fill the hash, validate the manifest and submit through the owner's release process. |
+| **GitHub repository and v0.1.0** | Public repository and published release verified on 2026-12-19; private vulnerability reporting enabled per coordinator. | Merge README, changelog and community-file polish; see [launch audit](../LAUNCH-AUDIT.md) for current checks and remaining decisions. |
+| **9:16 short video** | A 30-second motion short exists in the local footage output; see [motion report](../video/MOTION-REPORT.md). | Review and use approved output for launch. |
+| **Product Hunt and technical article** | Research and drafts only; publication is a separate owner task. | Review the proposed assets and copy before launch. |
+| **Remote meeting verification** | Windows capture and local Chrome receiver footage exist; no remote meeting was tested. | Check a remote viewer before claiming that setup is verified. |
+
+> The schedule below is the original proposed plan, not a current completion tracker. Store submission, repo publication and release publication have since happened; use the inventory above and launch audit for current status.
 
 ### Week 1 — Prep, Trust Infrastructure & Silent Seeding
 
@@ -251,7 +246,7 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
   - If `r/Windows11` Modmail approved, post native video (`media/hero.mp4`) there.
   - Send concise, primary-source news tips to **Ghacks**, **Neowin**, **Windows Latest**, and **Deskmodder.de**, plus submit to **Changelog News** and **Console.dev**.
 - **Day 11 — Thursday (Creator / Presenter Push):**
-  - Publish the 30-second 9:16 vertical demo on **YouTube Shorts** and **TikTok** (teleprompter / notes-while-recording angle, zero interview-cheat tags).
+  - Publish the 30-second 9:16 vertical demo on **YouTube Shorts** and **TikTok** (teleprompter / notes-while-recording angle, recording and presenting tags).
   - Publish the **LinkedIn** post + native video aimed at presenters, demo engineers, and remote trainers.
 - **Day 12 — Friday (Bug-Fix & Release Polish):**
   - Triage every GitHub issue, SmartScreen/DPI/multi-monitor edge case, and UX paper-cut reported during Days 8–11. If needed, ship a fast `v0.1.1` patch via `release.ps1` (shows active maintenance to early evaluators).
@@ -264,7 +259,7 @@ All of these have editorial review—keep pitches factual (2–3 sentences, vers
 
 ## 5. Ready-to-Use Launch Drafts
 
-*All drafts follow `CLAUDE.md` and `brand/positioning.md`: plain, factual, zero hype words, exact Off-record framing ("Windows leaves it out of screen shares and recordings; cameras and phones still see it"), no mention of interviews/proctoring/invisibility.*
+*All drafts follow `CLAUDE.md` and `brand/positioning.md`: plain, factual, zero hype words, exact Off-record framing ("Windows leaves it out of screen shares and recordings; cameras and phones still see it"), only recording and presenting use cases.*
 
 ### 5.1 Show HN
 

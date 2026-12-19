@@ -4,35 +4,36 @@ All notable changes to PinGleam are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - 2026-12-19
 
-- Choose global shortcuts during setup or change them in **Settings > Shortcuts**. Changes apply immediately. Reset one shortcut or all eight. **Unpin all** always needs a binding.
-- **Peek** (`Ctrl+Alt+Shift+Space`, hold): temporarily fades every pinned window and Off-record mirror to ~10% opacity and click-through while held, then restores each pin's exact previous opacity and click-through state on release.
-- **Remember per app:** bookmark toggle on each pinned card saves `{ exe, opacity, clickThrough, offRecord }` to `settings.json` and auto-pins the app's main windows at startup and when opened (out-of-context `SetWinEventHook`, no DLL injection); closed remembered apps appear as compact dimmed rows so they can be forgotten in one click.
-
-## [0.1.0] - date set when the lead tags the release
-
-First release. Windows 11, per-user installer, about 4 MB.
+First release for Windows 11 x64.
 
 ### Added
 
-- Pin a window on top with a click-to-pick overlay (`Ctrl+Alt+Shift+W`) that outlines the window under the pointer on any monitor, or pin the window in front (`Ctrl+Alt+Shift+P`).
-- Per-window opacity from 15% to 100%, by slider or `Ctrl+Alt+Shift+Up` and `Down`.
-- Click-through per window (`Ctrl+Alt+Shift+T`).
-- Off-record per window: PinGleam shows a live copy of the window in its own window, which Windows leaves out of screen shares and recordings, and parks the real window off-screen. Cameras and phones still see it. **Touch** brings the real window back for editing. The copy can be dragged, and it follows opacity and click-through.
-- **Unpin all** (`Ctrl+Alt+Shift+Backspace`), which works even when a window is click-through.
-- Crash-safe restore: original window styles are saved before any change, and unpin, quit or the next launch after a crash puts each window back exactly as it was.
-- Tray flyout and glass board with Windows acrylic, in dark and light themes. Right-click the tray icon for **Pick a window**, **Unpin all** and **Start with Windows** (off by default).
-- A quiet **Support PinGleam** link in the tray menu and board footer, for people who want to pay what they like. Nothing is gated and nothing nags.
-- Update check on launch against GitHub Releases. **Update and restart** appears only for a newer version with a valid signature, and pins are restored first.
-- Per-user NSIS installer (`PinGleam_0.1.0_x64-setup.exe`). It isn't code-signed, so Windows may show a SmartScreen warning.
+- Click-to-pick overlay (`Ctrl+Alt+Shift+W`) and **Pin front** (`Ctrl+Alt+Shift+P`).
+- Per-window opacity from 15% to 100%, by slider or `Ctrl+Alt+Shift+Up` / `Down`, and click-through (`Ctrl+Alt+Shift+T`).
+- **Off-record:** a live copy that Windows leaves out of screen shares and recordings, with the source parked off-screen. Cameras and phones still see it. **Touch** brings the source back for editing, including in captures. The copy supports dragging, resizing and supported mouse-wheel forwarding.
+- **Peek** (`Ctrl+Alt+Shift+Space`, hold): temporarily fades pins and Off-record copies to about 10% and lets clicks through; releasing restores their previous settings.
+- **Remember per app:** bookmark an app's opacity, click-through and Off-record settings to pin its eligible main windows at startup and when opened. Closed apps appear as dimmed rows that can be forgotten.
+- Shortcut editor in onboarding and **Settings > Shortcuts**, with immediate changes and individual or full reset. **Unpin all** always keeps a binding.
+- Keyboard icon on the board and tray flyout to open the shortcut editor.
+- **Unpin all** (`Ctrl+Alt+Shift+Backspace`) and crash-safe recovery of original window styles and Off-record placement on the next launch.
+- Acrylic board and tray flyout with light and dark themes; tray menu includes **Start with Windows** (off by default) and optional support links.
+- GitHub update checks at startup and about every 12 hours when enabled. **Update and restart** accepts only signed updates and restores pins before installing. Store builds use Microsoft Store updates.
+- Per-user NSIS installer (`PinGleam_0.1.0_x64-setup.exe`) and Microsoft Store packaging. The GitHub installer is not code-signed; SmartScreen may warn. Store availability depends on certification.
+
+### Fixed
+
+- Off-record resizing, maximize/unmaximize, and minimize/restore keep the live copy and source placement in sync.
+- Pin failures no longer incorrectly claim an app runs as administrator when elevation is not confirmed; transient failures retry.
+- Removed pins no longer leave stale cards or slider state; pruning a still-existing window restores its styles before dropping it and retains recovery data if restoration fails.
+- Board and tray controls are raised above pinned windows without taking keyboard focus.
 
 ### Known limits
 
-- Windows of apps that run as administrator can't be changed.
-- Games in exclusive full-screen can't be drawn over. Borderless windowed mode works.
-- An Off-record copy is a picture: typing needs Touch, and mouse-wheel scrolling reaches some apps and not others.
-- Edge-resizing of an Off-record copy isn't supported yet.
+- Administrator apps are outside the normal permission boundary. Exclusive full-screen games bypass normal desktop composition.
+- Off-record is a live picture: editing needs **Touch**, and wheel forwarding varies by app. Capture exclusion must be checked with the intended recording or sharing setup.
+- Windows 11 x64 only.
 
 [Unreleased]: https://github.com/ManveerAnand/pingleam/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/ManveerAnand/pingleam/releases/tag/v0.1.0

@@ -18,7 +18,7 @@ not guarantee the exact scroll position in arbitrary documents. Use fixtures onl
 
 The two popups are native Win32 STATIC windows. The foreground host displays the DWM
 thumbnail above a white backdrop. Desktop BitBlt reads only the 540 × 360 test rectangle.
-No images are written to disk. See [Spike results](../HANDOFF.md#spike-results) for how
+No images are written to disk. See [Spike results](../../../HANDOFF.md#spike-results) for how
 to read the percentages. The process exits on API errors in the pin or restore steps.
 Check the printed measurements for unexpected values even when it exits successfully.
 

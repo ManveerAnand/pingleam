@@ -39,4 +39,4 @@ The approved launcher mark is **Orchid Prism** (`brand/final/icon.svg`, `brand/f
 
 - Keep the mark inside the middle 84% of the launcher square. Use the simplified `icon-small.svg` geometry at 32 px and below, removing fine bevels and blur filters.
 - **Tray standard.** Monochrome tray glyphs (`brand/final/tray-dark*.svg` and `tray-light*.svg`) are pixel-fitted separately at 16, 20, 24 and 32 px (100%, 125%, 150% and 200% scaling) with opaque dark ink on light taskbars and white ink on dark, transparent elsewhere. See [native-size preview](final/preview.png).
-- Early blue-palette exploration prompts and initial concept studies remain archived in [chatgpt-prompts.md](chatgpt-prompts.md) and `brand/logo/` for history; shipping artwork follows Orchid Prism above.
+- Early blue-palette exploration prompts and initial concept studies remain archived in [chatgpt-prompts.md](../docs/archive/brand/chatgpt-prompts.md) and `brand/logo/` for history; shipping artwork follows Orchid Prism above.

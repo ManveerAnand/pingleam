@@ -1,4 +1,6 @@
-# Handoff: window pinner (spin-off from Alter)
+# Handoff: PinGleam development log
+
+Current public documentation is in [README.md](README.md); the [launch audit](docs/LAUNCH-AUDIT.md) records publication checks and remaining owner tasks. Older sections below preserve the design and verification history; dated preview references link to the current website.
 
 Written 2026-12-18 from the Alter repo, to be copied into the new project's folder as its first `HANDOFF.md`.
 **Phase 0a and Phase 1 complete (G1 and G4 passed).** See [Spike results](#spike-results) and [Phase 1 core app](#phase-1-core-app).
@@ -177,7 +179,7 @@ without Accessibility permission, and no foreign-window capture exclusion), inst
 ## Spike results
 
 **Verified 2026-12-18 · G1 passed on 4/4 installed targets.** Windows 11 build 26300, Rust 1.95 MSVC,
-`windows` 0.62.2. The [standalone probe](spike/README.md) ran against separate disposable windows.
+`windows` 0.62.2. The [standalone probe](docs/archive/spike/README.md) ran against separate disposable windows.
 Notepad used a 300-line text file, Edge a local page with the same text, Obsidian a temporary vault
 and note, and Calculator its UWP `ApplicationFrameWindow`. Neither SumatraPDF nor Acrobat was found
 in the installed-app lists, PATH or standard install locations. Neither PDF reader was tested.
@@ -209,7 +211,7 @@ in the installed-app lists, PATH or standard install locations. Neither PDF read
   (2 pixel-comparison tests, 0 failures).
 
 **Built but not verified.** Zoom/Meet/Teams whole-screen share — **not run, needs owner**.
-The [manual check](spike/README.md#manual-share-check) offers longer frame holds. No live call,
+The [manual check](docs/archive/spike/README.md#manual-share-check) offers longer frame holds. No live call,
 Windows.Graphics.Capture, elevated target, minimized source or per-pixel layered host was tested.
 
 **Next.** Phase 1 is a separate Rust/Tauri task. No application scaffold or product smoke test yet.
@@ -1111,7 +1113,7 @@ before submission. No Store submission, site deployment or push was made.
 ## Site on Cloudflare Pages: preview published · 2026-12-18
 
 Pages project `pingleam` (direct upload, production branch `main`) exists on the owner's account. Only a **preview**
-deployment (branch `preview`) was made: <https://preview.pingleam.pages.dev>. No production deploy, no custom domain,
+deployment (branch `preview`) was made. [Current website](https://pingleam.manveer.live). No production deploy, no custom domain,
 no DNS change, no API token. The other Pages project on the account was not touched.
 
 **Verified on the live preview** (headless Playwright, fresh profile, desktop 1440 and mobile 390):
@@ -1219,7 +1221,7 @@ Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls 
 - Hero clip plays and pauses from the button and the keyboard (Chrome channel, fresh profile); focus ring is visible on it.
   Demo: slider, pin outline, click-through, slide advance and theme switch all work in both themes.
 - Contrast: ink on page 16.7:1 light, secondary text 9.7:1 light / 10.4:1 dark, orchid link 7.7:1 light.
-- Preview: <https://preview.pingleam.pages.dev> (branch `preview`, not production; no push).
+- Historical preview: branch `preview`, not production; no push. [Current website](https://pingleam.manveer.live).
 
 **Not verified / gotchas**
 - Safari and Firefox were not run. `light-dark()` and `aspect-ratio` need a current browser (2024 or later).
@@ -1242,7 +1244,7 @@ Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls 
 - `cargo fmt --check` — passed.
 - `cargo clippy --locked --all-targets -- -D warnings` (default and `--features store`) and `cargo clippy --locked --release --bin pingleam -- -D warnings` — passed (0 warnings).
 - `cargo test --locked` — passed: 49 bin tests (including `core::mirror::tests::hidden_desktop_mirror_resize_maximize_and_minimize` on a private hidden desktop verifying edge/corner/click-through hit-testing, 640×420 host resize -> 1:1 source + thumbnail, maximize -> 1:1 source + thumbnail, unmaximize, minimize source -> host hidden & Off-record retained through `prune()`, restore source -> host shown at exact rect with `WDA_EXCLUDEFROMCAPTURE` and source still parked, mirror `SC_MINIMIZE` and `SW_MINIMIZE` -> host hidden & source minimized + restore, and Off-record off -> source restored to exact host rect) + 4 smoke helper tests + 1 updater test = 54 passed, 0 failed, 6 ignored.
-- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled and passed with safety guard cleanly skipping child-process smoke tests because `C:\Users\anand\AppData\Local\PinGleamTest\PinGleam.exe` (pid 29724) was running.
+- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled and passed with safety guard cleanly skipping child-process smoke tests because `%LOCALAPPDATA%\PinGleamTest\PinGleam.exe` (pid 29724) was running.
 - `CARGO_TARGET_DIR=D:\cargo-target\pingleam-next cargo build --locked --release --bin pingleam` — built `D:\cargo-target\pingleam-next\release\pingleam.exe` (14,090,752 bytes).
 
 **Built but not verified on live desktop**
@@ -1276,7 +1278,7 @@ Copy, SEO head, JSON-LD, Off-record wording, fonts and the app's glass controls 
 **Verified** (headless Playwright, CSP from `_headers`): axe 0, no console errors, no overflow at 1440, 390, 360, 1920 and
 768 in both themes (42 page/theme/size runs); JSON-LD parses; local Lighthouse mobile 99 ×4 (a first run read 71 while the
 machine was at 100 % CPU, so measure when quiet).
-**Live preview** (<https://preview.pingleam.pages.dev>, branch `preview`): axe 0 on `/`, `/privacy`, `/nope` at 1440 and 390
+**Live preview** (historical branch `preview`; [current website](https://pingleam.manveer.live)): axe 0 on `/`, `/privacy`, `/nope` at 1440 and 390
 in both themes, no console or request errors; `og.png` serves 200. Lighthouse mobile raw runs, all with accessibility 100 and
 best practices 100: 77, 83, 85 (PC at 100 % CPU, TBT 590–1090 ms), then once quiet 90, 72, 100, 100, 100, 100, 95 (TBT
 420, 2110, 60, 60, 60, 20, 270 ms). LCP 1.1–1.5 s and CLS 0 in every run, so the dips are TBT spikes from other work on the
@@ -1304,7 +1306,7 @@ Branch `ManveerAnand/peek`.
 - `cargo test --locked` — passed: **57 bin tests + 4 smoke helper tests + 1 updater test = 62 passed, 0 failed, 7 ignored**, including:
   - Unit tests for old `settings.json` defaulting `peek`, multi-pin peek/restore preserving distinct opacities and click-through states, double press & duplicate release idempotency, pin added/removed/closed mid-peek, mid-peek crash recovery from journal, partial apply error resilience, Touch-editing interaction, `unpin_all` mid-peek, `code_to_vk` mapping, and `should_end_peek` (lost release, hard timeout, sleep wall-clock jump, UI hold).
   - In-process hidden-desktop Win32 test (`core::mirror::tests::hidden_desktop_peek_real_window_and_off_record_mirror` on `CreateDesktopW` without `DESKTOP_SWITCHDESKTOP`): verified real Win32 alpha `204 -> 26 -> 204`, `WS_EX_TRANSPARENT`, Off-record mirror host thumbnail opacity `166 -> 26 -> 166` + `WS_EX_TRANSPARENT` + `HTTRANSPARENT` + `WDA_EXCLUDEFROMCAPTURE`, and mid-peek disk-journal crash recovery restoring original pre-pin styles.
-- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled and passed with safety guard cleanly skipping child-process smoke tests (including the new `hidden_desktop_peek_and_crash_recovery` test) while `C:\Users\anand\AppData\Local\PinGleamTest\PinGleam.exe` (pid 29724) was running.
+- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled and passed with safety guard cleanly skipping child-process smoke tests (including the new `hidden_desktop_peek_and_crash_recovery` test) while `%LOCALAPPDATA%\PinGleamTest\PinGleam.exe` (pid 29724) was running.
 - UI & site checks (`NODE_PATH=$env:LOCALAPPDATA\Temp\pg-uitest\node_modules`): `node --check ui/app.js ui/dev-mock.js`, `node ui/tests/panels.cjs` (including Peek tooltip + pointer press/release assertions; panel sizes unchanged), `node ui/tests/a11y.cjs` (0 axe violations across dark/light/forced-colors, 150% text scaling), `node ui/tests/update-card.cjs`, and Playwright + axe check on `site/index.html` `#hotkeys` (8 hotkeys, 0 violations, 0 overflow at 1440 px and 390 px).
 
 **Built but not verified on live desktop**
@@ -1330,7 +1332,7 @@ Branch `ManveerAnand/remember`.
 - `cargo fmt --check` — passed.
 - `cargo clippy --locked --all-targets -- -D warnings` (default and `--features store`) — passed (0 warnings).
 - `cargo test --locked` — passed: 55 bin tests + 4 smoke helpers + 1 updater test = 60 passed, 0 failed, 7 ignored (and `--features store --bin pingleam`: 49 passed, 0 failed, 1 ignored). Includes new unit tests for legacy `settings.json` loading, rule save/sync/dedupe/remove/rollback, `exe_matches`, main-window vs popup/tool/owned/cloaked/empty-title filter, debounce/dedupe tracker, and a live hidden-desktop (`CreateDesktopW`, no `DESKTOP_SWITCHDESKTOP`) multi-process test `remember::tests::hidden_desktop_watcher_pins_remembered_main_window_and_skips_popups` verifying real `SetWinEventHook(EVENT_OBJECT_SHOW)` auto-pinning at 65% + click-through (`alpha == 166`) while skipping owned popup, splash popup, tool window, and untitled window, plus dedupe on unpin + re-show.
-- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled `hidden_desktop_remember_auto_pin` cleanly and passed with the safety guard skipping child-process smoke tests because `C:\Users\anand\AppData\Local\PinGleamTest\PinGleam.exe` (pid 29724) was running.
+- `cargo test --locked --test smoke -- --ignored --nocapture` — compiled `hidden_desktop_remember_auto_pin` cleanly and passed with the safety guard skipping child-process smoke tests because `%LOCALAPPDATA%\PinGleamTest\PinGleam.exe` (pid 29724) was running.
 - UI checks (`node --check` on `ui/app.js` and `ui/dev-mock.js`; headless Playwright + axe-core via `%TEMP%\pg-uitest`): `ui/tests/panels.cjs`, `ui/tests/a11y.cjs`, `ui/tests/update-card.cjs`, and `ui/tests/remember.cjs` all passed with **0 axe violations** across dark, light, forced-colors, reduced-motion, and 150% text scaling. Reviewed dark/light board and flyout screenshots in [ui/shots/remember/](ui/shots/remember/).
 
 **Built but not verified**
@@ -1372,7 +1374,7 @@ replacing either recording.
 
 **Verified**
 
-- [Preview branch](https://preview.pingleam.pages.dev) and [fixed deployment](https://33983248.pingleam.pages.dev).
+- Historical preview branch and fixed deployment; [current website](https://pingleam.manveer.live).
   The branch served byte-identical home HTML, site CSS and demo JS. Only public files were uploaded. No push,
   production deploy or DNS changes. Wrangler's local cache was removed.
 - Headless Playwright with the real CSP, locally and on the preview, covered 60 cases each. Tested home,
@@ -1568,7 +1570,7 @@ Both artifacts were verified on disk. This build step did not install, launch, u
 ## Site: real trailer and footage, preview only · 2026-12-19
 
 The site now plays the finished trailer and uses the real Windows recordings. Preview deployed
-(<https://preview.pingleam.pages.dev>, fixed <https://423630fc.pingleam.pages.dev>). No production deploy, DNS change,
+(historical preview; [current website](https://pingleam.manveer.live)). No production deploy, DNS change,
 release or public repo. CSS/JS links are `?v=6` on all three pages.
 
 **What changed.** A "Watch the trailer" glass monitor sits between the hero and Try it (`#trailer`): native controls,
@@ -1602,3 +1604,10 @@ light and dark, fold and full) are in `site/shots/v5/`.
   the URL) and the 360 px layout by eye. Light-mode screenshots were captured, only dark full-page and the 360 px dark page were viewed.
 - Safari, Firefox, real phones; Lighthouse was not re-run. `og:video` is untested in social validators.
 - Nav has no "Trailer" link; add one only if wanted.
+
+## GitHub launch polish · 2026-12-19
+
+- **Changed:** README uses the approved real loops and trailer poster; dated 0.1.0 changelog, updated release-note source, Contributor Covenant, PR/conduct templates, privacy/security wording, credential ignore rules and documentation-link cleanup. See [launch audit](docs/LAUNCH-AUDIT.md) for findings and exact remaining steps.
+- **Verified:** Markdown targets/heading anchors and YAML parse; new GIF budgets/full decoding and sampled frames; existing `python -B demo/verify.py`; live website/privacy/release destinations and static badges; published installer hash and updater manifest shape; `git diff --check`. No app, UI or site source changed; cargo tests were not needed for this docs-only task.
+- **Privacy:** pattern scan of worktree and all local history found no credentials or updater private key. Local-only checkpoint cache, accepted author-email metadata and historical user paths are distinguished in the audit. Current user paths use `%LOCALAPPDATA%`; no history rewrite.
+- **Next / limits:** merge documentation, review the public README and release body, replace winget's zero hash and validate before submission, wait for Store approval before adding its badge, and have the owner check BMC/remote sharing. Repo and v0.1.0 became public through the coordinator during this task. No desktop control, running app interaction, publication action or Store change by this worker.
