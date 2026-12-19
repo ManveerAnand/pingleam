@@ -182,8 +182,9 @@ h1 { font-size: max(2rem, 5.85cqi); line-height: 1.04; letter-spacing: -.042em; 
   left: calc(var(--cx) / var(--cw) * -100%);
   top: calc(var(--cy) / var(--ch) * -100%);
 }
-.shot-hero { --sw: 1440; --cx: 12; --cy: 17; --cw: 1416; --ch: 744; }
-.shot-off { --sw: 1440; --cx: 0; --cy: 78; --cw: 1440; --ch: 636; }
+.shot-hero { --sw: 1280; --cx: 0; --cy: 0; --cw: 1280; --ch: 720; }
+.shot-off { --sw: 1280; --cx: 0; --cy: 0; --cw: 1280; --ch: 636; }
+.shot-trailer { --sw: 1920; --cx: 0; --cy: 0; --cw: 1920; --ch: 1080; }
 .toggle {
   position: absolute;
   right: 12px;
@@ -215,6 +216,10 @@ h1 { font-size: max(2rem, 5.85cqi); line-height: 1.04; letter-spacing: -.042em; 
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
   @keyframes settle { from { transform: translateY(24px); } }
 }
+
+/* Trailer: the same glass monitor as the clips, one calm 16:9 player below the hero. */
+.trailer { padding-top: var(--space); }
+.trailer .monitor { width: min(100%, 960px); margin-inline: auto; }
 
 /* Try it: a centred desk with the demo on it. */
 .desk { background: var(--desk); }
@@ -575,7 +580,7 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
   .hero-aside p { font-size: 1.0625rem; text-wrap: pretty; }
   .hero-aside small { justify-self: start; }
   .stage .monitor, .demo { width: calc(100% - var(--gutter)); }
-  .shot-hero { --cx: 24; --cy: 26; --cw: 860; --ch: 718; }
+  .shot-hero { --cx: 40; --cy: 28; --cw: 760; --ch: 610; }
   .shot-hero .toggle { right: auto; left: 10px; bottom: 10px; }
   .try .wrap { width: 100%; }
   .head { padding-inline: var(--gutter); }
@@ -627,7 +632,7 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
     border-radius: 0;
   }
   .can-stack .shot-off {
-    --cw: 720;
+    --cw: 640;
     display: grid;
     aspect-ratio: auto;
     padding-top: var(--caption);
@@ -637,12 +642,12 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
     display: block;
     position: relative;
     width: 100%;
-    aspect-ratio: 720 / 636;
+    aspect-ratio: 640 / 636;
     border-radius: var(--screen-radius);
     overflow: hidden;
     border: 1px solid #eed2ff55;
   }
-  .can-stack canvas { height: auto; background: url(media/off-record-meeting-poster.webp) right bottom / 200% auto; }
+  .can-stack canvas { height: auto; background: url(media/off-record-poster.webp) right bottom / 200% auto; }
   .can-stack .toggle { top: 6px; right: 6px; bottom: auto; }
 }
 @media (max-width: 480px) {

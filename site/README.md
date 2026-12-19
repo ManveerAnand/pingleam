@@ -8,18 +8,20 @@ python -m http.server 8080 --bind 127.0.0.1 --directory site
 
 Open [the local preview](http://127.0.0.1:8080/). No build or package install is needed.
 
-The hero and Off-record clips live in `site/media/` and come from the shared `media/` folder. Once `media/hero.mp4` and `media/off-record-meeting.mp4` exist, run `pwsh site/sync-media.ps1` (needs ffmpeg). It copies both clips and cuts a poster for each, then commit `site/media/`. Without them the page shows empty video frames. Both posters are full-width frames of the clip. Keep `output/`, `dist/`, `.playwright-cli/` and the verification captures in `shots/` out of the public site.
+Every file in `site/media/` is a web encode of the real footage in `D:\PinGleamFootage` (the sources stay there). Run `powershell site/sync-media.ps1` (needs ffmpeg) to rebuild them and `og.png`, then commit `site/media/`. Files are not fingerprinted and are cached for 30 days: when a clip changes, give it a new name. The trailer (`trailer.mp4`, 1080p60, with `trailer-720.mp4` for screens up to 720 px) has `preload="none"`, native controls and never autoplays; it pauses the two muted loops when it starts. Keep every file under Cloudflare Pages' 25 MiB limit. Keep `output/`, `dist/`, `.playwright-cli/` and the verification captures in `shots/` out of the public site.
+
+`node site/check.cjs test` serves `site/` with the CSP from `_headers` and runs axe, overflow, layout shift, content rules and trailer playback in 60 cases (`NODE_PATH` must point at Playwright and axe-core; it uses the installed Chrome). `BASE=https://preview.pingleam.pages.dev` tests a deployment instead. `node site/check.cjs shots <prefix>` writes captures to `shots/v5/`.
 
 ## Try the demo
 
-- The muted hero starts when its monitor settles. Off-record waits for Play. Both clips pause when they leave the screen, and each has a Play/Pause button. Reduced motion skips the entrance and leaves both posters still until you press Play.
+- The trailer waits for Play. The muted hero starts when its monitor settles. Off-record waits for Play. Both clips pause when they leave the screen, and each has a Play/Pause button. Reduced motion skips the entrance and leaves both posters still until you press Play.
 - Select **Pin** or press **P** with focus in the demo to replay the picker outline. In the Windows app, the pin shortcut includes Ctrl, Alt and Shift.
 - Drag the opacity slider or use the arrow keys. Only the notes fade, from 100% down to 15%.
 - Click the notes, turn on **Click-through**, then click the same spot. The slide and speaker line advance together. Keyboard users can press Enter or Space on the slide button.
 
 ## How the clips are framed
 
-The crop uses four numbers in source pixels in `site.css` (`--cx --cy --cw --ch`, source width `--sw`). The hero shows the app on desktop and the notes window at 640 px and below. Off-record drops the recording’s 78 px label strip. On phones with `requestVideoFrameCallback`, CSS shows the left half and `demo.js` draws the right half of each frame on a canvas underneath. The canvas uses the right half of the same poster before playback. Other browsers keep the side-by-side comparison. If you re-record, check the crop values in both files and the canvas dimensions in `index.html`.
+The crop uses four numbers in source pixels in `site.css` (`--cx --cy --cw --ch`, source width `--sw`). The hero shows the whole 1280 × 720 frame on desktop and the notes window at 640 px and below. The Off-record file is already cropped to the two screens (1280 × 636). On phones with `requestVideoFrameCallback`, CSS shows the left half and `demo.js` draws the right half (x 640, 640 × 636) of each frame on a canvas underneath. The canvas uses the right half of the same poster before playback. Other browsers keep the side-by-side comparison. If you re-record, check the crop values in both files and the canvas dimensions in `index.html`.
 
 ## Keeping it in sync
 

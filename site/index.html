@@ -15,16 +15,20 @@
   <meta property="og:title" content="PinGleam – Keep your notes on top">
   <meta property="og:description" content="Turn an open window into a floating teleprompter for Windows. Read your notes and click through to the app underneath.">
   <meta property="og:image" content="https://pingleam.manveer.live/og.png">
+  <meta property="og:video" content="https://pingleam.manveer.live/media/trailer.mp4">
+  <meta property="og:video:type" content="video/mp4">
+  <meta property="og:video:width" content="1920">
+  <meta property="og:video:height" content="1080">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. The PinGleam board pins a notes window over a presentation, with the picker outline glowing around it.">
+  <meta property="og:image:alt" content="PinGleam – Keep any window on top. Free, open source, Windows 11. A pinned notes window sits over a presentation next to the PinGleam board.">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="PinGleam – Always on Top for Windows">
   <meta name="twitter:description" content="Pin your notes above the recording preview. Adjust opacity and click through to the controls underneath.">
   <meta name="twitter:image" content="https://pingleam.manveer.live/og.png">
-  <meta name="twitter:image:alt" content="PinGleam – Keep your notes on top and your controls in reach. The PinGleam board pins a notes window over a presentation, with the picker outline glowing around it.">
+  <meta name="twitter:image:alt" content="PinGleam – Keep any window on top. Free, open source, Windows 11. A pinned notes window sits over a presentation next to the PinGleam board.">
 
   <script type="application/ld+json">
   {
@@ -156,10 +160,26 @@
   }
   </script>
 
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "name": "PinGleam trailer",
+    "description": "A one-minute look at PinGleam: pin a window on top, fade it, click through it, and keep it out of screen shares and recordings. Cameras and phones still see it.",
+    "thumbnailUrl": "https://pingleam.manveer.live/media/trailer-poster.webp",
+    "uploadDate": "2026-12-19",
+    "duration": "PT1M",
+    "contentUrl": "https://pingleam.manveer.live/media/trailer.mp4",
+    "width": 1920,
+    "height": 1080,
+    "inLanguage": "en"
+  }
+  </script>
+
   <link rel="icon" type="image/svg+xml" sizes="any" href="favicon.svg">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="preload" href="media/hero-poster.webp" as="image" type="image/webp" fetchpriority="high">
+  <link rel="preload" href="media/pin-fade-click-poster.webp" as="image" type="image/webp" fetchpriority="high">
   <link rel="preload" href="fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script>
@@ -168,10 +188,10 @@
       if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
     } catch {}
   </script>
-  <link rel="stylesheet" href="tokens.css?v=5">
-  <link rel="stylesheet" href="controls.css?v=5">
-  <link rel="stylesheet" href="site.css?v=5">
-  <script defer src="demo.js?v=5"></script>
+  <link rel="stylesheet" href="tokens.css?v=6">
+  <link rel="stylesheet" href="controls.css?v=6">
+  <link rel="stylesheet" href="site.css?v=6">
+  <script defer src="demo.js?v=6"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -207,13 +227,29 @@
       <div class="stage">
         <figure class="wrap monitor">
           <div class="shot shot-hero">
-            <video muted loop playsinline controls preload="none" width="1440" height="794" poster="media/hero-poster.webp" aria-label="PinGleam pins a notes window, fades it, clicks through it and turns on Off-record">
-              <source src="media/hero.mp4" type="video/mp4">
+            <video muted loop playsinline controls preload="none" width="1280" height="720" poster="media/pin-fade-click-poster.webp" aria-label="PinGleam pins a notes window, fades it, clicks through it and turns on Off-record">
+              <source src="media/pin-fade-click.mp4" type="video/mp4">
             </video>
             <button class="toggle paused" type="button" aria-label="Play hero video" hidden>
               <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
               <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
             </button>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="trailer" class="trailer desk" aria-labelledby="watch">
+      <div class="wrap">
+        <div class="head">
+          <h2 id="watch">Watch the trailer</h2>
+        </div>
+        <figure class="monitor">
+          <div class="shot shot-trailer">
+            <video class="trailer" controls playsinline preload="none" width="1920" height="1080" poster="media/trailer-poster.webp" aria-label="PinGleam trailer, one minute, with captions">
+              <source src="media/trailer-720.mp4" type="video/mp4" media="(max-width: 720px)">
+              <source src="media/trailer.mp4" type="video/mp4">
+            </video>
           </div>
         </figure>
       </div>
@@ -289,15 +325,15 @@
 
     <section id="off-record" class="band can-stack" aria-labelledby="off">
       <div class="wrap">
-        <h2 id="off"><span class="sr-only">Off-record: </span><span>Your screen</span><span class="sr-only">, and </span><span>What the meeting receives</span></h2>
+        <h2 id="off"><span class="sr-only">Off-record: </span><span>Your screen</span><span class="sr-only">, and </span><span>What the recording sees</span></h2>
         <figure class="monitor">
           <div class="shot shot-off">
             <div class="screen">
-              <video muted loop playsinline controls preload="none" width="1440" height="714" poster="media/off-record-meeting-poster.webp" aria-label="Notes visible on your screen, absent from what the meeting receives">
-                <source src="media/off-record-meeting.mp4" type="video/mp4">
+              <video muted loop playsinline controls preload="none" width="1280" height="636" poster="media/off-record-poster.webp" aria-label="Notes visible on your screen, absent from what the recording sees">
+                <source src="media/off-record.mp4" type="video/mp4">
               </video>
             </div>
-            <canvas width="720" height="636" aria-hidden="true"></canvas>
+            <canvas width="640" height="636" aria-hidden="true"></canvas>
             <button class="toggle paused" type="button" aria-label="Play Off-record video" hidden>
               <svg class="i-pause" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
               <svg class="i-play" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>

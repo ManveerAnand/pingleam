@@ -94,7 +94,7 @@
   function followMeeting() {
     if (nextFrame) meeting.cancelVideoFrameCallback(nextFrame);
     if (!phone.matches || meeting.readyState < 2) return;
-    received.getContext('2d').drawImage(meeting, 720, 78, 720, 636, 0, 0, 720, 636);
+    received.getContext('2d').drawImage(meeting, 640, 0, 640, 636, 0, 0, 640, 636);
     if (!meeting.paused) nextFrame = meeting.requestVideoFrameCallback(followMeeting);
   }
   if (meeting.requestVideoFrameCallback) {
@@ -104,10 +104,15 @@
     find('.band').classList.remove('can-stack');
   }
 
+  // Playing the trailer pauses the muted loops. It never starts on its own.
+  find('video.trailer').addEventListener('play', () => {
+    document.querySelectorAll('.shot-hero video, .shot-off video').forEach(video => video.pause());
+  });
+
   // Only the hero starts on its own, once the monitor has settled. A user's
   // choice during the entrance takes precedence over the automatic start.
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  document.querySelectorAll('.shot').forEach(clip => {
+  document.querySelectorAll('.shot-hero, .shot-off').forEach(clip => {
     const video = clip.querySelector('video');
     const toggle = clip.querySelector('.toggle');
     const label = toggle.getAttribute('aria-label');
