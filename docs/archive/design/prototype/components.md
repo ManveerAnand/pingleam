@@ -1,6 +1,6 @@
 # Component Spec (Port Target: `ui/` on Tauri 2 / WebView2)
 
-Concise handoff for porting `design/prototype/` into `ui/` (plain TypeScript or lightweight framework; imports `design/tokens.css` directly). WebView2 runs Chromium, so `backdrop-filter`, CSS custom properties, and native Tauri window effects (`acrylic` / `mica`) work directly.
+Concise handoff for porting `docs/archive/design/prototype/` into `ui/` (plain TypeScript or lightweight framework; imports `docs/archive/design/tokens.css` directly). WebView2 runs Chromium, so `backdrop-filter`, CSS custom properties, and native Tauri window effects (`acrylic` / `mica`) work directly.
 
 > **v1 scope guard:** No mirror or capture-hiding switch. Only the controls below exist until Phase 5 passes its spike.
 

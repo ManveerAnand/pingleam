@@ -7,7 +7,7 @@ finishes with HANDOFF.md updated and a commit (see CLAUDE.md).
 
 - **Rust core** (`src-tauri/`): every Windows call (pin, opacity, click-through, picker, restore, DWM thumbnail)
   through the `windows` crate. No FFI layer, no Node.
-- **Web UI** (`ui/`): HTML/CSS/TS shown in WebView2, which is built into Windows 11. The glass design in `design/`
+- **Web UI** (`ui/`): HTML/CSS/TS shown in WebView2, which is built into Windows 11. The glass design in `docs/archive/design/`
   carries over unchanged. Windows Mica/Acrylic behind the window comes from Tauri's window effects.
 - Compared with Electron: about 5–10 MB installed instead of ~150 MB, about 30–60 MB of RAM instead of 200+, and
   faster start. Pinning is cheap work, so the gain is in size and memory, not raw speed.
@@ -19,11 +19,11 @@ finishes with HANDOFF.md updated and a commit (see CLAUDE.md).
 | Path | What |
 |---|---|
 | `src-tauri/` | Rust core and Tauri app |
-| `ui/` | the app's web UI (ported from `design/`) |
-| `design/` | design tokens and the clickable glass prototype |
+| `ui/` | the app's web UI (ported from `docs/archive/design/`) |
+| `docs/archive/design/` | design tokens and the clickable glass prototype |
 | `brand/` | name, positioning, SEO metadata, brand brief, ChatGPT image prompts, final logo files |
 | `site/` | landing page (later) |
-| `spike/` | throwaway Rust experiments from Phase 0 |
+| `docs/archive/spike/` | throwaway Rust experiments from Phase 0 |
 | `docs/` | this plan, design brief |
 
 ## Phase 0: Foundations (running now, in parallel)
@@ -31,7 +31,7 @@ finishes with HANDOFF.md updated and a commit (see CLAUDE.md).
 | Track | Who | Output | Gate |
 |---|---|---|---|
 | 0a Spike | Astra 6.3 (Codex) | measured table: pin / opacity / click-through / foreign capture-hide / DWM mirror / wheel forwarding, per app | **G1**: pin + opacity + click-through work on most apps |
-| 0b Glass design | Neon (Antigravity) | `design/tokens.css`, prototype, screenshots | **G2**: owner approves the look |
+| 0b Glass design | Neon (Antigravity) | `docs/archive/design/tokens.css`, prototype, screenshots | **G2**: owner approves the look |
 | 0c Name and brand | Astra 6.3 (Codex) | name top 3, positioning, SEO metadata, brand brief, ChatGPT prompts | **G3**: owner picks the name |
 
 Owner tasks in Phase 0: approve the look (G2), pick the name (G3), run the ChatGPT image prompts, and run the

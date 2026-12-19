@@ -1,8 +1,8 @@
 # Design direction (owner brief, 2026-12-18)
 
-**Approved (G2, 2026-12-18): "Orchid glass", `design/explore/7-orchid/`** with the Orchid Prism icon
+**Approved (G2, 2026-12-18): "Orchid glass", `docs/archive/design/explore/7-orchid/`** with the Orchid Prism icon
 (`brand/final/`). Lilac/amethyst glass, apricot action accent, plum darks, no blue. This replaces the blue palette
-in `design/tokens.css`, `design/prototype/` and the colour table in `brand/brand-brief.md`. Name: **PinGleam**.
+in `docs/archive/design/tokens.css`, `docs/archive/design/prototype/` and the colour table in `brand/brand-brief.md`. Name: **PinGleam**.
 
 The product pins windows as floating glass panes, so the app itself is glass. The parent app Alter was criticised
 for looking like "an AI project": walls of text, settings lists, explanations everywhere. This app is the opposite.
