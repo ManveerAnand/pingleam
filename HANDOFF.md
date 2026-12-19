@@ -1393,3 +1393,12 @@ replacing either recording.
 
 Safari, Firefox and physical touch devices were not run. Browsers without video frame callbacks keep the
 side-by-side comparison. External download and support destinations were outside this pass.
+
+## Launch and marketing research · 2026-12-19
+
+Added [docs/research/launch.md](docs/research/launch.md) covering ranked audiences (and interview-cheat/anti-proctoring
+communities to avoid), channel self-promotion rules, five 2025–2026 open-source Windows utility comparable launches,
+a 2-week launch plan with an asset audit (flagging stale `brand/seo/winget.yaml` singleton/Freeware format and
+`brand/seo/microsoft-store.md` missing Peek/Remember), ready-to-use drafts (Show HN, Product Hunt, Reddit, 30s vertical
+video script, X/Bluesky/LinkedIn), and privacy-first analytics/CSP options. Research only; no accounts, posts, or
+submissions were made.
