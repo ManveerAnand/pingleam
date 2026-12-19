@@ -13,6 +13,7 @@
   <a href="https://github.com/ManveerAnand/pingleam/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ManveerAnand/pingleam/total?color=8b5fbf"></a>
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-orange">
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-8b5fbf">
+  <a href="https://buymeacoffee.com/manveeranand"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=000"></a>
 </p>
 
 <p align="center">
@@ -71,9 +72,13 @@ Things to know:
 - If you share a single window or browser tab instead of the whole screen, nothing floating on top is in the share in the first place.
 - Off-record covers capture done by Windows. A phone pointed at the screen, a camera, and anything that captures outside Windows still see it.
 
+### Peek
+
+Hold `Ctrl+Alt+Shift+Space` and every pinned window fades almost away and lets clicks through, so you can read or click what is behind it. Let go and each one returns to its own opacity and click-through. The board also has a hold-to-peek button.
+
 ### Remember per app
 
-Click the bookmark icon on a pinned card to save that app's opacity, click-through and Off-record state; PinGleam auto-pins its main windows when the app opens, and shows closed remembered apps as dimmed rows you can un-bookmark in one click.
+Click the bookmark on a pinned card and PinGleam remembers that app's opacity, click-through and Off-record setting. The next time the app opens, its main window is pinned the same way. Remembered apps that are closed show as dimmed rows; click the bookmark again to forget one.
 
 ### Unpin all, and crash-safe restore
 
@@ -122,7 +127,7 @@ PinGleam is for a narrower job: notes or a reference on top while you record or 
 
 Needs Windows 11. WebView2, which draws the interface, is already part of Windows 11.
 
-Updates: on launch, a release build asks GitHub whether a newer version exists. If one does, **Update and restart** appears. It installs only if the download's signature checks out, and your pins are restored first.
+Updates: the installer version asks GitHub whether a newer version exists when it starts and about every 12 hours (or right away from **Check for updates** in the tray menu). If one does, a small card offers **Update now**. It installs only if the download's signature checks out, and your pins are restored first.
 
 ## Hotkeys
 
@@ -146,7 +151,7 @@ Off-record and Touch are buttons on each pinned card, in the board and the tray 
 
 **Does it read my windows?** No. It changes a window's style and its place in the stacking order, and nothing else. It doesn't read what is in your windows, their memory or their files, and it doesn't inject code into other programs.
 
-**Does it use the network?** One request: the update check against GitHub Releases when the app starts. Pinning, settings and recovery data stay on your PC. There's no telemetry, account or analytics.
+**Does it use the network?** Only the update check against GitHub Releases, at start and about every 12 hours. The Store version leaves updates to the Store. Pinning, settings and recovery data stay on your PC. There's no telemetry, account or analytics.
 
 **Can it pin an app that runs as administrator?** No. Windows doesn't let a normal program change windows of an elevated one. PinGleam says so instead of failing quietly. Run the other app without elevation.
 
@@ -158,7 +163,7 @@ Off-record and Touch are buttons on each pinned card, in the board and the tray 
 
 ## Privacy
 
-PinGleam runs on your PC. There is no telemetry, no account, no analytics and no AI. The only network request is the update check on GitHub. It never reads other apps' content, memory or files. Settings and crash-recovery data live in `%APPDATA%\dev.windowtools.pingleam`.
+PinGleam runs on your PC. There is no telemetry, no account, no analytics and no AI. The only network request is the update check on GitHub (see the [privacy policy](https://pingleam.manveer.live/privacy)). It never reads other apps' content, memory or files. Settings and crash-recovery data live in `%APPDATA%\dev.windowtools.pingleam`.
 
 ## Build from source
 
@@ -180,7 +185,11 @@ Bug reports and ideas are welcome: use the [issue templates](.github/ISSUE_TEMPL
 
 ## Support PinGleam
 
-PinGleam is free and stays free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/manveeranand).
+PinGleam is free and stays free. If it saves you time, a coffee helps me keep building it.
+
+<a href="https://buymeacoffee.com/manveeranand"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000" height="40"></a>
+
+Stars, bug reports and telling a friend help too.
 
 ## License
 
