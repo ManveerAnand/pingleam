@@ -1553,3 +1553,8 @@ Both artifacts were verified on disk. This build step did not install, launch, u
 
 - **Verified** — The approved second shoot used the locked desktop release from main `f5c8400`. WebView2 needed keyboard scan codes for recording a shortcut. After the recorder fix, D2 takes 2–4 showed the new Pick hint and reset to W after each take. E1 takes 4–6 show the keyboard button. E1-tray take 2 is full resolution. [Reviewed selects](docs/video/TAKE-REPORT.md) supersede the earlier flyout picks. Eight demo tests, six headless UI suites and 81 Rust tests passed (eight ignored).
 - **Screen released** — Wallpaper Engine playback resumed, tray promotion and cursor were restored, and no windows remained minimized by the shoot. Staged apps closed, the settings file matched its starting hash and the recovery journal was empty. The owner's PinGleamTest executable was never launched.
+
+## Trailer edit · 2026-12-19
+
+- **Verified** — `node demo/edit/edit.cjs` cuts the approved files into `D:\PinGleamFootage\edit\`. The [edit report](docs/video/EDIT-REPORT.md) lists the silent 55.4 s trailer, 30 s vertical short, four MP4/GIF pairs, seven stills, poster and review sheets. Encoding, duration and size checks passed. Sampled all outputs and verified split timing within one frame. Eight demo tests passed.
+- **Scope** — C2 uses the local Chrome share receiver. A remote meeting remains untested. No desktop capture or publication during the edit.
