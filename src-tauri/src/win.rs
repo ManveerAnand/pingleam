@@ -1,4 +1,5 @@
 use crate::core::{Effect, Hwnd, Original, Result, Windows};
+use std::time::Duration;
 use windows::{
     Win32::{
         Foundation::*,
@@ -7,11 +8,14 @@ use windows::{
         System::Threading::*,
         UI::{Accessibility::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
     },
-    core::{Error, HSTRING, PWSTR},
+    core::{Error, HRESULT, HSTRING, PWSTR},
 };
 
 pub struct Desktop;
-const ADMIN: &str = "This app runs as administrator or restricts access. PinGleam can't change it.";
+const ADMIN: &str = "This app runs as administrator. PinGleam can't change it.";
+const REJECTED: &str = "Windows didn't accept the change. Try again.";
+const APPLY_ATTEMPTS: usize = 3;
+const APPLY_RETRY_BASE_MS: u64 = 35;
 
 pub fn high_contrast() -> bool {
     let mut info = HIGHCONTRASTW {
@@ -47,11 +51,54 @@ pub fn corners(h: HWND, round: bool) {
     }
 }
 
-fn failure(e: Error) -> String {
-    if e.code() == E_ACCESSDENIED {
-        ADMIN.into()
-    } else {
-        e.to_string()
+fn error_message(
+    code: Option<HRESULT>,
+    target_elevated: Option<bool>,
+    self_elevated: Option<bool>,
+) -> String {
+    if target_elevated == Some(true) && self_elevated == Some(false) {
+        return ADMIN.into();
+    }
+    let _ = code;
+    REJECTED.into()
+}
+
+fn retry_delay(attempt: usize) -> Duration {
+    Duration::from_millis(APPLY_RETRY_BASE_MS * (attempt as u64 + 1))
+}
+
+fn retry_with_wait<E>(
+    attempts: usize,
+    mut attempt: impl FnMut(usize) -> std::result::Result<(), E>,
+    mut should_retry: impl FnMut(usize, &E) -> bool,
+    mut wait: impl FnMut(usize),
+) -> std::result::Result<(), E> {
+    let total = attempts.max(1);
+    for index in 0..total {
+        match attempt(index) {
+            Ok(()) => return Ok(()),
+            Err(err) if index + 1 < total && should_retry(index, &err) => wait(index),
+            Err(err) => return Err(err),
+        }
+    }
+    unreachable!()
+}
+
+pub fn raise_topmost_no_activate(h: HWND) -> bool {
+    unsafe {
+        if !IsWindow(Some(h)).as_bool() || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+            return false;
+        }
+        SetWindowPos(
+            h,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+        )
+        .is_ok()
     }
 }
 pub fn handle(id: Hwnd) -> HWND {
@@ -328,7 +375,7 @@ pub fn executable_path(pid: u32) -> Option<String> {
 
 fn identity(h: HWND) -> (u32, String) {
     let mut pid = 0;
-    let mut buf = [0; 256];
+    let mut buf = [0; 257];
     unsafe {
         GetWindowThreadProcessId(h, Some(&mut pid));
         let n = GetClassNameW(h, &mut buf);
@@ -336,10 +383,24 @@ fn identity(h: HWND) -> (u32, String) {
     }
 }
 
-fn elevated(process: HANDLE) -> Result<bool> {
+fn window_identity_matches(
+    saved_pid: u32,
+    saved_class: &str,
+    live_pid: u32,
+    live_class: &str,
+) -> bool {
+    if saved_pid == 0 || live_pid != saved_pid {
+        return false;
+    }
+    live_class.is_empty() || saved_class.is_empty() || live_class == saved_class
+}
+
+fn token_elevated(process: HANDLE) -> Option<bool> {
     unsafe {
         let mut token = HANDLE::default();
-        OpenProcessToken(process, TOKEN_QUERY, &mut token).map_err(failure)?;
+        if OpenProcessToken(process, TOKEN_QUERY, &mut token).is_err() {
+            return None;
+        }
         let mut level = TOKEN_ELEVATION::default();
         let mut len = 0;
         let result = GetTokenInformation(
@@ -350,15 +411,30 @@ fn elevated(process: HANDLE) -> Result<bool> {
             &mut len,
         );
         let _ = CloseHandle(token);
-        result.map_err(failure)?;
-        Ok(level.TokenIsElevated != 0)
+        result.ok().map(|()| level.TokenIsElevated != 0)
+    }
+}
+
+fn current_process_elevated() -> Option<bool> {
+    token_elevated(unsafe { GetCurrentProcess() })
+}
+
+fn process_elevated(pid: u32) -> Option<bool> {
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let result = token_elevated(process);
+        let _ = CloseHandle(process);
+        result
     }
 }
 
 fn executable(pid: u32) -> Result<String> {
     unsafe {
-        let process =
-            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_err(failure)?;
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+            .map_err(|e| error_message(Some(e.code()), None, current_process_elevated()))?;
         let mut buf = vec![0; 32768];
         let mut n = buf.len() as u32;
         let query = QueryFullProcessImageNameW(
@@ -367,38 +443,39 @@ fn executable(pid: u32) -> Result<String> {
             PWSTR(buf.as_mut_ptr()),
             &mut n,
         );
-        let admin = elevated(process);
+        let target_admin = token_elevated(process);
         let _ = CloseHandle(process);
-        if admin? && !elevated(GetCurrentProcess())? {
+        let self_admin = current_process_elevated();
+        if target_admin == Some(true) && self_admin == Some(false) {
             return Err(ADMIN.into());
         }
-        query.map_err(failure)?;
+        query.map_err(|e| error_message(Some(e.code()), target_admin, self_admin))?;
         Ok(String::from_utf16_lossy(&buf[..n as usize]))
     }
 }
 
-fn style(h: HWND) -> Result<u32> {
+fn style_raw(h: HWND) -> std::result::Result<u32, HRESULT> {
     unsafe {
         SetLastError(ERROR_SUCCESS);
         let bits = GetWindowLongW(h, GWL_EXSTYLE);
         if bits == 0 && GetLastError() != ERROR_SUCCESS {
-            return Err(failure(Error::from_thread()));
+            return Err(Error::from_thread().code());
         }
         Ok(bits as u32)
     }
 }
 
-fn set_style(h: HWND, bits: u32) -> Result<()> {
+fn set_style_raw(h: HWND, bits: u32) -> std::result::Result<(), HRESULT> {
     unsafe {
         SetLastError(ERROR_SUCCESS);
         if SetWindowLongW(h, GWL_EXSTYLE, bits as i32) == 0 && GetLastError() != ERROR_SUCCESS {
-            return Err(failure(Error::from_thread()));
+            return Err(Error::from_thread().code());
         }
     }
     Ok(())
 }
 
-fn topmost(h: HWND, on: bool) -> Result<()> {
+fn topmost_raw(h: HWND, on: bool) -> std::result::Result<(), HRESULT> {
     unsafe {
         SetWindowPos(
             h,
@@ -409,17 +486,90 @@ fn topmost(h: HWND, on: bool) -> Result<()> {
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
         )
-        .map_err(failure)
+        .map_err(|e| e.code())
     }
 }
 
-fn layer(h: HWND) -> Result<(u32, u8, u32)> {
+fn layer_raw(h: HWND) -> std::result::Result<(u32, u8, u32), HRESULT> {
     let (mut key, mut alpha, mut flags) = Default::default();
     unsafe {
         GetLayeredWindowAttributes(h, Some(&mut key), Some(&mut alpha), Some(&mut flags))
-            .map_err(failure)?;
+            .map_err(|e| e.code())?;
     }
     Ok((key.0, alpha, flags.0))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ApplyFailure {
+    Win32(HRESULT),
+    VerifyMismatch,
+}
+
+fn apply_once(h: HWND, s: &Original, effect: Effect) -> std::result::Result<(), ApplyFailure> {
+    let mut bits = style_raw(h).map_err(ApplyFailure::Win32)? | WS_EX_LAYERED.0;
+    if effect.click_through {
+        bits |= WS_EX_TRANSPARENT.0
+    } else {
+        bits &= !WS_EX_TRANSPARENT.0
+    }
+    set_style_raw(h, bits).map_err(ApplyFailure::Win32)?;
+    let alpha = ((effect.opacity as u32 * 255 + 50) / 100) as u8;
+    unsafe {
+        SetLayeredWindowAttributes(
+            h,
+            COLORREF(s.color_key),
+            alpha,
+            LWA_ALPHA | LAYERED_WINDOW_ATTRIBUTES_FLAGS(s.layer_flags),
+        )
+        .map_err(|e| ApplyFailure::Win32(e.code()))?;
+    }
+    topmost_raw(h, true).map_err(ApplyFailure::Win32)?;
+    let mask = WS_EX_LAYERED.0 | WS_EX_TOPMOST.0 | WS_EX_TRANSPARENT.0;
+    let actual_style = style_raw(h).map_err(ApplyFailure::Win32)?;
+    if (actual_style & mask) != ((bits | WS_EX_TOPMOST.0) & mask) {
+        return Err(ApplyFailure::VerifyMismatch);
+    }
+    let (_, actual_alpha, _) = layer_raw(h).map_err(|_| ApplyFailure::VerifyMismatch)?;
+    if actual_alpha != alpha {
+        return Err(ApplyFailure::VerifyMismatch);
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RestoreFailure {
+    Win32(HRESULT),
+    Style,
+    Transparency,
+}
+
+fn restore_once(h: HWND, s: &Original) -> std::result::Result<(), RestoreFailure> {
+    // Try all three even on partial failure. Keep the journal until readback succeeds.
+    let ex = set_style_raw(h, s.original_ex_style);
+    let attrs = s.original_alpha.map_or(Ok(()), |alpha| unsafe {
+        SetLayeredWindowAttributes(
+            h,
+            COLORREF(s.color_key),
+            alpha,
+            LAYERED_WINDOW_ATTRIBUTES_FLAGS(s.layer_flags),
+        )
+        .map_err(|e| e.code())
+    });
+    let z = topmost_raw(h, s.was_topmost);
+    ex.and(attrs).and(z).map_err(RestoreFailure::Win32)?;
+    if style_raw(h).map_err(RestoreFailure::Win32)? != s.original_ex_style {
+        return Err(RestoreFailure::Style);
+    }
+    if let Some(alpha) = s.original_alpha {
+        let (key, actual, flags) = layer_raw(h).map_err(RestoreFailure::Win32)?;
+        if flags != s.layer_flags
+            || (flags & LWA_ALPHA.0 != 0 && alpha != actual)
+            || (flags & LWA_COLORKEY.0 != 0 && key != s.color_key)
+        {
+            return Err(RestoreFailure::Transparency);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn eligible(pid: u32, class: &str, own_pid: u32) -> bool {
@@ -450,6 +600,96 @@ pub fn targetable(id: Hwnd) -> bool {
                 && IsWindowVisible(h).as_bool()
                 && !IsIconic(h).as_bool()
         }
+}
+
+impl Windows for Desktop {
+    fn snapshot(&self, id: Hwnd) -> Result<Original> {
+        if !targetable(id) {
+            return Err("Focus an app window first.".into());
+        }
+        let h = handle(id);
+        let (pid, class_name) = identity(h);
+        let exe = executable(pid)?;
+        let bits = style_raw(h).map_err(|code| {
+            error_message(
+                Some(code),
+                process_elevated(pid),
+                current_process_elevated(),
+            )
+        })?;
+        let (color_key, original_alpha, layer_flags) = if bits & WS_EX_LAYERED.0 != 0 {
+            let (key, alpha, flags) =
+                layer_raw(h).map_err(|_| "Cannot safely restore this layered window.")?;
+            (key, Some(alpha), flags)
+        } else {
+            (0, None, 0)
+        };
+        Ok(Original {
+            hwnd: id,
+            pid,
+            exe,
+            class_name,
+            original_ex_style: bits,
+            was_topmost: bits & WS_EX_TOPMOST.0 != 0,
+            original_alpha,
+            color_key,
+            layer_flags,
+        })
+    }
+
+    fn matches(&self, s: &Original) -> bool {
+        let h = handle(s.hwnd);
+        if s.pid == 0 || s.pid == std::process::id() || !unsafe { IsWindow(Some(h)) }.as_bool() {
+            return false;
+        }
+        let (pid, class) = identity(h);
+        window_identity_matches(s.pid, &s.class_name, pid, &class)
+    }
+
+    fn still_exists(&self, s: &Original) -> bool {
+        let h = handle(s.hwnd);
+        if s.pid == 0 || s.pid == std::process::id() || !unsafe { IsWindow(Some(h)) }.as_bool() {
+            return false;
+        }
+        let (pid, _) = identity(h);
+        pid == s.pid
+    }
+
+    fn apply(&self, s: &Original, effect: Effect) -> Result<()> {
+        let h = handle(s.hwnd);
+        retry_with_wait(
+            APPLY_ATTEMPTS,
+            |_| apply_once(h, s, effect),
+            |_, _| unsafe { IsWindow(Some(h)) }.as_bool(),
+            |attempt| std::thread::sleep(retry_delay(attempt)),
+        )
+        .map_err(|err| {
+            let code = match err {
+                ApplyFailure::Win32(code) => Some(code),
+                ApplyFailure::VerifyMismatch => None,
+            };
+            error_message(code, process_elevated(s.pid), current_process_elevated())
+        })
+    }
+
+    fn restore(&self, s: &Original) -> Result<()> {
+        let h = handle(s.hwnd);
+        retry_with_wait(
+            APPLY_ATTEMPTS,
+            |_| restore_once(h, s),
+            |_, _| unsafe { IsWindow(Some(h)) }.as_bool(),
+            |attempt| std::thread::sleep(retry_delay(attempt)),
+        )
+        .map_err(|err| match err {
+            RestoreFailure::Style => "Window style restoration failed.".into(),
+            RestoreFailure::Transparency => "Window transparency restoration failed.".into(),
+            RestoreFailure::Win32(code) => error_message(
+                Some(code),
+                process_elevated(s.pid),
+                current_process_elevated(),
+            ),
+        })
+    }
 }
 
 #[cfg(test)]
@@ -485,98 +725,435 @@ fn code_to_vk_maps_space_and_common_keys() {
     assert_eq!(code_to_vk(Code::F12), Some(VK_F12.0 as i32));
 }
 
-impl Windows for Desktop {
-    fn snapshot(&self, id: Hwnd) -> Result<Original> {
-        if !targetable(id) {
-            return Err("Focus an app window first.".into());
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::{Board, Journal, Settings};
+    use std::{
+        cell::RefCell,
+        ffi::c_void,
+        rc::Rc,
+        sync::atomic::{AtomicI32, AtomicUsize, Ordering},
+    };
+    use windows::core::w;
+
+    #[test]
+    fn error_message_only_mentions_administrator_when_target_is_elevated_and_self_is_not() {
+        // Confirmed elevated target while PinGleam is standard user -> admin message.
+        for code in [Some(E_ACCESSDENIED), Some(E_FAIL), None] {
+            let msg = error_message(code, Some(true), Some(false));
+            assert_eq!(msg, ADMIN);
+            assert!(msg.contains("administrator"));
         }
-        let h = handle(id);
-        let (pid, class_name) = identity(h);
-        let exe = executable(pid)?;
-        let bits = style(h)?;
-        let (color_key, original_alpha, layer_flags) = if bits & WS_EX_LAYERED.0 != 0 {
-            let (key, alpha, flags) =
-                layer(h).map_err(|_| "Cannot safely restore this layered window.")?;
-            (key, Some(alpha), flags)
-        } else {
-            (0, None, 0)
+
+        // Non-elevated target, unknown elevation, or both elevated -> honest retry message,
+        // NEVER blaming administrator privileges even on E_ACCESSDENIED or verify mismatch.
+        for (code, target, self_el) in [
+            (Some(E_ACCESSDENIED), Some(false), Some(false)),
+            (Some(E_ACCESSDENIED), None, Some(false)),
+            (Some(E_ACCESSDENIED), Some(true), Some(true)),
+            (Some(E_ACCESSDENIED), Some(false), None),
+            (None, Some(false), Some(false)),
+            (None, None, Some(false)),
+            (None, Some(true), Some(true)),
+            (Some(E_FAIL), Some(false), Some(false)),
+        ] {
+            let msg = error_message(code, target, self_el);
+            assert_eq!(msg, REJECTED);
+            assert!(!msg.to_ascii_lowercase().contains("administrator"));
+        }
+    }
+
+    #[test]
+    fn retry_with_wait_retries_transient_failures_and_stops_when_window_gone() {
+        let mut calls = 0;
+        let mut waits = Vec::new();
+        let res: std::result::Result<(), &'static str> = retry_with_wait(
+            3,
+            |_| {
+                calls += 1;
+                Ok(())
+            },
+            |_, _| true,
+            |attempt| waits.push(attempt),
+        );
+        assert_eq!(res, Ok(()));
+        assert_eq!(calls, 1);
+        assert!(waits.is_empty());
+
+        // Succeeds on third attempt after two transient mismatches.
+        let mut calls = 0;
+        let mut waits = Vec::new();
+        let res = retry_with_wait(
+            3,
+            |i| {
+                calls += 1;
+                if i < 2 { Err("lag") } else { Ok(()) }
+            },
+            |_, _| true,
+            |attempt| waits.push(retry_delay(attempt)),
+        );
+        assert_eq!(res, Ok(()));
+        assert_eq!(calls, 3);
+        assert_eq!(
+            waits,
+            vec![Duration::from_millis(35), Duration::from_millis(70)]
+        );
+
+        // Exhausts all 3 attempts and returns final error.
+        let mut calls = 0;
+        let mut waits = 0;
+        let res = retry_with_wait(
+            3,
+            |i| {
+                calls += 1;
+                Err(i)
+            },
+            |_, _| true,
+            |_| waits += 1,
+        );
+        assert_eq!(res, Err(2));
+        assert_eq!(calls, 3);
+        assert_eq!(waits, 2);
+
+        // Stops immediately without sleeping when should_retry returns false (e.g. window closed).
+        let mut calls = 0;
+        let mut waits = 0;
+        let res = retry_with_wait(
+            3,
+            |_| {
+                calls += 1;
+                Err("gone")
+            },
+            |_, _| false,
+            |_| waits += 1,
+        );
+        assert_eq!(res, Err("gone"));
+        assert_eq!(calls, 1);
+        assert_eq!(waits, 0);
+    }
+
+    #[test]
+    fn window_identity_matches_allows_transient_empty_class_but_blocks_reused_hwnd() {
+        assert!(window_identity_matches(
+            100,
+            "Chrome_WidgetWin_1",
+            100,
+            "Chrome_WidgetWin_1"
+        ));
+        assert!(window_identity_matches(100, "Chrome_WidgetWin_1", 100, ""));
+        assert!(window_identity_matches(100, "", 100, "Chrome_WidgetWin_1"));
+        assert!(!window_identity_matches(
+            100,
+            "Chrome_WidgetWin_1",
+            200,
+            "Chrome_WidgetWin_1"
+        ));
+        assert!(!window_identity_matches(
+            100,
+            "Chrome_WidgetWin_1",
+            100,
+            "OtherClass"
+        ));
+        assert!(!window_identity_matches(0, "Notepad", 0, "Notepad"));
+    }
+
+    fn run_on_hidden_desktop(tag: &str, f: impl FnOnce() + Send + 'static) {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn CreateDesktopW(
+                lpsz_desktop: *const u16,
+                lpsz_device: *const u16,
+                p_devmode: *const c_void,
+                dw_flags: u32,
+                dw_desired_access: u32,
+                lpsa: *const c_void,
+            ) -> *mut c_void;
+            fn CloseDesktop(h_desktop: *mut c_void) -> i32;
+            fn SetThreadDesktop(h_desktop: *mut c_void) -> i32;
+        }
+        // Desktop rights without DESKTOP_SWITCHDESKTOP (0x0100): never visible on the user's screen.
+        const HIDDEN_DESKTOP_ACCESS: u32 = 0x000F_00CF;
+        let name = format!(
+            "PinGleamWinTest-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        let hdesk = unsafe {
+            CreateDesktopW(
+                wide.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                HIDDEN_DESKTOP_ACCESS,
+                std::ptr::null(),
+            )
         };
-        Ok(Original {
-            hwnd: id,
-            pid,
-            exe,
-            class_name,
-            original_ex_style: bits,
-            was_topmost: bits & WS_EX_TOPMOST.0 != 0,
-            original_alpha,
-            color_key,
-            layer_flags,
-        })
-    }
-
-    fn matches(&self, s: &Original) -> bool {
-        let h = handle(s.hwnd);
-        if s.pid == 0 || s.pid == std::process::id() || !unsafe { IsWindow(Some(h)) }.as_bool() {
-            return false;
-        }
-        let (pid, class) = identity(h);
-        pid == s.pid && class == s.class_name
-    }
-
-    fn apply(&self, s: &Original, effect: Effect) -> Result<()> {
-        let h = handle(s.hwnd);
-        let mut bits = style(h)? | WS_EX_LAYERED.0;
-        if effect.click_through {
-            bits |= WS_EX_TRANSPARENT.0
-        } else {
-            bits &= !WS_EX_TRANSPARENT.0
-        }
-        set_style(h, bits)?;
-        let alpha = ((effect.opacity as u32 * 255 + 50) / 100) as u8;
-        unsafe {
-            SetLayeredWindowAttributes(
-                h,
-                COLORREF(s.color_key),
-                alpha,
-                LWA_ALPHA | LAYERED_WINDOW_ATTRIBUTES_FLAGS(s.layer_flags),
-            )
-            .map_err(failure)?;
-        }
-        topmost(h, true)?;
-        let mask = WS_EX_LAYERED.0 | WS_EX_TOPMOST.0 | WS_EX_TRANSPARENT.0;
-        if (style(h)? & mask) != ((bits | WS_EX_TOPMOST.0) & mask) || layer(h)?.1 != alpha {
-            return Err("Window rejected pinning. Check administrator privileges.".into());
-        }
-        Ok(())
-    }
-
-    fn restore(&self, s: &Original) -> Result<()> {
-        let h = handle(s.hwnd);
-        // Try all three even on partial failure. Keep the journal until readback succeeds.
-        let ex = set_style(h, s.original_ex_style);
-        let attrs = s.original_alpha.map_or(Ok(()), |alpha| unsafe {
-            SetLayeredWindowAttributes(
-                h,
-                COLORREF(s.color_key),
-                alpha,
-                LAYERED_WINDOW_ATTRIBUTES_FLAGS(s.layer_flags),
-            )
-            .map_err(failure)
+        assert!(!hdesk.is_null(), "CreateDesktopW failed: {:?}", unsafe {
+            GetLastError()
         });
-        let z = topmost(h, s.was_topmost);
-        ex.and(attrs).and(z)?;
-        if style(h)? != s.original_ex_style {
-            return Err("Window style restoration failed.".into());
+        let raw_desk = hdesk as usize;
+        let result = std::thread::Builder::new()
+            .name(format!("win-hidden-{tag}"))
+            .spawn(move || {
+                let ok = unsafe { SetThreadDesktop(raw_desk as *mut c_void) };
+                assert!(ok != 0, "SetThreadDesktop failed: {:?}", unsafe {
+                    GetLastError()
+                });
+                f();
+            })
+            .unwrap()
+            .join();
+        unsafe {
+            let _ = CloseDesktop(hdesk);
         }
-        if let Some(alpha) = s.original_alpha {
-            let (key, actual, flags) = layer(h)?;
-            if flags != s.layer_flags
-                || (flags & LWA_ALPHA.0 != 0 && alpha != actual)
-                || (flags & LWA_COLORKEY.0 != 0 && key != s.color_key)
-            {
-                return Err("Window transparency restoration failed.".into());
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
+        }
+    }
+
+    #[test]
+    fn hidden_desktop_apply_retries_transient_rejection_and_rolls_back_persistent_failure() {
+        static REJECT_REMAINING: AtomicI32 = AtomicI32::new(0);
+        static TOPMOST_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+        unsafe extern "system" fn flaky_proc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            if msg == WM_WINDOWPOSCHANGING && lparam.0 != 0 {
+                let pos = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
+                if !pos.flags.contains(SWP_NOZORDER)
+                    && pos.flags.contains(SWP_NOMOVE)
+                    && pos.flags.contains(SWP_NOSIZE)
+                {
+                    TOPMOST_CALLS.fetch_add(1, Ordering::SeqCst);
+                    if REJECT_REMAINING.fetch_sub(1, Ordering::SeqCst) > 0 {
+                        // Simulate a freshly activated XAML/packaged window briefly rejecting topmost.
+                        pos.flags |= SWP_NOZORDER;
+                    }
+                }
+            }
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+
+        struct SameProcessDesktop(HWND);
+        impl Windows for SameProcessDesktop {
+            fn snapshot(&self, id: Hwnd) -> Result<Original> {
+                assert_eq!(handle(id), self.0);
+                let original_ex_style = style_raw(self.0).unwrap();
+                Ok(Original {
+                    hwnd: id,
+                    pid: std::process::id(),
+                    exe: "notepad.exe".into(),
+                    class_name: "PinGleamFlakyFixture".into(),
+                    original_ex_style,
+                    was_topmost: original_ex_style & WS_EX_TOPMOST.0 != 0,
+                    original_alpha: None,
+                    color_key: 0,
+                    layer_flags: 0,
+                })
+            }
+            fn matches(&self, s: &Original) -> bool {
+                handle(s.hwnd) == self.0 && unsafe { IsWindow(Some(self.0)) }.as_bool()
+            }
+            fn apply(&self, s: &Original, effect: Effect) -> Result<()> {
+                Desktop.apply(s, effect)
+            }
+            fn restore(&self, s: &Original) -> Result<()> {
+                Desktop.restore(s)
             }
         }
-        Ok(())
+
+        #[derive(Clone, Default)]
+        struct MemJournal(Rc<RefCell<Vec<Original>>>);
+        impl Journal for MemJournal {
+            fn save(&self, entries: &[&Original]) -> Result<()> {
+                *self.0.borrow_mut() = entries.iter().map(|e| (*e).clone()).collect();
+                Ok(())
+            }
+        }
+
+        run_on_hidden_desktop("retry", || {
+            let class_name = w!("PinGleamFlakyFixture");
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(flaky_proc),
+                lpszClassName: class_name,
+                ..Default::default()
+            };
+            unsafe {
+                let _ = RegisterClassW(&wc);
+            }
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    WS_EX_WINDOWEDGE | WS_EX_ACCEPTFILES,
+                    class_name,
+                    w!("Flaky Notepad Fixture"),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    40,
+                    40,
+                    320,
+                    240,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let id = hwnd.0 as usize;
+            let original_style = style_raw(hwnd).unwrap();
+            let journal = MemJournal::default();
+            let mut board = Board::new(
+                SameProcessDesktop(hwnd),
+                journal.clone(),
+                Settings::default(),
+                Vec::<Original>::new(),
+            );
+
+            // 1. Transient rejection on first attempt (like Win11 Notepad activating):
+            //    retry succeeds cleanly on attempt 2 without surfacing an error.
+            TOPMOST_CALLS.store(0, Ordering::SeqCst);
+            REJECT_REMAINING.store(1, Ordering::SeqCst);
+            board.pin(id).unwrap();
+            assert_eq!(TOPMOST_CALLS.load(Ordering::SeqCst), 2);
+            let pinned_style = style_raw(hwnd).unwrap();
+            assert_ne!(pinned_style & WS_EX_LAYERED.0, 0);
+            assert_ne!(pinned_style & WS_EX_TOPMOST.0, 0);
+            assert_eq!(layer_raw(hwnd).unwrap().1, 204);
+            board.unpin(id).unwrap();
+            assert_eq!(style_raw(hwnd).unwrap(), original_style);
+            assert!(journal.0.borrow().is_empty());
+
+            // 2. Persistent rejection on a non-elevated window: fails with honest REJECTED
+            //    message (never "administrator"), restores original style, and clears journal.
+            TOPMOST_CALLS.store(0, Ordering::SeqCst);
+            REJECT_REMAINING.store(10, Ordering::SeqCst);
+            let err = board.pin(id).unwrap_err();
+            assert_eq!(err, REJECTED);
+            assert!(!err.to_ascii_lowercase().contains("administrator"));
+            // 3 apply attempts + 1 rollback restore topmost(false) call.
+            assert_eq!(TOPMOST_CALLS.load(Ordering::SeqCst), APPLY_ATTEMPTS + 1);
+            assert_eq!(style_raw(hwnd).unwrap(), original_style);
+            assert!(board.pins().is_empty());
+            assert!(journal.0.borrow().is_empty());
+
+            unsafe {
+                let _ = DestroyWindow(hwnd);
+            }
+        });
+    }
+
+    #[test]
+    fn hidden_desktop_raise_topmost_keeps_board_above_pinned_window_without_stealing_focus() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, SetActiveWindow};
+
+        fn is_above(upper: HWND, lower: HWND) -> bool {
+            let mut cur = upper;
+            while let Ok(next) = unsafe { GetWindow(cur, GW_HWNDNEXT) } {
+                if next.0.is_null() {
+                    break;
+                }
+                if next == lower {
+                    return true;
+                }
+                cur = next;
+            }
+            false
+        }
+
+        run_on_hidden_desktop("zorder", || {
+            let board = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOPMOST,
+                    w!("STATIC"),
+                    w!("PinGleam board fixture"),
+                    WS_POPUP | WS_VISIBLE,
+                    20,
+                    20,
+                    380,
+                    260,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let target = unsafe {
+                CreateWindowExW(
+                    WS_EX_APPWINDOW,
+                    w!("STATIC"),
+                    w!("Pinned target fixture"),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    60,
+                    60,
+                    480,
+                    320,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            unsafe {
+                let _ = SetActiveWindow(target);
+            }
+            assert!(is_above(board, target));
+
+            let saved = Original {
+                hwnd: target.0 as usize,
+                pid: std::process::id(),
+                exe: "orca.exe".into(),
+                class_name: "STATIC".into(),
+                original_ex_style: style_raw(target).unwrap(),
+                was_topmost: false,
+                original_alpha: None,
+                color_key: 0,
+                layer_flags: 0,
+            };
+            // Pinning target calls SetWindowPos(HWND_TOPMOST), putting target ABOVE board.
+            Desktop
+                .apply(
+                    &saved,
+                    Effect {
+                        opacity: 88,
+                        click_through: false,
+                    },
+                )
+                .unwrap();
+            assert!(
+                is_above(target, board),
+                "expected newly pinned topmost target to cover board before re-asserting"
+            );
+
+            // Re-asserting board topmost puts board back above target without stealing focus.
+            assert!(raise_topmost_no_activate(board));
+            assert!(
+                is_above(board, target),
+                "expected board to stay above pinned target after raise_topmost_no_activate"
+            );
+            assert_ne!(style_raw(target).unwrap() & WS_EX_TOPMOST.0, 0);
+            assert_eq!(unsafe { GetActiveWindow() }, target);
+
+            // Hidden or minimized panels are ignored.
+            unsafe {
+                let _ = ShowWindow(board, SW_HIDE);
+            }
+            assert!(!raise_topmost_no_activate(board));
+
+            Desktop.restore(&saved).unwrap();
+            unsafe {
+                let _ = DestroyWindow(target);
+                let _ = DestroyWindow(board);
+            }
+        });
     }
 }

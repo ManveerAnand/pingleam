@@ -41,6 +41,11 @@ pub struct Effect {
 pub trait Windows {
     fn snapshot(&self, hwnd: Hwnd) -> Result<Original>;
     fn matches(&self, saved: &Original) -> bool;
+    /// Returns true if the HWND still exists for the same process even when `matches` is false,
+    /// so live pruning and unpinning restore original window styles instead of dropping them silently.
+    fn still_exists(&self, _saved: &Original) -> bool {
+        false
+    }
     fn apply(&self, saved: &Original, effect: Effect) -> Result<()>;
     fn restore(&self, saved: &Original) -> Result<()>;
     fn restore_placement(&self, saved: &Original, placement: &Placement) -> Result<()> {
@@ -242,6 +247,7 @@ pub struct Pin {
     pub placement: Option<Placement>,
     mirror: Option<Mirror>,
     editing: bool,
+    recovered: bool,
 }
 
 pub struct Board<W, J> {
@@ -270,6 +276,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
                 placement: entry.placement,
                 mirror: None,
                 editing: false,
+                recovered: true,
                 effect: Effect {
                     opacity: settings.default_opacity,
                     click_through: false,
@@ -348,12 +355,39 @@ impl<W: Windows, J: Journal> Board<W, J> {
     }
 
     pub fn prune(&mut self) -> Result<bool> {
-        let before = self.pins.len();
-        self.pins.retain(|p| self.windows.matches(&p.saved));
-        let changed = self.pins.len() != before;
-        let saved = self.checkpoint(changed);
-        let refreshed = self.refresh_mirrors()?;
-        saved.map(|()| refreshed || changed)
+        let mut changed = false;
+        let mut errors = Vec::new();
+        for i in (0..self.pins.len()).rev() {
+            if self.windows.matches(&self.pins[i].saved) {
+                continue;
+            }
+            if !self.pins[i].recovered && self.windows.still_exists(&self.pins[i].saved) {
+                // Never drop a still-existing window silently without restoring its original style.
+                match self.restore_at(i) {
+                    Ok(()) => changed = true,
+                    Err(e) => errors.push(e),
+                }
+            } else {
+                self.pins[i].close_mirror();
+                self.pins.remove(i);
+                changed = true;
+            }
+        }
+        if let Err(e) = self.checkpoint(changed) {
+            errors.push(e);
+        }
+        let refreshed = match self.refresh_mirrors() {
+            Ok(v) => v,
+            Err(e) => {
+                errors.push(e);
+                false
+            }
+        };
+        if errors.is_empty() {
+            Ok(refreshed || changed)
+        } else {
+            Err(errors.join("\n"))
+        }
     }
 
     pub fn pin(&mut self, hwnd: Hwnd) -> Result<()> {
@@ -382,6 +416,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
             placement: None,
             mirror: None,
             editing: false,
+            recovered: false,
         });
         if let Err(e) = self.persist() {
             self.pins.pop();
@@ -482,8 +517,10 @@ impl<W: Windows, J: Journal> Board<W, J> {
         let i = self.find(hwnd)?;
         let saved = &self.pins[i].saved;
         if !self.windows.matches(saved) {
-            self.prune()?;
-            return Err("Window closed.".into());
+            return match self.prune() {
+                Ok(_) => Err("Window closed.".into()),
+                Err(repair) => Err(format!("Window closed. Restore failed: {repair}")),
+            };
         }
         // Touch temporarily makes the real source editable. An opacity hotkey
         // must not re-enable click-through before the mirror resumes.
@@ -579,7 +616,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
         let pin = &mut self.pins[i];
         pin.close_mirror();
         let saved = &pin.saved;
-        if self.windows.matches(saved) {
+        if self.windows.matches(saved) || (!pin.recovered && self.windows.still_exists(saved)) {
             // Even a rejected restore can bring the source back on screen.
             // Stop claiming exclusion and keep the placement for a retry.
             pin.editing = false;

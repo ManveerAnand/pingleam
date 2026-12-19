@@ -26,7 +26,6 @@ use windows::Win32::{
 #[derive(Default)]
 pub struct Picker(Mutex<Option<mpsc::Sender<Action>>>);
 
-#[cfg(not(feature = "store"))]
 pub fn active(app: &AppHandle) -> bool {
     app.state::<Picker>().0.lock().unwrap().is_some()
 }

@@ -118,6 +118,13 @@ impl Windows for FakeWindows {
             .is_some_and(|w| w.pid == saved.pid && w.class_name == saved.class_name)
     }
 
+    fn still_exists(&self, saved: &Original) -> bool {
+        let s = self.0.borrow();
+        s.windows
+            .get(&saved.hwnd)
+            .is_some_and(|w| w.pid == saved.pid)
+    }
+
     fn apply(&self, saved: &Original, effect: Effect) -> Result<()> {
         let mut s = self.0.borrow_mut();
         s.log.push(format!(
@@ -976,4 +983,121 @@ fn peek_and_remember_interact_without_leaking_peek_values() {
             .iter()
             .all(|r| r.opacity != PEEK_OPACITY)
     );
+}
+
+#[test]
+fn prune_restores_still_existing_window_instead_of_dropping_silently() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared.borrow_mut().windows.insert(
+        801,
+        FakeWindow::plain(500, "orca.exe", "Chrome_WidgetWin_1", 0x0000_0100),
+    );
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(801).unwrap();
+    board.opacity(801, 88).unwrap();
+    assert_eq!(shared.borrow().windows[&801].alpha, Some(224));
+    assert!(shared.borrow().windows[&801].topmost);
+
+    // Simulate matches() failing (class changed) while the same-PID window still exists.
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&801)
+        .unwrap()
+        .class_name = "Chrome_WidgetWin_2".into();
+
+    // First: if restore fails during prune, keep the pin in board + journal so Unpin all can recover it.
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&801)
+        .unwrap()
+        .fail_restore = Some("temporary error".into());
+    let err = board.prune().unwrap_err();
+    assert!(err.contains("temporary error"));
+    assert_eq!(board.pins().len(), 1);
+    assert_eq!(shared.borrow().journal.len(), 1);
+    assert!(shared.borrow().windows[&801].topmost);
+
+    // Once restore can succeed, prune restores original ex-style/alpha/topmost, clears journal, and signals change.
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&801)
+        .unwrap()
+        .fail_restore = None;
+    assert!(board.prune().unwrap());
+    assert!(board.pins().is_empty());
+    let s = shared.borrow();
+    assert!(s.journal.is_empty());
+    assert!(s.log.contains(&"restore:801".to_string()));
+    assert_eq!(s.windows[&801].ex_style, 0x0000_0100);
+    assert!(!s.windows[&801].topmost);
+    assert_eq!(s.windows[&801].alpha, None);
+}
+
+#[test]
+fn unpin_all_and_apply_restore_mismatched_live_window_without_stranding_it() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    shared.borrow_mut().windows.insert(
+        802,
+        FakeWindow::plain(600, "orca.exe", "Chrome_WidgetWin_1", 0x0000_0100),
+    );
+    shared.borrow_mut().windows.insert(
+        803,
+        FakeWindow::plain(601, "orca.exe", "Chrome_WidgetWin_1", 0x0000_0200),
+    );
+
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    board.pin(802).unwrap();
+    board.opacity(802, 88).unwrap();
+    board.pin(803).unwrap();
+    board.opacity(803, 75).unwrap();
+
+    // Window 802: matches() fails while same-PID window still exists -> unpin_all restores it.
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&802)
+        .unwrap()
+        .class_name = "Chrome_WidgetWin_2".into();
+    // Window 803: matches() fails while same-PID window still exists -> opacity() prunes & restores it.
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&803)
+        .unwrap()
+        .class_name = "Chrome_WidgetWin_2".into();
+
+    let err = board.opacity(803, 50).unwrap_err();
+    assert_eq!(err, "Window closed.");
+    assert!(board.pins().is_empty());
+    {
+        let s = shared.borrow();
+        assert!(s.journal.is_empty());
+        assert_eq!(s.windows[&802].ex_style, 0x0000_0100);
+        assert!(!s.windows[&802].topmost);
+        assert_eq!(s.windows[&802].alpha, None);
+        assert_eq!(s.windows[&803].ex_style, 0x0000_0200);
+        assert!(!s.windows[&803].topmost);
+        assert_eq!(s.windows[&803].alpha, None);
+    }
+
+    // Re-pin 802 and verify direct unpin_all also restores a mismatched live window.
+    board.pin(802).unwrap();
+    board.opacity(802, 88).unwrap();
+    shared
+        .borrow_mut()
+        .windows
+        .get_mut(&802)
+        .unwrap()
+        .class_name = "Chrome_WidgetWin_3".into();
+    board.unpin_all().unwrap();
+    assert!(board.pins().is_empty());
+    let s = shared.borrow();
+    assert!(s.journal.is_empty());
+    assert_eq!(s.windows[&802].ex_style, 0x0000_0100);
+    assert!(!s.windows[&802].topmost);
+    assert_eq!(s.windows[&802].alpha, None);
 }

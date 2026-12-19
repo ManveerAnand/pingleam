@@ -35,6 +35,8 @@
   const state = {
     rows: [],
     remembered: [],
+    latestRows: [],
+    latestRemembered: [],
     inactiveRemembered: [],
     hasLoaded: false,
     peeking: false,
@@ -890,8 +892,10 @@
   let renderVersion = 0;
   async function renderState(rowsInput, rememberedInput) {
     const version = ++renderVersion;
-    const list = Array.isArray(rowsInput) ? rowsInput : state.rows;
-    const remembered = Array.isArray(rememberedInput) ? rememberedInput : state.remembered;
+    const list = Array.isArray(rowsInput) ? rowsInput : state.latestRows;
+    const remembered = Array.isArray(rememberedInput) ? rememberedInput : state.latestRemembered;
+    state.latestRows = list;
+    state.latestRemembered = remembered;
     const inactive = getInactiveRemembered(list, remembered);
     const count = list.length;
     const isEmpty = count === 0;
@@ -908,10 +912,21 @@
       const removed = Array.from(cards.children).filter(
         card => card.dataset.hwnd && !kept.has(card.dataset.hwnd)
       );
-      hideTooltip();
-      await Promise.all(removed.map(card => card.animate([{ opacity: 1 }, { opacity: 0 }], 140).finished));
-      // A newer pin event owns the list if it arrived during the fade.
-      if (version !== renderVersion) return;
+      if (removed.length > 0) {
+        hideTooltip();
+        await Promise.all(
+          removed.map(card => card.animate([{ opacity: 1 }, { opacity: 0 }], 140).finished.catch(() => {}))
+        );
+        // A newer pin event owns the list if it arrived during the fade.
+        if (version !== renderVersion) return;
+      }
+    }
+    const activeHwnds = new Set(list.map(row => Number(row.hwnd)));
+    for (const hwnd of Array.from(state.draggingHwnds)) {
+      if (!activeHwnds.has(hwnd)) state.draggingHwnds.delete(hwnd);
+    }
+    for (const hwnd of Array.from(state.opacityPending.keys())) {
+      if (!activeHwnds.has(hwnd)) state.opacityPending.delete(hwnd);
     }
     const prevRows = state.rows;
     const prevInactive = state.inactiveRemembered;
@@ -1422,9 +1437,13 @@
 
       try {
         await tauriListen('pins-changed', event => {
+          const next = Array.isArray(event.payload) ? event.payload : [];
           // A slow startup snapshot must not turn a stopped host back on.
-          if (loading) latestRows = event.payload;
-          else renderState(event.payload, state.remembered);
+          if (loading) latestRows = next;
+          else {
+            state.latestRows = next;
+            renderState(state.latestRows, state.latestRemembered);
+          }
         });
       } catch {
         // Ignore if event permission is unavailable.
@@ -1432,8 +1451,12 @@
 
       try {
         await tauriListen('remembered-changed', event => {
-          if (loading) latestRemembered = event.payload;
-          else renderState(state.rows, event.payload);
+          const next = Array.isArray(event.payload) ? event.payload : [];
+          if (loading) latestRemembered = next;
+          else {
+            state.latestRemembered = next;
+            renderState(state.latestRows, state.latestRemembered);
+          }
         });
       } catch {
         // Ignore if event permission is unavailable.
@@ -1477,8 +1500,10 @@
     }
 
     updateHotkeys(latestHotkeys ?? hotkeysRaw);
+    state.latestRows = latestRows ?? rows ?? [];
+    state.latestRemembered = latestRemembered ?? remembered ?? [];
     loading = false;
-    renderState(latestRows ?? rows ?? [], latestRemembered ?? remembered ?? []);
+    renderState(state.latestRows, state.latestRemembered);
   }
 
   function init() {

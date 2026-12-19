@@ -186,11 +186,13 @@
             return cloneRemembered();
           case 'set_opacity': {
             const target = rows.find(r => r.hwnd === args.hwnd);
-            if (target) {
-              target.opacity = Math.max(15, Math.min(100, Number(args.opacity)));
-              syncRuleFromRow(target);
+            if (!target) {
               emitAll();
+              throw new Error('Window is no longer pinned.');
             }
+            target.opacity = Math.max(15, Math.min(100, Number(args.opacity)));
+            syncRuleFromRow(target);
+            emitAll();
             return;
           }
           case 'toggle_click_through': {
@@ -244,13 +246,15 @@
             return;
           }
           case 'unpin': {
+            const existed = rows.some(r => r.hwnd === args.hwnd);
             rows = rows.filter(r => r.hwnd !== args.hwnd);
-            emit('pins-changed', cloneRows());
+            emitAll();
+            if (!existed) throw new Error('Window is no longer pinned.');
             return;
           }
           case 'unpin_all': {
             rows = [];
-            emit('pins-changed', cloneRows());
+            emitAll();
             return;
           }
           case 'start_picker': {

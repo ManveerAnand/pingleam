@@ -10,7 +10,7 @@
       {
         "label": "main", "url": "index.html", "title": "PinGleam", "create": false,
         "visible": false, "center": true, "width": 380, "height": 300,
-        "decorations": false, "transparent": true, "resizable": false,
+        "alwaysOnTop": true, "decorations": false, "transparent": true, "resizable": false,
         "shadow": true
       },
       {

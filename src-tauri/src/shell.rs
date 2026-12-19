@@ -326,6 +326,7 @@ fn start_peek_mode(app: &AppHandle, vk: Option<i32>) -> Result<()> {
         (result, session.peek_generation)
     };
     let _ = app.emit("peek-changed", true);
+    raise_open_panels(app);
     let app_watch = app.clone();
     let started_mono = Instant::now();
     let started_wall = SystemTime::now();
@@ -373,6 +374,7 @@ fn end_peek_mode(app: &AppHandle, expected_generation: Option<u64>) -> Result<()
         session.board.end_peek()
     };
     let _ = app.emit("peek-changed", false);
+    raise_open_panels(app);
     result.map(|_| ())
 }
 
@@ -488,6 +490,19 @@ fn toggle_autostart(app: &AppHandle) -> Result<()> {
     result.map_err(|e| e.to_string())
 }
 
+fn raise_open_panels(app: &AppHandle) {
+    if picker::active(app) {
+        return;
+    }
+    for label in ["main", "flyout"] {
+        if let Some(window) = app.get_webview_window(label)
+            && let Ok(hwnd) = window.hwnd()
+        {
+            win::raise_topmost_no_activate(hwnd);
+        }
+    }
+}
+
 fn change(app: &AppHandle, f: impl FnOnce(&mut Pins) -> Result<()>) -> Result<()> {
     let (result, peek_ended) = {
         let mut session = lock(app);
@@ -503,6 +518,9 @@ fn change(app: &AppHandle, f: impl FnOnce(&mut Pins) -> Result<()>) -> Result<()
         let _ = app.emit("peek-changed", false);
     }
     refresh(app);
+    if result.is_ok() {
+        raise_open_panels(app);
+    }
     if let Err(e) = &result {
         let _ = app.emit("pin-error", e);
     }
@@ -515,6 +533,9 @@ pub fn show(app: &AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        if let Ok(hwnd) = w.hwnd() {
+            win::raise_topmost_no_activate(hwnd);
+        }
     }
 }
 
@@ -528,7 +549,11 @@ fn show_flyout(
     };
     crate::panel::place_flyout(&w.as_ref().window(), rect, cursor)?;
     w.show()?;
-    w.set_focus()
+    w.set_focus()?;
+    if let Ok(hwnd) = w.hwnd() {
+        win::raise_topmost_no_activate(hwnd);
+    }
+    Ok(())
 }
 
 pub fn warn(app: &AppHandle, e: &str) {

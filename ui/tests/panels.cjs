@@ -188,6 +188,74 @@ async function check(page, { label, width }, theme) {
   console.log(label, theme, { empty, single, triple });
 }
 
+async function checkAnimatedUnpinAndStaleSync(browser, mock) {
+  // Normal motion (not reduced) with document focused: exercises the 140ms fade-out
+  // when pins-changed and remembered-changed arrive back-to-back like real shell::refresh.
+  const page = await browser.newPage({ reducedMotion: 'no-preference' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error));
+  await page.addInitScript({ content: mock });
+  await page.addInitScript(() => localStorage.setItem('pingleam.onboardingDone', '1'));
+  await page.setViewportSize({ width: 380, height: 500 });
+  const url = pathToFileURL(path.resolve(__dirname, '../index.html'));
+  url.search = new URLSearchParams({ view: 'main', theme: 'dark', acrylic: 'preview' });
+  await page.goto(url.href);
+  await page.bringToFront();
+  assert.equal(await page.evaluate(() => document.hasFocus()), true);
+  assert.equal(await page.locator('.pinned-card').count(), 3);
+
+  // Clicking Unpin X emits pins-changed followed immediately by remembered-changed.
+  // The removed card must disappear after the fade instead of staying stuck on the board.
+  await page.locator('.pinned-card').first().locator('.unpin-btn').click();
+  await page.waitForFunction(() => document.querySelectorAll('.pinned-card').length === 2, null, { timeout: 2000 });
+
+  // Unpin all must clear every remaining card even with animations active.
+  await page.locator('#board-unpin-all').click();
+  await page.waitForFunction(() => document.querySelectorAll('.pinned-card').length === 0, null, { timeout: 2000 });
+
+  // If the UI somehow holds a stale card whose HWND is unknown to the backend,
+  // clicking Unpin X or moving the slider refreshes the list and clears the stale card.
+  await page.evaluate(() => {
+    window.__PINGLEAM_MOCK__.emit('pins-changed', [{
+      hwnd: 99999,
+      title: 'Stale Orca',
+      exe: 'Orca.exe',
+      icon: '',
+      opacity: 88,
+      clickThrough: false,
+      offRecord: false,
+      remembered: false
+    }]);
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.pinned-card').length === 1, null, { timeout: 2000 });
+  await page.locator('.pinned-card .unpin-btn').click();
+  await page.waitForFunction(() => document.querySelectorAll('.pinned-card').length === 0, null, { timeout: 2000 });
+  assert.equal(await page.locator('#toast-text').textContent(), 'Window is no longer pinned.');
+
+  // Same for dragging the opacity slider on a stale card: backend refreshes the list and clears it.
+  await page.evaluate(() => {
+    window.__PINGLEAM_MOCK__.emit('pins-changed', [{
+      hwnd: 99998,
+      title: 'Stale Orca Slider',
+      exe: 'Orca.exe',
+      icon: '',
+      opacity: 88,
+      clickThrough: false,
+      offRecord: false,
+      remembered: false
+    }]);
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.pinned-card').length === 1, null, { timeout: 2000 });
+  await page.locator('.pinned-card input[type="range"]').evaluate(el => {
+    el.value = 72;
+    el.dispatchEvent(new Event('input'));
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.pinned-card').length === 0, null, { timeout: 2000 });
+  assert.equal(await page.locator('#toast-text').textContent(), 'Window is no longer pinned.');
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -220,6 +288,7 @@ async function check(page, { label, width }, theme) {
     for (const theme of ['dark', 'light']) {
       for (const config of windows) await check(page, config, theme);
     }
+    await checkAnimatedUnpinAndStaleSync(browser, mock);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
