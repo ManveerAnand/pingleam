@@ -402,6 +402,16 @@ impl<W: Windows, J: Journal> Board<W, J> {
         Ok(())
     }
 
+    pub fn save_hotkeys(&mut self, hotkeys: Hotkeys) -> Result<()> {
+        let next = Settings {
+            hotkeys,
+            ..self.settings.clone()
+        };
+        self.journal.save_settings(&next)?;
+        self.settings = next;
+        Ok(())
+    }
+
     fn save_remembered(&mut self, next: Vec<RememberRule>) -> Result<()> {
         if self.settings.remembered == next {
             return Ok(());

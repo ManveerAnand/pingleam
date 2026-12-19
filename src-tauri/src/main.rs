@@ -43,7 +43,11 @@ fn main() {
             shell::pin_foreground,
             shell::set_peek,
             shell::product_name,
-            shell::get_hotkeys,
+            shell::shortcuts::get_hotkeys,
+            shell::shortcuts::set_hotkey,
+            shell::shortcuts::reset_hotkeys,
+            shell::shortcuts::pause_hotkeys,
+            shell::shortcuts::resume_hotkeys,
             #[cfg(not(feature = "store"))]
             shell::updates::card::update_action,
             shell::hide_flyout,
@@ -61,6 +65,16 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, event| {
+            if w.label() == "main"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::Focused(false)
+                        | tauri::WindowEvent::CloseRequested { .. }
+                        | tauri::WindowEvent::Destroyed
+                )
+            {
+                shell::shortcuts::cancel_recorder(w.app_handle());
+            }
             if w.label() == "main"
                 && matches!(
                     event,

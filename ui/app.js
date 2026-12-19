@@ -186,6 +186,9 @@
   function formatKey(raw) {
     if (!raw || typeof raw !== 'string') return '';
     return raw
+      .replace(/\bcontrol\b/gi, 'Ctrl')
+      .replace(/\bsuper\b/gi, 'Win')
+      .replace(/\b(?:Key|Digit)([A-Z0-9])\b/g, '$1')
       .replace(/\bArrowUp\b/g, '↑')
       .replace(/\bArrowDown\b/g, '↓')
       .replace(/\bArrowLeft\b/g, '←')
@@ -218,9 +221,9 @@
       picker: formatKey(raw.picker || ''),
       pin: formatKey(raw.pin || ''),
       unpin: formatKey(raw.unpin || ''),
-      opacityUp: formatKey(raw.opacityUp || raw.increase || ''),
-      opacityDown: formatKey(raw.opacityDown || raw.decrease || ''),
-      clickThrough: formatKey(raw.clickThrough || raw.toggle || ''),
+      increase: formatKey(raw.opacityUp || raw.increase || ''),
+      decrease: formatKey(raw.opacityDown || raw.decrease || ''),
+      toggle: formatKey(raw.clickThrough || raw.toggle || ''),
       unpinAll: formatKey(raw.unpinAll || ''),
       peek: formatKey(raw.peek || '')
     };
@@ -228,7 +231,7 @@
 
   function applyHotkeysToChrome() {
     const hk = state.hotkeys;
-    const pickKey = hk ? (hk.picker || hk.pin) : '';
+    const pickKey = hk ? hk.picker : '';
     const unpinAllKey = hk ? hk.unpinAll : '';
     const peekKey = hk ? hk.peek : '';
 
@@ -247,7 +250,8 @@
     }
     els.hint.textContent = hk && hk.pin ? `or press ${hk.pin.replaceAll('+', ' ')} on any window` : '';
 
-    if (state.showingOnboarding) {
+    els.hint.hidden = state.rows.length > 0 || !els.hint.textContent;
+    if (state.showingOnboarding && state.onboardingStep !== 4) {
       renderOnboardingStep(state.onboardingStep);
     }
 
@@ -257,9 +261,9 @@
 
   function getCardTooltipLabels(title, clickThrough) {
     const hk = state.hotkeys;
-    const toggleKey = hk ? hk.clickThrough : '';
+    const toggleKey = hk ? hk.toggle : '';
     const unpinKey = hk ? hk.unpin : '';
-    const opacityKeys = hk ? formatKeyPair(hk.opacityUp, hk.opacityDown) : '';
+    const opacityKeys = hk ? formatKeyPair(hk.increase, hk.decrease) : '';
 
     const ghostBase = clickThrough ? 'Click-through on' : 'Click-through';
     const ghostTip = toggleKey ? `${ghostBase} · ${toggleKey}` : ghostBase;
@@ -960,7 +964,7 @@
   // but never grows past its content, even in a previously taller window.
   let lastHeight = 0;
   function fitPanel() {
-    const panel = state.showingOnboarding ? els.viewOnboarding : isFlyout ? els.viewFlyout : els.viewBoard;
+    const panel = !shortcutsView.hidden ? shortcutsView : state.showingOnboarding ? els.viewOnboarding : isFlyout ? els.viewFlyout : els.viewBoard;
     let content = 0;
     for (const child of panel.children) {
       if (child.hidden) continue;
@@ -1023,25 +1027,202 @@
     window.addEventListener('blur', hideTooltip);
   }
 
+  const shortcutsView = document.getElementById('view-shortcuts');
+  const shortcutsButton = document.getElementById('board-shortcuts-btn');
+  const editor = document.getElementById('shortcut-editor');
+  const shortcutRows = document.getElementById('shortcut-rows');
+  const help = document.getElementById('shortcut-help');
+  const changeButton = document.getElementById('ob-change');
+  const icon = d => createSvg(16, 16, '0 0 24 24', [{ tag: 'path', attrs: { d } }]);
+  const shortcuts = [
+    ['picker', 'Pick a window', () => icon('M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0')],
+    ['pin', 'Pin in front', () => icon('M8 3h8m-7 0-1 8-3 3v1h14v-1l-3-3-1-8m-3 12v6')],
+    ['unpin', 'Unpin', makeUnpinIcon],
+    ['increase', 'Opacity up', () => icon('M12 20V4m-7 7 7-7 7 7')],
+    ['decrease', 'Opacity down', () => icon('M12 4v16m-7-7 7 7 7-7')],
+    ['toggle', 'Click-through', makeGhostIcon],
+    ['peek', 'Peek (hold)', () => icon('M2 12Q12-3 22 12 12 27 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0')],
+    ['unpinAll', 'Unpin all', () => icon('M3 7V3h14M3 10h10v10H3ZM6 13l4 4m0-4-4 4M18 7h3v10h-3')]
+  ];
+  const defaultHelp = 'Choose a shortcut to change it';
+  let recording = null;
+  let saving = false;
+  let defaults;
+
+  function feedback(text, error = false) {
+    help.textContent = text;
+    help.classList.toggle('error', error);
+    fitPanel();
+  }
+
+  function showKeys() {
+    for (const keys of shortcutRows.querySelectorAll('.shortcut-keys')) {
+      const { action, label } = keys.dataset;
+      const value = state.hotkeys?.[action] || '';
+      const listening = keys === recording;
+      if (keys.tagName === 'BUTTON') {
+        keys.setAttribute('aria-pressed', String(listening));
+        keys.setAttribute('aria-label', `${label} shortcut, ${listening ? 'Press keys…' : value.replaceAll('+', ' ') || 'None'}`);
+      }
+      keys.textContent = listening ? 'Press keys…' : value ? '' : 'None';
+      if (!listening && value) {
+        for (const part of value.split('+')) {
+          const cap = document.createElement('kbd');
+          cap.textContent = part;
+          if (keys.childElementCount) keys.append(' ');
+          keys.append(cap);
+        }
+      }
+    }
+  }
+
+  function stopRecording() {
+    if (!recording) return;
+    recording = null;
+    invokeCommand('resume_hotkeys');
+    showKeys();
+    feedback(defaultHelp);
+  }
+
+  async function startRecording(button) {
+    if (saving || recording === button) return;
+    stopRecording();
+    recording = button;
+    showKeys();
+    feedback(button.dataset.action === 'unpinAll' ? 'Ctrl, Alt or Win + key · Esc cancels' : 'Ctrl, Alt or Win + key · Del clears · Esc cancels');
+    try {
+      await tauriInvoke('pause_hotkeys');
+    } catch (err) {
+      if (recording !== button) return;
+      stopRecording();
+      feedback(errorMessage(err), true);
+    }
+  }
+
+  async function saveShortcut(action, accelerator) {
+    if (saving) return;
+    saving = true;
+    stopRecording();
+    try {
+      const raw = action ? await tauriInvoke('set_hotkey', { action, accelerator })
+                         : await tauriInvoke('reset_hotkeys');
+      updateHotkeys(raw);
+      const label = shortcuts.find(([id]) => id === action)?.[1];
+      feedback(action ? `${label} · ${state.hotkeys[action] || 'None'}` : 'Shortcuts reset');
+    } catch (err) {
+      feedback(errorMessage(err), true);
+    } finally {
+      saving = false;
+    }
+  }
+
+  function recordKey(e) {
+    if (!recording) return;
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      stopRecording();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat || ['Control', 'Alt', 'AltGraph', 'Shift', 'Meta'].includes(e.key)) return;
+    if (e.key === 'Escape') return stopRecording();
+    const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win'].filter(Boolean);
+    const clear = !mods.length && (e.key === 'Backspace' || e.key === 'Delete');
+    const key = e.code.replace(/^(Key|Digit)([A-Z0-9])$/, '$2');
+    saveShortcut(recording.dataset.action, clear ? null : [...mods, key].join('+'));
+  }
+
+  function buildEditor(editable) {
+    stopRecording();
+    shortcutRows.replaceChildren();
+    document.getElementById('shortcut-tools').hidden = !editable;
+    for (const [action, label, makeIcon] of shortcuts) {
+      const row = document.createElement('div');
+      row.className = 'shortcut-row';
+      const name = document.createElement('span');
+      name.className = 'shortcut-label';
+      name.append(makeIcon(), label);
+      const keys = document.createElement(editable ? 'button' : 'span');
+      keys.className = 'shortcut-keys';
+      keys.dataset.action = action;
+      keys.dataset.label = label;
+      row.append(name, keys);
+      if (editable) {
+        keys.setAttribute('aria-describedby', help.id);
+        keys.addEventListener('click', () => startRecording(keys));
+        keys.addEventListener('blur', stopRecording);
+        const reset = document.createElement('button');
+        reset.className = 'icon-btn shortcut-reset';
+        reset.dataset.tooltip = `Reset ${label}`;
+        reset.setAttribute('aria-label', reset.dataset.tooltip);
+        reset.append(icon('M4 4v6h6M4 10a8 8 0 1 1 1 7'));
+        reset.addEventListener('click', () => {
+          if (defaults?.[action]) saveShortcut(action, defaults[action]);
+        });
+        row.append(reset);
+      }
+      shortcutRows.append(row);
+    }
+    showKeys();
+    feedback(defaultHelp);
+  }
+
+  function openSettings() {
+    els.viewBoard.hidden = true;
+    shortcutsView.hidden = false;
+    shortcutsView.append(editor);
+    editor.hidden = false;
+    buildEditor(true);
+    shortcutRows.querySelector('button').focus();
+  }
+
+  function closeSettings() {
+    stopRecording();
+    shortcutsView.hidden = true;
+    els.viewBoard.hidden = false;
+    fitPanel();
+    shortcutsButton.focus();
+  }
+
+  function updateHotkeys(raw) {
+    defaults = raw?.defaults;
+    state.hotkeys = normalizeHotkeys(raw);
+    applyHotkeysToChrome();
+    showKeys();
+    positionTooltip();
+    fitPanel();
+  }
+
   /* ------------------------------------------------------------------------
-     First-Run 3-Step Onboarding (Main View Only, Shown Once)
+     First-Run Onboarding (Main View Only, Shown Once)
      ------------------------------------------------------------------------ */
   const ONBOARDING_TITLES = {
     1: 'Pick any window',
     2: 'Fade & click through',
-    3: 'Unpin anytime'
+    3: 'Unpin anytime',
+    4: 'Shortcuts'
   };
 
   function renderOnboardingStep(step) {
-    const clamped = Math.max(1, Math.min(3, Number(step) || 1));
+    const clamped = Math.max(1, Math.min(4, Number(step) || 1));
     state.onboardingStep = clamped;
     els.obStage.setAttribute('data-step', String(clamped));
-    els.obStepPill.textContent = `${clamped} / 3`;
+    els.obStepPill.textContent = `${clamped} / 4`;
     els.obTitle.textContent = ONBOARDING_TITLES[clamped];
-    els.obNext.textContent = clamped === 3 ? 'Start' : 'Next';
+    stopRecording();
+    const preview = clamped === 4;
+    els.obStage.hidden = preview;
+    els.obHint.hidden = preview;
+    changeButton.hidden = !preview;
+    els.obNext.textContent = preview ? 'Keep these' : 'Next';
+    editor.hidden = !preview;
+    if (preview) {
+      els.obNext.parentElement.before(editor);
+      buildEditor(false);
+    }
 
     const hk = state.hotkeys;
-    const shortcuts = hk && [hk.picker, formatKeyPair(hk.opacityUp, hk.opacityDown), hk.unpinAll];
+    const shortcuts = hk && [hk.picker, formatKeyPair(hk.increase, hk.decrease), hk.unpinAll];
     els.obHint.textContent = shortcuts?.[clamped - 1]?.replaceAll('+', ' ') || '';
     els.obDots.forEach(dot => {
       dot.setAttribute('aria-current', Number(dot.dataset.step) === clamped ? 'step' : 'false');
@@ -1050,6 +1231,7 @@
   }
 
   function finishOnboarding() {
+    stopRecording();
     storageSet(STORAGE_ONBOARDING, '1');
     state.showingOnboarding = false;
     els.viewOnboarding.hidden = true;
@@ -1131,6 +1313,18 @@
      Event Wiring & Initialization
      ------------------------------------------------------------------------ */
   function bindEvents() {
+    shortcutsButton.addEventListener('click', openSettings);
+    document.getElementById('shortcuts-back').addEventListener('click', closeSettings);
+    document.getElementById('reset-all').addEventListener('click', () => saveShortcut());
+    changeButton.addEventListener('click', () => {
+      changeButton.hidden = true;
+      els.obNext.textContent = 'Done';
+      buildEditor(true);
+      shortcutRows.querySelector('button').focus();
+    });
+    window.addEventListener('keydown', recordKey, true);
+    window.addEventListener('blur', stopRecording);
+    window.addEventListener('pagehide', stopRecording);
     els.boardThemeBtn.addEventListener('click', toggleTheme);
     els.boardHideBtn.addEventListener('click', hideMainWindow);
     els.boardPickBtn.addEventListener('click', startPicker);
@@ -1146,7 +1340,7 @@
 
     els.obSkip.addEventListener('click', finishOnboarding);
     els.obNext.addEventListener('click', () => {
-      if (state.onboardingStep < 3) {
+      if (state.onboardingStep < 4) {
         renderOnboardingStep(state.onboardingStep + 1);
       } else {
         finishOnboarding();
@@ -1162,7 +1356,7 @@
       if (state.showingOnboarding) {
         if (e.key === 'ArrowRight') {
           e.preventDefault();
-          renderOnboardingStep(Math.min(3, state.onboardingStep + 1));
+          renderOnboardingStep(Math.min(4, state.onboardingStep + 1));
         } else if (e.key === 'ArrowLeft') {
           e.preventDefault();
           renderOnboardingStep(Math.max(1, state.onboardingStep - 1));
@@ -1175,7 +1369,9 @@
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (isFlyout) {
+        if (!shortcutsView.hidden) {
+          closeSettings();
+        } else if (isFlyout) {
           invokeCommand('hide_flyout', undefined, { silent: true });
         } else {
           hideMainWindow();
@@ -1209,7 +1405,21 @@
     let loading = true;
     let latestRows;
     let latestRemembered;
+    let latestHotkeys;
     if (tauriListen) {
+      try {
+        await tauriListen('hotkeys-changed', event => {
+          if (loading) latestHotkeys = event.payload;
+          else updateHotkeys(event.payload);
+        });
+        await tauriListen('shortcut-recorded', event => {
+          if (recording) saveShortcut(recording.dataset.action, event.payload);
+        });
+        await tauriListen('recorder-ended', stopRecording);
+      } catch {
+        // The command response also updates the editing window.
+      }
+
       try {
         await tauriListen('pins-changed', event => {
           // A slow startup snapshot must not turn a stopped host back on.
@@ -1266,8 +1476,7 @@
       document.title = name;
     }
 
-    state.hotkeys = normalizeHotkeys(hotkeysRaw);
-    applyHotkeysToChrome();
+    updateHotkeys(latestHotkeys ?? hotkeysRaw);
     loading = false;
     renderState(latestRows ?? rows ?? [], latestRemembered ?? remembered ?? []);
   }

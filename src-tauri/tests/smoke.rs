@@ -2,7 +2,7 @@
 //!
 //! Safety guarantees for `cargo test --locked --test smoke -- --ignored`:
 //! 1. Refuses to run (prints a clear SKIPPED message) if any existing PinGleam process
-//!    (`pingleam.exe` or the debug binary), its single-instance mutex, or any of its 7
+//!    (`pingleam.exe` or the debug binary), its single-instance mutex, or any of its 8
 //!    default global hotkeys is already active. Never kills or messages an existing instance.
 //! 2. Runs the app under test and its fixture windows on a private, never-shown Win32
 //!    desktop (`CreateDesktopW` + `STARTUPINFOW.lpDesktop` + `SetThreadDesktop`). Never
@@ -654,7 +654,13 @@ fn clean_directory(dir: PathBuf) {
     for name in ["ready", "quit", "settings.json", "restore.json"] {
         fs::remove_file(dir.join(name)).unwrap();
     }
-    for optional in ["foreground", "off-record", "off-record-result", "peek-hold"] {
+    for optional in [
+        "foreground",
+        "off-record",
+        "off-record-result",
+        "peek-hold",
+        "hotkey-result",
+    ] {
         let _ = fs::remove_file(dir.join(optional));
     }
     let legacy = dir.join("legacy");
@@ -859,6 +865,43 @@ fn hidden_desktop_recovery_and_hotkeys() {
             app.try_exit_code().is_none(),
             "app stayed healthy after hidden-desktop WM_HOTKEY"
         );
+        // Reserve the candidate in our fixture thread to force a real conflict.
+        // The original key must still work. Then release, retry and prove both
+        // the old WM_HOTKEY dispatch and the old OS registration are gone.
+        let rebind = || {
+            let result = dir_for_thread.join("hotkey-result");
+            let _ = fs::remove_file(&result);
+            fs::write(dir_for_thread.join("set-hotkey"), "Ctrl+Alt+Shift+F9").unwrap();
+            let mut response = String::new();
+            wait("shortcut command", || {
+                response = fs::read_to_string(&result).unwrap_or_default();
+                !response.is_empty()
+            });
+            response
+        };
+        let mods = MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
+        fs::write(dir_for_thread.join("foreground"), (h1.0 as usize).to_string()).unwrap();
+        unsafe { RegisterHotKey(None, 0x5047, mods, VK_F9.0.into()).unwrap() };
+        assert_eq!(rebind(), "In use by another app");
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+P", VK_P);
+        wait("original shortcut after conflict", || style(h1) & WS_EX_TOPMOST.0 != 0);
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+Backspace", VK_BACK);
+        wait("unpin all after conflict", || style(h1) == orig1);
+        unsafe { UnregisterHotKey(None, 0x5047).unwrap() };
+        assert_eq!(rebind(), "ok");
+        let settings: serde_json::Value = serde_json::from_slice(
+            &fs::read(dir_for_thread.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(settings["hotkeys"]["pin"], "Ctrl+Alt+Shift+F9");
+        unsafe {
+            RegisterHotKey(None, 0x5047, mods, VK_P.0.into()).unwrap();
+            UnregisterHotKey(None, 0x5047).unwrap();
+            assert!(RegisterHotKey(None, 0x5047, mods, VK_F9.0.into()).is_err());
+        }
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+P", VK_P);
+        for _ in 0..30 { pump(); }
+        assert_eq!(style(h1), orig1);
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+F9", VK_F9);
+        wait("new shortcut after rebind", || style(h1) & WS_EX_TOPMOST.0 != 0);
         app.stop();
         println!(
             "hidden desktop isolation, crash+legacy recovery ({through1:#010x} -> {orig1:#010x}, {pinned2:#010x} -> {orig2:#010x}), WM_HOTKEY, clean exit"

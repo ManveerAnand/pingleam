@@ -131,7 +131,9 @@ Updates: the installer version asks GitHub whether a newer version exists when i
 
 ## Hotkeys
 
-Hold `Ctrl + Alt + Shift` and press:
+Choose your shortcuts during setup or change them in **Settings > Shortcuts** using the keyboard icon on the board. Select a shortcut and press a new combination with Ctrl, Alt or Win. Esc cancels. Backspace or Delete clears any shortcut except **Unpin all**.
+
+By default, hold `Ctrl + Alt + Shift` and press the key below.
 
 | Key | Action |
 |---|---|

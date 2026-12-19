@@ -1428,3 +1428,43 @@ shows the enabled bookmark. The Off-record comparisons use matching presenter ta
 recording or local browser share output. A remote meeting remains unverified.
 
 **Next** — Preview the carousel and artwork in Partner Center before submission. No upload or push.
+
+## Editable shortcuts · 2026-12-19
+
+The keyboard icon on the board opens **Settings > Shortcuts**. The fourth onboarding step previews
+all eight bindings. **Change** uses the same recorder inline. Existing users keep their
+`pingleam.onboardingDone` flag. See [dark and light screenshots](ui/shots/shortcuts/).
+
+- `shell/shortcuts.rs` handles `set_hotkey(action, accelerator)`, `reset_hotkeys`, `pause_hotkeys`
+  and `resume_hotkeys` in both builds. `get_hotkeys` keeps its old names and adds `defaults` using
+  settings field names. A null accelerator saves an empty string in the existing settings schema.
+  Unpin all must be present and registers first. Duplicate checks use parsed shortcuts.
+- Changes reserve new combinations before committing through the board and atomic settings store.
+  Failed registration or persistence releases staged keys and retains the prior map. The board and
+  flyout listen for `hotkeys-changed`. The native tray menu has no accelerator labels.
+- During recording, already registered combinations stay reserved and their presses go to the
+  recorder. Focus loss, close, a hidden board or a 60-second timeout resumes normal dispatch.
+  Escape cancels and unmodified Delete or Backspace clears an optional shortcut.
+
+**Verified** on Windows with Rust 1.95
+
+- `cargo fmt --check` and `cargo clippy --locked --all-targets -- -D warnings` passed, including
+  Clippy with `--features store`. `cargo test --locked` passed 73 tests by default and 67 with
+  `--features store`, with 8 ignored in each configuration.
+- The default-build hidden-desktop recovery/hotkeys smoke forced a real Ctrl+Alt+Shift+F9 conflict,
+  verified the error and original Pin binding, then checked persistence, OS registration ownership,
+  and old/new `WM_HOTKEY` dispatch after retry. Hidden tray, Peek and Remember smoke tests also passed.
+  The private desktop logged a tray icon removal warning on exit.
+- All five `ui/tests/*.cjs` suites passed with headless Playwright, including zero axe violations
+  in the new suite, keyboard recording, cancellation, errors, reset, live flyout hints, forced colors,
+  reduced motion and 150% text. Remember and update-card ran from temporary UI copies to isolate their
+  screenshot outputs. The site FAQ matches all 11 JSON-LD questions. The inline CSP hash still matches,
+  and site CSS/JS are unchanged at v5.
+
+**Separate baseline failure** — The ignored child-process `hidden_desktop_off_record_resize_and_minimize`
+smoke returned a 237×39 host after source restore instead of 640×420. This repeated in isolation and
+on an unchanged archive of 742a9f9 at the same assertion. The in-process mirror test passed.
+Investigate the child-process restore path separately.
+
+**Still unverified** — Physical key delivery and focus changes in a visible WebView2 board, and
+installed MSIX behavior. No visible desktop or owner browser interaction during this work.

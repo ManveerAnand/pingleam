@@ -71,17 +71,23 @@
 
   let rememberedRules = [];
 
-  const hotkeys = {
+  const defaults = {
     pin: 'Ctrl+Alt+Shift+P',
     unpin: 'Ctrl+Alt+Shift+U',
-    opacityUp: 'Ctrl+Alt+Shift+ArrowUp',
-    opacityDown: 'Ctrl+Alt+Shift+ArrowDown',
-    clickThrough: 'Ctrl+Alt+Shift+T',
+    increase: 'Ctrl+Alt+Shift+ArrowUp',
+    decrease: 'Ctrl+Alt+Shift+ArrowDown',
+    toggle: 'Ctrl+Alt+Shift+T',
     unpinAll: 'Ctrl+Alt+Shift+Backspace',
     picker: 'Ctrl+Alt+Shift+W',
     peek: 'Ctrl+Alt+Shift+Space'
   };
 
+  let hotkeys = { ...defaults };
+  const snapshot = () => ({
+    pin: hotkeys.pin, unpin: hotkeys.unpin, opacityUp: hotkeys.increase,
+    opacityDown: hotkeys.decrease, clickThrough: hotkeys.toggle,
+    unpinAll: hotkeys.unpinAll, picker: hotkeys.picker, peek: hotkeys.peek, defaults
+  });
   const listeners = new Map();
   const callLog = [];
 
@@ -155,7 +161,25 @@
           case 'product_name':
             return 'PinGleam';
           case 'get_hotkeys':
-            return { ...hotkeys };
+            return snapshot();
+          case 'pause_hotkeys':
+          case 'resume_hotkeys':
+            return;
+          case 'set_hotkey': {
+            const { action, accelerator } = args;
+            if (!accelerator && action === 'unpinAll') throw Error('Unpin all needs a shortcut');
+            if (accelerator && !/^(Ctrl|Alt|Win)\+/.test(accelerator)) throw Error('Add Ctrl, Alt or Win');
+            if (accelerator && Object.entries(hotkeys).some(([id, key]) => id !== action && accelerator === key)) {
+              throw Error('Already used by another shortcut');
+            }
+            hotkeys[action] = accelerator || '';
+            emit('hotkeys-changed', snapshot());
+            return snapshot();
+          }
+          case 'reset_hotkeys':
+            hotkeys = { ...defaults };
+            emit('hotkeys-changed', snapshot());
+            return snapshot();
           case 'list_pinned':
             return cloneRows();
           case 'list_remembered':

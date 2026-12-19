@@ -295,6 +295,66 @@ h2, #ob-title {
 }
 .ob-dot[aria-current="step"]::before { background: var(--ink); width: 16px; }
 
+/* One set of rows moves between the board and the last onboarding step. */
+#view-shortcuts header { padding-left: calc(var(--pad) - 7px); gap: 8px; }
+#shortcut-editor { padding-inline: var(--pad); text-align: left; }
+.onboarding #shortcut-editor { margin-block: 10px 4px; }
+.onboarding footer { flex-wrap: wrap; }
+#ob-change { margin-left: auto; }
+.shortcut-row, #shortcut-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 43px;
+  font-size: .8125rem;
+  padding-block: 4px;
+}
+.shortcut-row + .shortcut-row, #shortcut-tools { border-top: 1px solid var(--divider); }
+.shortcut-label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.shortcut-label svg { color: var(--accent-ink); }
+.shortcut-keys {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 4px;
+  min-width: 45%;
+  font-size: .75rem;
+}
+.shortcut-keys kbd {
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.5;
+  min-width: 1.8em;
+  text-align: center;
+  padding: 0 5px 1px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--button);
+  box-shadow: 0 1px var(--line);
+  overflow-wrap: anywhere;
+}
+.shortcut-keys[aria-pressed="true"] {
+  color: var(--accent-ink);
+  outline: 2px solid currentColor;
+  justify-content: center;
+}
+.shortcut-reset { margin-right: -5px; }
+.shortcut-reset svg { width: 14px; height: 14px; }
+#shortcut-tools { min-height: 52px; justify-content: space-between; }
+#shortcut-help { color: var(--secondary); font-size: .75rem; }
+#shortcut-help.error { color: var(--rose); }
+#reset-all { flex-shrink: 0; margin-right: -6px; }
+@media (forced-colors: active) {
+  #shortcut-editor, #ob-step-pill { --secondary: CanvasText; --ink: CanvasText; --rose: CanvasText; }
+  .shortcut-keys kbd { color: inherit; background: transparent; border-color: currentColor; }
+  .shortcut-keys[aria-pressed="true"] { color: ButtonText; }
+  .shortcut-label svg { color: CanvasText; }
+  .shortcut-keys[aria-pressed="true"] { outline-color: Highlight; }
+}
+
 #toast, #tooltip {
   position: fixed;
   color: var(--ink);

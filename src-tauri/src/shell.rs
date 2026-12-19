@@ -19,7 +19,9 @@ use tauri::{
 };
 #[cfg(not(feature = "store"))]
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+pub mod shortcuts;
 
 #[cfg(feature = "store")]
 mod msix;
@@ -41,6 +43,7 @@ pub struct Session {
     watcher: Option<remember::Watcher>,
     previous: Option<Hwnd>,
     peek_generation: u64,
+    shortcuts: shortcuts::Shortcuts,
 }
 
 #[derive(Serialize, Clone)]
@@ -220,16 +223,6 @@ pub fn report_fatal(app: &AppHandle, e: &str) {
 #[tauri::command]
 pub fn product_name(app: AppHandle) -> String {
     app_name(&app).to_string()
-}
-
-#[tauri::command]
-pub fn get_hotkeys(app: AppHandle) -> serde_json::Value {
-    let keys = &lock(&app).board.settings.hotkeys;
-    serde_json::json!({
-        "pin": keys.pin, "unpin": keys.unpin, "opacityUp": keys.increase,
-        "opacityDown": keys.decrease, "clickThrough": keys.toggle,
-        "unpinAll": keys.unpin_all, "picker": keys.picker, "peek": keys.peek
-    })
 }
 
 #[tauri::command]
@@ -592,54 +585,6 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
     }
 }
 
-fn hotkeys(app: &AppHandle, settings: &Settings) -> Result<()> {
-    let keys = &settings.hotkeys;
-    // Reserve the escape hatch first. Do not enable pinning without it.
-    for (key, action_name) in [
-        (&keys.unpin_all, "all"),
-        (&keys.pin, "hotpin"),
-        (&keys.unpin, "unpin"),
-        (&keys.increase, "up"),
-        (&keys.decrease, "down"),
-        (&keys.toggle, "toggle"),
-        (&keys.picker, "pick"),
-    ] {
-        app.global_shortcut()
-            .on_shortcut(key.as_str(), move |app, _, event| {
-                if event.state == ShortcutState::Pressed
-                    && let Err(e) = action(app, action_name, None)
-                {
-                    warn(app, &e);
-                }
-            })
-            .map_err(|e| format!("Cannot register {key}. Check settings.json. {e}"))?;
-    }
-    let peek_key = keys.peek.as_str();
-    let peek_vk = peek_key
-        .parse::<tauri_plugin_global_shortcut::Shortcut>()
-        .ok()
-        .and_then(|s| win::code_to_vk(s.key));
-    app.global_shortcut()
-        .on_shortcut(peek_key, move |app, _, event| match event.state {
-            ShortcutState::Pressed => {
-                if let Err(e) = start_peek_mode(app, peek_vk) {
-                    warn(app, &e);
-                }
-            }
-            ShortcutState::Released => {
-                #[cfg(debug_assertions)]
-                if win::smoke_peek_hold() {
-                    return;
-                }
-                if let Err(e) = end_peek_mode(app, None) {
-                    warn(app, &e);
-                }
-            }
-        })
-        .map_err(|e| format!("Cannot register {peek_key}. Check settings.json. {e}"))?;
-    Ok(())
-}
-
 fn tray_icon() -> tauri::Result<Image<'static>> {
     use windows::{
         Win32::UI::{
@@ -714,7 +659,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     let (move_wake, moved) = std::sync::mpsc::sync_channel(1);
     board.move_wake = Some(move_wake.clone());
     let (watcher, watch_rx) = remember::Watcher::start(Some(move_wake))?;
-    let settings = board.settings.clone();
+    let shortcuts = shortcuts::install(app, &board.settings.hotkeys)?;
     app.manage(Mutex::new(Session {
         board,
         icons: HashMap::new(),
@@ -722,6 +667,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         watcher: Some(watcher),
         previous: None,
         peek_generation: 0,
+        shortcuts,
     }));
     let name = app_name(app);
     // WebView2 pumps messages while building the second window. Initialize Session
@@ -766,7 +712,6 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         })
         .build(app)
         .map_err(|e| e.to_string())?;
-    hotkeys(app, &settings)?;
     #[cfg(feature = "store")]
     msix::load_startup_task(app);
     #[cfg(not(feature = "store"))]
@@ -777,6 +722,12 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     let flyout = app
         .get_webview_window("flyout")
         .ok_or("Missing tray flyout")?;
+    let main_id = app
+        .get_webview_window("main")
+        .ok_or("Missing board")?
+        .hwnd()
+        .map_err(|e| e.to_string())?
+        .0 as usize;
     let flyout_id = flyout.hwnd().map_err(|e| e.to_string())?.0 as usize;
     win::flyout_escape(&flyout).map_err(|e| e.to_string())?;
     let app = app.clone();
@@ -812,6 +763,19 @@ pub fn setup(app: &AppHandle) -> Result<()> {
             updates::check(&app, false);
             // WebView2 can miss a blur when focus moves directly between native
             // controls. Recheck against the foreground HWND on the existing tick.
+            shortcuts::check_recorder(&app, main_id);
+            #[cfg(debug_assertions)]
+            if smoke
+                && let Ok(cmd) = std::fs::read_to_string(directory.join("set-hotkey"))
+                && std::fs::remove_file(directory.join("set-hotkey")).is_ok()
+            {
+                let handle = app.clone();
+                let output = directory.join("hotkey-result");
+                let _ = app.run_on_main_thread(move || {
+                    let result = shortcuts::set_hotkey(handle, "pin".into(), Some(cmd));
+                    let _ = std::fs::write(output, result.err().unwrap_or_else(|| "ok".into()));
+                });
+            }
             if win::visible(flyout_id) && win::foreground() != flyout_id {
                 let _ = flyout.hide();
             }
