@@ -27,7 +27,11 @@ use windows::Win32::{
 pub struct Picker(Mutex<Option<mpsc::Sender<Action>>>);
 
 pub fn active(app: &AppHandle) -> bool {
-    app.state::<Picker>().0.lock().unwrap().is_some()
+    app.state::<Picker>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some()
 }
 
 #[derive(Deserialize)]
@@ -50,7 +54,13 @@ enum Action {
 }
 
 pub fn cancel(app: &AppHandle) {
-    if let Some(tx) = app.state::<Picker>().0.lock().unwrap().as_ref() {
+    if let Some(tx) = app
+        .state::<Picker>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+    {
         let _ = tx.send(Action::Cancel);
     }
 }
@@ -58,7 +68,12 @@ pub fn cancel(app: &AppHandle) {
 #[tauri::command]
 pub fn finish_picker(window: WebviewWindow, click: Option<Click>) {
     if window.label().starts_with("picker-")
-        && let Some(tx) = window.state::<Picker>().0.lock().unwrap().as_ref()
+        && let Some(tx) = window
+            .state::<Picker>()
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
     {
         let _ = tx.send(match click {
             Some(p) => Action::Select(window.label().to_owned(), p),
@@ -79,7 +94,13 @@ pub fn picker_key(window: WebviewWindow, action: String) {
         "cancel" => Action::Cancel,
         _ => return,
     };
-    if let Some(tx) = window.state::<Picker>().0.lock().unwrap().as_ref() {
+    if let Some(tx) = window
+        .state::<Picker>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+    {
         let _ = tx.send(parsed);
     }
 }
@@ -90,7 +111,7 @@ pub fn start_picker(app: AppHandle) -> Result<()> {
     let (tx, rx) = mpsc::channel();
     {
         let picker = app.state::<Picker>();
-        let mut active = picker.0.lock().unwrap();
+        let mut active = picker.0.lock().unwrap_or_else(|e| e.into_inner());
         if active.is_some() {
             return Ok(());
         }
@@ -105,7 +126,10 @@ pub fn start_picker(app: AppHandle) -> Result<()> {
         for overlay in overlays {
             let _ = overlay.window.destroy();
         }
-        *app.state::<Picker>().0.lock().unwrap() = None;
+        *app.state::<Picker>()
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
         #[cfg(not(feature = "store"))]
         shell::updates::card::resume(&app);
         match result {
@@ -316,6 +340,7 @@ fn run(
             }
         })
         .build()?;
+        crate::diagnostics::watch_webview(&window);
         let handle = window.hwnd()?;
         win::corners(handle, false);
         overlays.push(Overlay {
@@ -502,44 +527,50 @@ struct Hit<'a> {
 }
 
 unsafe extern "system" fn visit(h: HWND, param: LPARAM) -> windows::core::BOOL {
-    // EnumWindows invokes this callback synchronously while hit_test owns Hit.
-    let hit = unsafe { &mut *(param.0 as *mut Hit<'_>) };
-    if hit.overlays.iter().any(|o| o.handle == h)
-        || unsafe {
-            !IsWindowVisible(h).as_bool()
-                || IsIconic(h).as_bool()
-                || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0
-        }
-    {
-        return TRUE;
-    }
-    let mut area = RECT::default();
-    let p = hit.point;
-    if unsafe { GetWindowRect(h, &mut area) }.is_err()
-        || !(area.left..area.right).contains(&p.x)
-        || !(area.top..area.bottom).contains(&p.y)
-    {
-        return TRUE;
-    }
-    let mut cloaked = 0u32;
-    unsafe {
-        let _ = DwmGetWindowAttribute(
-            h,
-            DWMWA_CLOAKED,
-            (&raw mut cloaked).cast(),
-            size_of::<u32>() as u32,
-        );
-    }
-    if cloaked != 0 {
-        return TRUE;
-    }
-    let id = h.0 as usize;
-    if win::targetable(id) {
-        hit.result = frame(h).map(|r| (id, r));
-    }
-    // Stop even on a rejected surface. Picking through the board or taskbar
-    // would pin a window the user cannot see under their pointer.
-    FALSE
+    crate::diagnostics::callback(
+        "picker-hit-test",
+        || FALSE,
+        || {
+            // EnumWindows invokes this callback synchronously while hit_test owns Hit.
+            let hit = unsafe { &mut *(param.0 as *mut Hit<'_>) };
+            if hit.overlays.iter().any(|o| o.handle == h)
+                || unsafe {
+                    !IsWindowVisible(h).as_bool()
+                        || IsIconic(h).as_bool()
+                        || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0
+                }
+            {
+                return TRUE;
+            }
+            let mut area = RECT::default();
+            let p = hit.point;
+            if unsafe { GetWindowRect(h, &mut area) }.is_err()
+                || !(area.left..area.right).contains(&p.x)
+                || !(area.top..area.bottom).contains(&p.y)
+            {
+                return TRUE;
+            }
+            let mut cloaked = 0u32;
+            unsafe {
+                let _ = DwmGetWindowAttribute(
+                    h,
+                    DWMWA_CLOAKED,
+                    (&raw mut cloaked).cast(),
+                    size_of::<u32>() as u32,
+                );
+            }
+            if cloaked != 0 {
+                return TRUE;
+            }
+            let id = h.0 as usize;
+            if win::targetable(id) {
+                hit.result = frame(h).map(|r| (id, r));
+            }
+            // Stop even on a rejected surface. Picking through the board or taskbar
+            // would pin a window the user cannot see under their pointer.
+            FALSE
+        },
+    )
 }
 
 fn enumerate_candidates(overlays: &[Overlay]) -> Vec<(Hwnd, RECT)> {
@@ -549,37 +580,43 @@ fn enumerate_candidates(overlays: &[Overlay]) -> Vec<(Hwnd, RECT)> {
     }
 
     unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> windows::core::BOOL {
-        let state = unsafe { &mut *(param.0 as *mut Collector<'_>) };
-        if state.overlays.iter().any(|o| o.handle == h)
-            || unsafe {
-                !IsWindowVisible(h).as_bool()
-                    || IsIconic(h).as_bool()
-                    || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0
-            }
-        {
-            return TRUE;
-        }
-        let mut cloaked = 0u32;
-        unsafe {
-            let _ = DwmGetWindowAttribute(
-                h,
-                DWMWA_CLOAKED,
-                (&raw mut cloaked).cast(),
-                size_of::<u32>() as u32,
-            );
-        }
-        if cloaked != 0 {
-            return TRUE;
-        }
-        let id = h.0 as usize;
-        if win::targetable(id)
-            && let Some(rect) = frame(h)
-            && rect.right > rect.left
-            && rect.bottom > rect.top
-        {
-            state.results.push((id, rect));
-        }
-        TRUE
+        crate::diagnostics::callback(
+            "picker-enumerate",
+            || FALSE,
+            || {
+                let state = unsafe { &mut *(param.0 as *mut Collector<'_>) };
+                if state.overlays.iter().any(|o| o.handle == h)
+                    || unsafe {
+                        !IsWindowVisible(h).as_bool()
+                            || IsIconic(h).as_bool()
+                            || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0
+                    }
+                {
+                    return TRUE;
+                }
+                let mut cloaked = 0u32;
+                unsafe {
+                    let _ = DwmGetWindowAttribute(
+                        h,
+                        DWMWA_CLOAKED,
+                        (&raw mut cloaked).cast(),
+                        size_of::<u32>() as u32,
+                    );
+                }
+                if cloaked != 0 {
+                    return TRUE;
+                }
+                let id = h.0 as usize;
+                if win::targetable(id)
+                    && let Some(rect) = frame(h)
+                    && rect.right > rect.left
+                    && rect.bottom > rect.top
+                {
+                    state.results.push((id, rect));
+                }
+                TRUE
+            },
+        )
     }
 
     let mut collector = Collector {

@@ -165,11 +165,17 @@ pub fn probe_window(id: Hwnd) -> Option<WindowCandidate> {
 
 pub fn enumerate_top_level() -> Vec<Hwnd> {
     unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> windows::core::BOOL {
-        let out = unsafe { &mut *(param.0 as *mut Vec<Hwnd>) };
-        if unsafe { IsWindowVisible(h).as_bool() } {
-            out.push(h.0 as usize);
-        }
-        TRUE
+        crate::diagnostics::callback(
+            "remember-enumerate",
+            || FALSE,
+            || {
+                let out = unsafe { &mut *(param.0 as *mut Vec<Hwnd>) };
+                if unsafe { IsWindowVisible(h).as_bool() } {
+                    out.push(h.0 as usize);
+                }
+                TRUE
+            },
+        )
     }
     let mut handles = Vec::new();
     unsafe {
@@ -256,22 +262,30 @@ unsafe extern "system" fn win_event_proc(
     _event_thread: u32,
     _event_time: u32,
 ) {
-    if event != EVENT_OBJECT_SHOW
-        || id_object != OBJID_WINDOW.0
-        || id_child != CHILDID_SELF as i32
-        || hwnd.0.is_null()
-    {
-        return;
-    }
-    let id = hwnd.0 as usize;
-    HOOK_CHANNEL.with(|slot| {
-        if let Some(ch) = slot.borrow().as_ref() {
-            let _ = ch.tx.send(id);
-            if let Some(wake) = &ch.wake {
-                let _ = wake.try_send(());
+    crate::diagnostics::callback(
+        "remember-win-event",
+        || (),
+        || {
+            if event != EVENT_OBJECT_SHOW
+                || id_object != OBJID_WINDOW.0
+                || id_child != CHILDID_SELF as i32
+                || hwnd.0.is_null()
+            {
+                return;
             }
-        }
-    });
+            let id = hwnd.0 as usize;
+            HOOK_CHANNEL.with(|slot| {
+                if let Ok(channel) = slot.try_borrow()
+                    && let Some(ch) = channel.as_ref()
+                {
+                    let _ = ch.tx.send(id);
+                    if let Some(wake) = &ch.wake {
+                        let _ = wake.try_send(());
+                    }
+                }
+            });
+        },
+    );
 }
 
 pub struct Watcher {
@@ -325,7 +339,15 @@ impl Watcher {
                 let tid = unsafe { GetCurrentThreadId() };
                 let _ = ready_tx.send(Ok(tid));
                 unsafe {
-                    while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    loop {
+                        let status = GetMessageW(&mut msg, None, 0, 0).0;
+                        if status <= 0 {
+                            crate::diagnostics::record(
+                                "remember-message-loop-ended",
+                                &format!("status={status}"),
+                            );
+                            break;
+                        }
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
                     }

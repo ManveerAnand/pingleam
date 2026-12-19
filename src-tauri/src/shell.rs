@@ -214,6 +214,7 @@ fn is_smoke_mode() -> bool {
 }
 
 pub fn report_fatal(app: &AppHandle, e: &str) {
+    crate::diagnostics::fatal(e);
     eprintln!("{e}");
     if !is_smoke_mode() {
         win::message(app_name(app), e);
@@ -506,6 +507,9 @@ fn raise_open_panels(app: &AppHandle) {
 fn change(app: &AppHandle, f: impl FnOnce(&mut Pins) -> Result<()>) -> Result<()> {
     let (result, peek_ended) = {
         let mut session = lock(app);
+        if crate::diagnostics::is_closing() {
+            return Ok(());
+        }
         let was_peeking = session.board.is_peeking();
         let result = f(&mut session.board);
         let peek_ended = was_peeking && !session.board.is_peeking();
@@ -573,7 +577,7 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
             Ok(())
         }
         "quit" => {
-            app.exit(0);
+            request_exit(app, "tray-quit", 0);
             Ok(())
         }
         "all" => change(app, Board::unpin_all),
@@ -703,6 +707,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
             .map_err(|e| e.to_string())?;
         win::corners(window.hwnd().map_err(|e| e.to_string())?, true);
         crate::panel::watch_settings(&window).map_err(|e| e.to_string())?;
+        crate::diagnostics::watch_webview(&window);
     }
     #[cfg(not(feature = "store"))]
     updates::setup(app);
@@ -713,27 +718,39 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         .menu(&initial)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                rect,
-                position,
-                ..
-            } = event
-                && let Err(e) = show_flyout(tray.app_handle(), rect, position)
-            {
-                warn(tray.app_handle(), &e.to_string());
-            }
+            crate::diagnostics::callback(
+                "tray-event",
+                || (),
+                || {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        rect,
+                        position,
+                        ..
+                    } = event
+                        && let Err(e) = show_flyout(tray.app_handle(), rect, position)
+                    {
+                        warn(tray.app_handle(), &e.to_string());
+                    }
+                },
+            )
         })
         .on_menu_event(|app, event| {
-            let raw = event.id.as_ref();
-            let (name, id) = raw
-                .split_once(':')
-                .map(|(name, id)| (name, id.parse().ok()))
-                .unwrap_or((raw, None));
-            if let Err(e) = action(app, name, id) {
-                warn(app, &e);
-            }
+            crate::diagnostics::callback(
+                "menu-event",
+                || (),
+                || {
+                    let raw = event.id.as_ref();
+                    let (name, id) = raw
+                        .split_once(':')
+                        .map(|(name, id)| (name, id.parse().ok()))
+                        .unwrap_or((raw, None));
+                    if let Err(e) = action(app, name, id) {
+                        warn(app, &e);
+                    }
+                },
+            )
         })
         .build(app)
         .map_err(|e| e.to_string())?;
@@ -769,7 +786,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
                 break;
             }
             if smoke && directory.join("quit").exists() {
-                app.exit(0);
+                request_exit(&app, "smoke-quit", 0);
                 break;
             }
             let now = Instant::now();
@@ -924,13 +941,111 @@ fn try_auto_pin(app: &AppHandle, tracker: &mut remember::Tracker, hwnd: Hwnd) {
     }
 }
 
+pub fn request_exit(app: &AppHandle, reason: &'static str, code: i32) {
+    crate::diagnostics::expect_exit(reason);
+    crate::diagnostics::begin_shutdown();
+    // AppHandle::exit itself calls process::exit if its event proxy is gone.
+    // Restore before requesting it, rather than depending solely on RunEvent.
+    restore_on_exit(app);
+    app.exit(code);
+}
+
 pub fn exit(app: &AppHandle) {
+    restore_on_exit(app);
     let _ = app.global_shortcut().unregister_all();
     if app.try_state::<State>().is_some() {
         let watcher = lock(app).watcher.take();
         drop(watcher);
+    }
+}
+
+/// Restore synchronously before Tao's WM_ENDSESSION calls process::exit.
+/// Do not join threads or show dialogs while Windows is ending the session.
+pub fn restore_on_exit(app: &AppHandle) {
+    crate::diagnostics::begin_shutdown();
+    if app.try_state::<State>().is_some() {
+        crate::diagnostics::record("restore-begin", "exit");
         if let Err(e) = lock(app).board.unpin_all() {
-            report_fatal(app, &e);
+            crate::diagnostics::fatal(&e);
+            crate::diagnostics::record("restore-incomplete", "journal retained for next launch");
+        } else {
+            crate::diagnostics::record("restore-complete", "journal drained");
         }
     }
+}
+
+pub fn session_end(app: &AppHandle) {
+    crate::diagnostics::begin_shutdown();
+    // Windows may deliver this inside a Win32 call made with Session locked.
+    // Waiting for that same lock here would deadlock. Stop new mutations now,
+    // restore immediately when possible and queue the normal cleanup otherwise.
+    if let Some(state) = app.try_state::<State>() {
+        let result = try_session_restore(&state, |session| session.board.unpin_all());
+        match result {
+            Some(Ok(())) => {
+                crate::diagnostics::record("session-restore-complete", "journal drained")
+            }
+            Some(Err(_)) => crate::diagnostics::record(
+                "session-restore-incomplete",
+                "journal retained; retry on exit",
+            ),
+            None => crate::diagnostics::record(
+                "session-restore-deferred",
+                "reentrant or busy; retry on exit",
+            ),
+        }
+    }
+    crate::diagnostics::expect_exit("WM_ENDSESSION");
+    // Unlike normal requests, this can be reentrant: the nonblocking attempt
+    // above must not be followed by a blocking lock before queuing the exit.
+    app.exit(0);
+}
+
+fn try_session_restore<T>(
+    state: &Mutex<T>,
+    restore: impl FnOnce(&mut T) -> Result<()>,
+) -> Option<Result<()>> {
+    use std::sync::TryLockError;
+    match state.try_lock() {
+        Ok(mut state) => Some(restore(&mut state)),
+        Err(TryLockError::Poisoned(error)) => Some(restore(&mut error.into_inner())),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+#[test]
+fn session_shutdown_defers_reentrant_lock_and_retries_after_release() {
+    let pins = Mutex::new(2);
+    let active_operation = pins.lock().unwrap();
+    assert!(try_session_restore(&pins, |_| panic!("must not enter a locked session")).is_none());
+    drop(active_operation);
+    assert_eq!(
+        try_session_restore(&pins, |pins| {
+            *pins = 0;
+            Ok(())
+        }),
+        Some(Ok(()))
+    );
+    assert_eq!(*pins.lock().unwrap(), 0);
+}
+
+#[test]
+fn session_shutdown_retains_restore_errors_and_recovers_poison() {
+    let pins = Mutex::new(2);
+    let _ = std::panic::catch_unwind(|| {
+        let _guard = pins.lock().unwrap();
+        panic!("fixture");
+    });
+    assert_eq!(
+        try_session_restore(&pins, |_| Err("restore failed".into())),
+        Some(Err("restore failed".into()))
+    );
+    assert_eq!(
+        try_session_restore(&pins, |pins| {
+            assert_eq!(*pins, 2);
+            *pins = 0;
+            Ok(())
+        }),
+        Some(Ok(()))
+    );
 }

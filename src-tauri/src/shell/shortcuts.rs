@@ -84,6 +84,10 @@ fn bindings(keys: &Hotkeys) -> Result<Bindings> {
 }
 
 fn dispatch(app: &AppHandle, key: &Shortcut, event: ShortcutEvent) {
+    crate::diagnostics::callback("global-shortcut", || (), || dispatch_inner(app, key, event));
+}
+
+fn dispatch_inner(app: &AppHandle, key: &Shortcut, event: ShortcutEvent) {
     let (name, recording) = {
         let session = lock(app);
         let Some(&(_, name)) = session.shortcuts.active.iter().find(|(k, _)| k == key) else {

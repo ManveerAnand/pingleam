@@ -300,13 +300,20 @@ pub(super) fn offer(app: &AppHandle, update: Update) -> bool {
             return;
         };
         let _ = panel::watch_settings(&window);
+        crate::diagnostics::watch_webview(&window);
     });
     true
 }
 
 pub(super) fn tray_label(app: &AppHandle) -> String {
     app.try_state::<Offer>()
-        .map(|offer| offer.state.lock().unwrap().tray_label())
+        .map(|offer| {
+            offer
+                .state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .tray_label()
+        })
         .unwrap_or_else(|| "Update and restart".into())
 }
 
@@ -314,7 +321,11 @@ pub(super) fn append_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::R
     let Some(offer) = app.try_state::<Offer>() else {
         return Ok(());
     };
-    let card = offer.state.lock().unwrap().clone();
+    let card = offer
+        .state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     menu.append(&MenuItem::with_id(
         app,
         "update",
@@ -400,13 +411,17 @@ pub(crate) fn resume(app: &AppHandle) {
         let Some(offer) = app.try_state::<Offer>() else {
             return;
         };
-        let card = offer.state.lock().unwrap().clone();
+        let card = offer
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         if !card.should_show(picker::active(app)) {
             return;
         }
         let _ = window.emit("update-state", &card);
         if show(&window).unwrap_or(false) {
-            let mut state = offer.state.lock().unwrap();
+            let mut state = offer.state.lock().unwrap_or_else(|e| e.into_inner());
             state.pending = false;
             state.visible = true;
             drop(state);
@@ -422,7 +437,7 @@ pub(crate) fn suspend(app: &AppHandle) {
         let Some(offer) = app.try_state::<Offer>() else {
             return;
         };
-        let mut card = offer.state.lock().unwrap();
+        let mut card = offer.state.lock().unwrap_or_else(|e| e.into_inner());
         card.pending |= card.visible && card.busy();
         card.visible = false;
         drop(card);
@@ -438,10 +453,16 @@ pub async fn update_action(window: WebviewWindow, command: String) -> Option<Car
     let app = window.app_handle();
     let offer = app.try_state::<Offer>()?;
     match command.as_str() {
-        "init" => Some(offer.state.lock().unwrap().clone()),
+        "init" => Some(
+            offer
+                .state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+        ),
         "loaded" => {
             let card = {
-                let mut state = offer.state.lock().unwrap();
+                let mut state = offer.state.lock().unwrap_or_else(|e| e.into_inner());
                 state.loaded = true;
                 state.clone()
             };
@@ -450,7 +471,13 @@ pub async fn update_action(window: WebviewWindow, command: String) -> Option<Car
         }
         "install" | "later" => {
             action(app, command == "install");
-            Some(offer.state.lock().unwrap().clone())
+            Some(
+                offer
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
+            )
         }
         _ => None,
     }
@@ -460,7 +487,7 @@ pub(crate) fn action(app: &AppHandle, install: bool) {
     let Some(offer) = app.try_state::<Offer>() else {
         return;
     };
-    let mut card = offer.state.lock().unwrap();
+    let mut card = offer.state.lock().unwrap_or_else(|e| e.into_inner());
     if card.busy() {
         return;
     }
@@ -487,7 +514,7 @@ pub(crate) fn action(app: &AppHandle, install: bool) {
     tauri::async_runtime::spawn(async move {
         let offer = app.state::<Offer>();
         let set = |phase: Phase| {
-            let mut card = offer.state.lock().unwrap();
+            let mut card = offer.state.lock().unwrap_or_else(|e| e.into_inner());
             if card.phase == phase && phase != (Phase::Downloading { percent: Some(0) }) {
                 return;
             }
@@ -524,16 +551,28 @@ pub(crate) fn action(app: &AppHandle, install: bool) {
                     // before handing off to the installer; never install over an unrestored pin.
                     let restored = {
                         let mut session = lock(&handle);
+                        crate::diagnostics::begin_shutdown();
                         session.board.unpin_all()
                     };
                     refresh(&handle);
                     if restored.is_err() {
+                        crate::diagnostics::cancel_exit();
                         return "Couldn’t restore pinned windows.";
                     }
                     // Successful Windows installation launches NSIS (/UPDATE /R) and exits the process.
-                    if update.install(bytes).is_err() {
-                        return "Couldn’t install the update.";
-                    }
+                    crate::diagnostics::record(
+                        "update-install-handoff",
+                        "pins restored; invoking installer",
+                    );
+                    crate::diagnostics::expect_exit("update-install");
+                    // The successful Windows path never returns. Block repinning
+                    // until it exits; if installation fails, resume normal use.
+                    let _ = update.install(bytes);
+                    crate::diagnostics::cancel_exit();
+                    crate::diagnostics::record(
+                        "update-install-failed",
+                        "installer returned unexpectedly",
+                    );
                     "Couldn’t install the update."
                 })
                 .await

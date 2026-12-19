@@ -119,7 +119,7 @@ pub(super) fn setup(app: &AppHandle) {
 
 pub(super) fn append_item(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
     if let Some(schedule) = app.try_state::<Scheduler>() {
-        let status = schedule.lock().unwrap().status;
+        let status = schedule.lock().unwrap_or_else(|e| e.into_inner()).status;
         if status == Status::Ready {
             return card::append_items(app, menu);
         }
@@ -142,7 +142,11 @@ fn display(app: &AppHandle) {
         let Some(tray) = handle.tray_by_id("main") else {
             return;
         };
-        let status = handle.state::<Scheduler>().lock().unwrap().status;
+        let status = handle
+            .state::<Scheduler>()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .status;
         let name = app_name(&handle);
         let tooltip = match status {
             Status::Idle | Status::Background => name.to_string(),
@@ -159,7 +163,7 @@ pub(super) fn check(app: &AppHandle, manual: bool) {
     let Some(schedule) = app.try_state::<Scheduler>() else {
         return;
     };
-    let mut state = schedule.lock().unwrap();
+    let mut state = schedule.lock().unwrap_or_else(|e| e.into_inner());
     let previous = state.status;
     let start = state.begin(Instant::now(), manual);
     let changed = previous != state.status;
@@ -173,7 +177,7 @@ pub(super) fn check(app: &AppHandle, manual: bool) {
             let result = fetch(&handle).await;
             let now = Instant::now();
             let schedule = handle.state::<Scheduler>();
-            let mut state = schedule.lock().unwrap();
+            let mut state = schedule.lock().unwrap_or_else(|e| e.into_inner());
             state.finish(now, RandomState::new().hash_one(now), result);
             let visible = state.status != Status::Idle;
             drop(state);

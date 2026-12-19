@@ -3,6 +3,7 @@
 #[cfg(debug_assertions)]
 mod capture;
 mod core;
+mod diagnostics;
 mod icon;
 mod panel;
 mod picker;
@@ -13,11 +14,13 @@ mod win;
 
 fn main() {
     use tauri::Manager;
+    diagnostics::init();
     let builder = tauri::Builder::default()
         .manage(picker::Picker::default())
         .manage(panel::Panels::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            shell::show(app)
+            diagnostics::record("second-instance", "forwarded-to-running-instance");
+            diagnostics::callback("single-instance", || (), || shell::show(app));
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     #[cfg(not(feature = "store"))]
@@ -26,7 +29,7 @@ fn main() {
             .app_name("PinGleam")
             .build(),
     );
-    builder
+    let application = builder
         .invoke_handler(tauri::generate_handler![
             panel::fit_panel,
             panel::set_material,
@@ -60,50 +63,93 @@ fn main() {
         .setup(|app| {
             if let Err(e) = shell::setup(app.handle()) {
                 shell::report_fatal(app.handle(), &e);
-                app.handle().exit(1);
+                shell::request_exit(app.handle(), "startup-failed", 1);
             }
             Ok(())
         })
         .on_window_event(|w, event| {
-            if w.label() == "main"
-                && matches!(
-                    event,
-                    tauri::WindowEvent::Focused(false)
-                        | tauri::WindowEvent::CloseRequested { .. }
-                        | tauri::WindowEvent::Destroyed
-                )
-            {
-                shell::shortcuts::cancel_recorder(w.app_handle());
-            }
-            if w.label() == "main"
-                && matches!(
-                    event,
-                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
-                )
-            {
-                let _ = panel::fit_board(w);
-            }
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                if w.label().starts_with("picker-") {
-                    picker::cancel(w.app_handle());
-                }
-                #[cfg(not(feature = "store"))]
-                if w.label() == "update" {
-                    shell::updates::card::action(w.app_handle(), false);
-                    return;
-                }
-                let _ = w.hide();
-            }
+            diagnostics::callback(
+                "window-event",
+                || (),
+                || {
+                    if matches!(event, tauri::WindowEvent::Destroyed) {
+                        diagnostics::record(
+                            "window-destroyed",
+                            w.label().split('-').next().unwrap_or("unknown"),
+                        );
+                    }
+                    if w.label() == "main"
+                        && matches!(
+                            event,
+                            tauri::WindowEvent::Focused(false)
+                                | tauri::WindowEvent::CloseRequested { .. }
+                                | tauri::WindowEvent::Destroyed
+                        )
+                    {
+                        shell::shortcuts::cancel_recorder(w.app_handle());
+                    }
+                    if w.label() == "main"
+                        && matches!(
+                            event,
+                            tauri::WindowEvent::Moved(_)
+                                | tauri::WindowEvent::ScaleFactorChanged { .. }
+                        )
+                    {
+                        let _ = panel::fit_board(w);
+                    }
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        if w.label().starts_with("picker-") {
+                            picker::cancel(w.app_handle());
+                        }
+                        #[cfg(not(feature = "store"))]
+                        if w.label() == "update" {
+                            shell::updates::card::action(w.app_handle(), false);
+                            return;
+                        }
+                        let _ = w.hide();
+                    }
+                },
+            )
         })
         .build(tauri::generate_context!())
-        .expect("Cannot start desktop app")
-        .run(|app, event| {
-            if matches!(
-                event,
-                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-            ) {
-                shell::exit(app)
-            }
-        });
+        .expect("Cannot start desktop app");
+    let handle = application.handle().clone();
+    let code = diagnostics::callback(
+        "main-event-loop",
+        || 1,
+        || {
+            application.run_return(|app, event| {
+                diagnostics::callback(
+                    "run-event",
+                    || (),
+                    || match event {
+                        tauri::RunEvent::ExitRequested {
+                            code: None, api, ..
+                        } => {
+                            diagnostics::record(
+                                "exit-prevented",
+                                "last-window-destroyed; tray remains active",
+                            );
+                            api.prevent_exit();
+                        }
+                        tauri::RunEvent::ExitRequested { code, .. } => {
+                            diagnostics::record("exit-requested", &format!("code={code:?}"));
+                            shell::exit(app);
+                        }
+                        tauri::RunEvent::Exit => {
+                            diagnostics::event_loop_exit();
+                            shell::exit(app);
+                        }
+                        _ => (),
+                    },
+                );
+            })
+        },
+    );
+    diagnostics::record("event-loop-returned", &format!("code={code}"));
+    // Also covers a main-thread unwind resumed by Tao or a return without Exit.
+    shell::restore_on_exit(&handle);
+    diagnostics::record("process-exit", &format!("code={code}"));
+    std::process::exit(code);
 }
