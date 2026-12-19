@@ -170,7 +170,7 @@ async function test(base) {
     const play = await page.evaluate(async () => {
       const v = document.querySelector('.shot-trailer video');
       v.scrollIntoView({ block: 'center' });
-      await new Promise(r => setTimeout(r, 2500)); // the page starts it on its own, muted
+      for (let i = 0; i < 40 && !(v.currentTime > 1); i++) await new Promise(r => setTimeout(r, 250)); // the page starts it on its own, muted; a 10 MB file needs time on a real network
       return { paused: v.paused, muted: v.muted, t: v.currentTime, w: v.videoWidth, h: v.videoHeight, src: v.currentSrc, dur: v.duration, err: v.error && v.error.code };
     });
     console.log(where, 'trailer', JSON.stringify(play));
