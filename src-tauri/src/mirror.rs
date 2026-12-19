@@ -136,18 +136,39 @@ fn bounds(h: HWND) -> Result<RECT> {
     Ok(r)
 }
 
-fn snapshot(h: HWND) -> Result<Placement> {
-    let _dpi = Physical::enter()?;
-    if unsafe { IsIconic(h).as_bool() || !IsWindowVisible(h).as_bool() } {
-        return Err("Restore the window before turning on Off-record.".into());
-    }
+fn window_placement(h: HWND) -> Result<WINDOWPLACEMENT> {
     let mut p = WINDOWPLACEMENT {
         length: size_of::<WINDOWPLACEMENT>() as u32,
         ..Default::default()
     };
     unsafe { GetWindowPlacement(h, &mut p) }.map_err(error)?;
+    Ok(p)
+}
+
+// For scaling only. Read the show state and normal dimensions together.
+// GetWindowRect can return the minimized caption between an IsIconic check
+// and a resize. Never use the workspace origin for parking or hit testing.
+fn source_frame(h: HWND) -> Result<Option<RECT>> {
+    let p = window_placement(h)?;
+    if p.showCmd == SW_SHOWMINIMIZED.0 as u32 {
+        return Ok(None);
+    }
+    if p.showCmd == SW_SHOWMAXIMIZED.0 as u32 {
+        let current = bounds(h)?;
+        return Ok((!unsafe { IsIconic(h) }.as_bool()).then_some(current));
+    }
+    Ok(Some(p.rcNormalPosition))
+}
+
+fn snapshot(h: HWND) -> Result<Placement> {
+    let _dpi = Physical::enter()?;
+    let screen = edges(bounds(h)?);
+    let p = window_placement(h)?;
+    if p.showCmd == SW_SHOWMINIMIZED.0 as u32 || !unsafe { IsWindowVisible(h) }.as_bool() {
+        return Err("Restore the window before turning on Off-record.".into());
+    }
     Ok(Placement {
-        screen: edges(bounds(h)?),
+        screen,
         normal: edges(p.rcNormalPosition),
         min: [p.ptMinPosition.x, p.ptMinPosition.y],
         max: [p.ptMaxPosition.x, p.ptMaxPosition.y],
@@ -327,11 +348,11 @@ fn park_with_size(h: HWND, target_size: (i32, i32)) -> Result<RECT> {
 
 fn park(h: HWND) -> Result<RECT> {
     let _dpi = Physical::enter()?;
-    let r = bounds(h)?;
+    let r = source_frame(h)?.ok_or("Restore the window before using Off-record.")?;
     park_with_size(h, rect_size(r))
 }
 
-fn resize_parked(h: HWND, target_size: (i32, i32), async_pos: bool) -> Result<RECT> {
+fn resize_parked(h: HWND, target_size: (i32, i32), async_pos: bool) -> Result<()> {
     let _dpi = Physical::enter()?;
     if unsafe { IsIconic(h) }.as_bool() {
         return Err("Source is minimized.".into());
@@ -353,11 +374,10 @@ fn resize_parked(h: HWND, target_size: (i32, i32), async_pos: bool) -> Result<RE
         }
         SetWindowPos(h, None, target.left, target.top, width, height, flags).map_err(error)?;
     }
-    let actual = bounds(h)?;
-    if !async_pos && (!outside(actual, d) || unsafe { IsIconic(h) }.as_bool()) {
-        return park_with_size(h, target_size);
+    if !async_pos && !unsafe { IsIconic(h) }.as_bool() && !outside(bounds(h)?, d) {
+        park_with_size(h, target_size)?;
     }
-    Ok(actual)
+    Ok(())
 }
 
 fn mapped_point(host: RECT, source: RECT, point: POINT) -> Option<POINT> {
@@ -610,7 +630,7 @@ impl HostState {
 
     fn sync_during_drag(&self, host: HWND) {
         let source = handle(self.tracking.source);
-        let (Ok(host_rect), Ok(source_rect)) = (bounds(host), bounds(source)) else {
+        let (Ok(host_rect), Ok(Some(source_rect))) = (bounds(host), source_frame(source)) else {
             return;
         };
         let anchor = self.anchor.get();
@@ -624,7 +644,7 @@ impl HostState {
             let _ = resize_parked(source, desired, true);
             self.last_drag_sync.set(Some(now));
         }
-        if let Ok(actual_source) = bounds(source) {
+        if let Ok(Some(actual_source)) = source_frame(source) {
             self.update_thumbnail_dest(anchor.thumbnail_size(actual_source));
         }
     }
@@ -753,8 +773,8 @@ unsafe extern "system" fn host_proc(host: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     SWP_NOACTIVATE | SWP_NOZORDER,
                 );
             }
-            if let (Ok(host_rect), Ok(source_rect)) =
-                (bounds(host), bounds(handle(state.tracking.source)))
+            if let (Ok(host_rect), Ok(Some(source_rect))) =
+                (bounds(host), source_frame(handle(state.tracking.source)))
             {
                 let mut anchor = state.anchor.get();
                 anchor.rebase_dpi(host_rect, source_rect);
@@ -789,7 +809,7 @@ unsafe extern "system" fn host_proc(host: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 if state.in_size_move.get() {
                     state.drag_resized.set(true);
                     state.sync_during_drag(host);
-                } else if let Ok(source_rect) = bounds(handle(state.tracking.source)) {
+                } else if let Ok(Some(source_rect)) = source_frame(handle(state.tracking.source)) {
                     let thumb = state.anchor.get().thumbnail_size(source_rect);
                     state.update_thumbnail_dest(thumb);
                 }
@@ -1164,7 +1184,7 @@ impl Host {
             }
             protected(self.hwnd)?;
 
-            if unsafe { IsIconic(source) }.as_bool() {
+            let Some(actual_source) = source_frame(source)? else {
                 self.state().minimize_requested.set(None);
                 if !self.state().hidden_for_minimize.get()
                     || unsafe { IsWindowVisible(self.hwnd) }.as_bool()
@@ -1172,7 +1192,7 @@ impl Host {
                     self.hide_for_minimize();
                 }
                 continue;
-            }
+            };
 
             if self.state().hidden_for_minimize.get() {
                 if let Some(since) = self.state().minimize_requested.get()
@@ -1190,15 +1210,18 @@ impl Host {
             }
 
             let actual_host = bounds(self.hwnd)?;
-            let mut actual_source = bounds(source)?;
             let mut anchor = self.state().anchor.get();
             let had_pending = self.state().pending_host_resize.replace(false);
 
             match anchor.reconcile(actual_host, actual_source, had_pending) {
                 SyncAction::ResizeSource { size } => {
-                    actual_source = match resize_parked(source, size, false) {
-                        Ok(settled) => settled,
-                        Err(_) => bounds(source)?,
+                    // SetWindowPos calls into the source thread, which may
+                    // clamp the size, refuse it or minimize before returning.
+                    // Keep the tracked host placement intact while iconic.
+                    let _ = resize_parked(source, size, false);
+                    let Some(actual_source) = source_frame(source)? else {
+                        self.hide_for_minimize();
+                        continue;
                     };
                     let thumb = anchor.thumbnail_size(actual_source);
                     let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();

@@ -932,6 +932,36 @@ fn board_target_matches_focused_mirror_host() {
 
 #[test]
 fn hidden_desktop_mirror_resize_maximize_and_minimize() {
+    exercise_hidden_mirror(false);
+}
+
+#[test]
+fn hidden_desktop_minimize_during_parked_resize_preserves_restore_bounds() {
+    exercise_hidden_mirror(true);
+}
+
+// Minimize the fixture before the mirror thread's synchronous SetWindowPos
+// returns. This exercises the race without relying on timing or user input.
+unsafe extern "system" fn minimize_on_resize(
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+    id: usize,
+    _: usize,
+) -> LRESULT {
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
+    let result = unsafe { DefSubclassProc(hwnd, msg, w, l) };
+    if msg == WM_WINDOWPOSCHANGED && bounds(hwnd).map(rect_size) == Ok((640, 420)) {
+        unsafe {
+            let _ = RemoveWindowSubclass(hwnd, Some(minimize_on_resize), id);
+            let _ = ShowWindow(hwnd, SW_MINIMIZE);
+        }
+    }
+    result
+}
+
+fn exercise_hidden_mirror(minimize_during_resize: bool) {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn CreateDesktopW(
@@ -1089,6 +1119,12 @@ fn hidden_desktop_mirror_resize_maximize_and_minimize() {
 
             // 2. Resize host -> source follows 1:1, stays off-screen, thumbnail is 1:1.
             let resized_rect = rect([150, 130, 790, 550]); // 640 x 420
+            if minimize_during_resize {
+                use windows::Win32::UI::Shell::SetWindowSubclass;
+                assert!(
+                    unsafe { SetWindowSubclass(src, Some(minimize_on_resize), 1, 0) }.as_bool()
+                );
+            }
             unsafe {
                 SetWindowPos(
                     host,
@@ -1100,6 +1136,32 @@ fn hidden_desktop_mirror_resize_maximize_and_minimize() {
                     SWP_NOZORDER | SWP_NOACTIVATE,
                 )
                 .unwrap();
+            }
+            if minimize_during_resize {
+                wait(
+                    "source minimized during resize and host hidden",
+                    || unsafe { IsIconic(src).as_bool() && !IsWindowVisible(host).as_bool() },
+                );
+                assert_eq!(tracking.latest().screen, edges(resized_rect));
+                board.prune().unwrap();
+                assert_eq!(
+                    board.pins()[0].placement.unwrap().screen,
+                    edges(resized_rect)
+                );
+                unsafe {
+                    let _ = ShowWindow(src, SW_RESTORE);
+                }
+                wait("host visible after interrupted resize", || unsafe {
+                    !IsIconic(src).as_bool() && IsWindowVisible(host).as_bool()
+                });
+                protected(host).unwrap();
+                assert_eq!(bounds(host).unwrap(), resized_rect);
+                assert_eq!(rect_size(bounds(src).unwrap()), (640, 420));
+                assert_eq!(tracking.thumbnail_rect(), [0, 0, 640, 420]);
+                board.set_off_record(id, false).unwrap();
+                assert_eq!(bounds(src).unwrap(), resized_rect);
+                board.unpin_all().unwrap();
+                return;
             }
             wait("source follows host resize 1:1", || {
                 bounds(src).ok().map(rect_size) == Some((640, 420))

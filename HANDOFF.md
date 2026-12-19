@@ -1468,3 +1468,32 @@ Investigate the child-process restore path separately.
 
 **Still unverified** — Physical key delivery and focus changes in a visible WebView2 board, and
 installed MSIX behavior. No visible desktop or owner browser interaction during this work.
+
+## Off-record restore during an in-flight resize · 2026-12-19
+
+**Product bug confirmed.** In the unchanged child-process smoke the source minimized before the
+mirror thread finished a synchronous resize. A temporary trace showed the resize error fallback
+reading a 237×39 caption from `GetWindowRect` with `IsIconic = true`. At that instant
+`GetWindowPlacement` still reported a 640×420 normal rectangle. PinGleam resized its visible host to
+237×39 and recorded that size in both fields of `restore.json`. On restore Windows initially supplied
+640×420, then the bad host target shrank the parked source to 237×56 after minimum-size clamping.
+This also broke exact restoration when disabling Off-record. The older in-process test waited for the
+thumbnail to finish updating before minimizing, which missed the race.
+
+**Fix** — `src-tauri/src/mirror.rs` now samples the source's show state and normal dimensions together
+for scaling. A minimized source has no live frame. The host rechecks after cross-thread resizing,
+hides on minimize, and keeps the last real host placement. Screen coordinates still drive parking
+and input. The child smoke was unchanged. A new in-process hidden-desktop regression minimizes its
+own fixture inside `WM_WINDOWPOSCHANGED`. It failed before the fix with 237×39 in tracking and now
+verifies the 640×420 checkpoint, protected host, thumbnail, parked source and restored real window.
+
+**Verified** — Format check and locked all-target Clippy with warnings denied passed in both builds.
+Locked tests passed 74 by default and 68 with Store, with eight ignored per build. All five hidden
+child smokes passed together with `cargo test --locked --test smoke -- --ignored --nocapture --test-threads=1`.
+The resize smoke passed three times after the fix. A prior full run hit WebView2 resource-in-use
+0x800700AA starting the Remember fixture. The serial rerun passed. Private desktops still logged
+the tray icon removal warning. All five headless UI suites passed including axe. Screenshot-writing
+suites used temporary UI copies.
+
+**Not exercised** — Visible keyboard/mouse interaction, live sharing, and installed Store behavior.
+The interactive smoke stayed opted out.
