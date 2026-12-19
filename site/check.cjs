@@ -86,9 +86,9 @@ async function test(base) {
           const where = `${pagePath} ${width} ${dark ? 'dark' : 'light'}${reduce ? ' reduced' : ''}`;
           const page = await newPage(browser, { width, height: width < 700 ? 780 : 900, dark, reduce });
           const problems = [];
-          page.on('console', m => { if (m.type() === 'error' && !(pagePath === '/nope' && /404/.test(m.text()))) problems.push('console: ' + m.text()); });
+          page.on('console', m => { if (m.type() === 'error' && !/cloudflareinsights/.test(m.text()) && !(pagePath === '/nope' && /404/.test(m.text()))) problems.push('console: ' + m.text()); });
           page.on('pageerror', e => problems.push('pageerror: ' + e.message));
-          page.on('requestfailed', r => { if (!(/\.mp4$/.test(r.url()) && /ABORTED/.test(r.failure()?.errorText))) problems.push('requestfailed: ' + r.url()); }); // the browser cancels range requests once enough video is buffered
+          page.on('requestfailed', r => { if (!/cloudflareinsights/.test(r.url()) && !(/\.mp4$/.test(r.url()) && /ABORTED/.test(r.failure()?.errorText))) problems.push('requestfailed: ' + r.url()); }); // the browser cancels range requests once enough video is buffered
           await page.addInitScript(() => {
             window.__cls = 0;
             new PerformanceObserver(list => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true });
@@ -198,9 +198,9 @@ async function mobile(base) {
       const context = await browser.newContext({ ...options, colorScheme: dark ? 'dark' : 'light' });
       const page = await context.newPage();
       const problems = [];
-      page.on('console', m => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
+      page.on('console', m => { if (m.type() === 'error' && !/cloudflareinsights/.test(m.text())) problems.push('console: ' + m.text()); });
       page.on('pageerror', e => problems.push('pageerror: ' + e.message));
-      page.on('requestfailed', r => { if (!(/\.mp4$/.test(r.url()) && /ABORTED/.test(r.failure()?.errorText))) problems.push('requestfailed: ' + r.url()); }); // the browser cancels range requests once enough video is buffered
+      page.on('requestfailed', r => { if (!/cloudflareinsights/.test(r.url()) && !(/\.mp4$/.test(r.url()) && /ABORTED/.test(r.failure()?.errorText))) problems.push('requestfailed: ' + r.url()); }); // the browser cancels range requests once enough video is buffered
       await page.addInitScript(() => {
         window.__cls = 0;
         new PerformanceObserver(list => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true });
@@ -215,10 +215,15 @@ async function mobile(base) {
       // Hero starts on its own.
       const hero = await page.evaluate(() => { const v = document.querySelector('.shot-hero video'); return { paused: v.paused, t: v.currentTime, muted: v.muted }; });
       if (hero.paused || !(hero.t > 0.5)) fail(where, 'hero not playing ' + JSON.stringify(hero));
+      // A quick flick past the trailer interrupts play(); that must not leave a play button behind.
+      await page.evaluate(async () => { const t = document.querySelector('.shot-trailer'); t.scrollIntoView({ behavior: 'instant', block: 'center' }); await new Promise(r => setTimeout(r, 60)); scrollTo({ top: 0, behavior: 'instant' }); });
+      await page.waitForTimeout(600);
+      if (await page.evaluate(() => [...document.querySelectorAll('.toggle')].some(t => !t.hidden))) fail(where, 'play button appeared after a quick scroll');
       // Walk down the page: every clip plays while in view, pauses after it leaves; sound stays off.
       for (const sel of ['.shot-trailer', '.shot-off']) {
         await page.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), sel);
-        await page.waitForTimeout(2500);
+        await page.waitForFunction(s => document.querySelector(s + ' video').currentTime > 0.5, sel, { timeout: 12000 }).catch(() => {});
+        await page.waitForTimeout(1200); // html scrolls smoothly
         const st = await page.evaluate(s => { const v = document.querySelector(s + ' video'); return { paused: v.paused, t: v.currentTime, muted: v.muted, src: v.currentSrc, w: v.videoWidth }; }, sel);
         if (st.paused || !(st.t > 0.5) || !st.muted) fail(where, sel + ' not autoplaying ' + JSON.stringify(st));
         if (sel === '.shot-trailer') {
@@ -276,7 +281,7 @@ async function mobile(base) {
         return { paused: v.paused, button: !b.hidden && r.width >= 44 && r.height >= 44 }; }, sel);
       if (!st.paused || !st.button) fail(where, sel + ' ' + JSON.stringify(st));
       await page.locator(sel + ' .toggle').tap();
-      await page.waitForTimeout(1500);
+      await page.waitForFunction(s => document.querySelector(s + ' video').currentTime > 0.3, sel, { timeout: 12000 }).catch(() => {});
       const after = await page.evaluate(s => { const v = document.querySelector(s + ' video'); return { paused: v.paused, t: v.currentTime }; }, sel);
       if (after.paused || !(after.t > 0.3)) fail(where, sel + ' tap did not play ' + JSON.stringify(after));
     }

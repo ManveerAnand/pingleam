@@ -1658,3 +1658,23 @@ replacement, force-stop, push or merge. The owner's PID 38820/PinGleamTest was n
 Owner-controlled long-duration use, live WebView2 failure, actual session/logoff/Restart Manager
 and Explorer restart are next. A force-kill, native fail-fast, power loss or OS termination
 before deferred cleanup still relies on crash-restore at the next launch.
+
+## Site: phone-ready, autoplaying clips, trailer frame fixed · 2026-12-19
+
+Live at https://pingleam.manveer.live (Cloudflare Pages `pingleam`, `?v=8` on CSS/JS). Details in `site/README.md`.
+
+**What changed** (`site/index.html`, `site.css`, `demo.js`, `check.cjs`, privacy/404 version bumps)
+- **Trailer crop:** the cause was `.trailer { padding-top }` also matching `<video class="trailer">`, which pushed the video down 104 px inside an `overflow:hidden` 16:9 frame and cut off the captions. The rule is now `section.trailer`, the video has no class and fills its frame (`height:100%; object-fit:contain`).
+- **Autoplay:** hero, trailer and Off-record start muted when scrolled into view (IntersectionObserver) and pause when they leave. No native controls, no visible play button. Trailer has one sound toggle (top right, never starts with sound, re-muted when it leaves view). Reduced motion: no autostart, poster plus a play/pause button. The old play/pause toggle code stays only for that case and for refused autoplay. The HTML has `muted loop playsinline` but deliberately no `autoplay` attribute (it ignores reduced motion and fetched the 160 KB Off-record clip before it was seen).
+- **Phones get 720p:** the old `media="(max-width:720px)"` on `<source>` was not a reliable switch; the HTML names `trailer-720.mp4` and `demo.js` swaps to 1080p only when the frame is over 720 px wide. Trailer and Off-record download nothing until near view.
+- **Phone layout:** header is two rows on phones (brand and theme, then Try it / Off-record / Hotkeys / FAQ as four 44 px targets), nav tap targets and slider are at least 44 px, landscape phones get a side-by-side hero and clips sized to the screen height, hotkey labels align.
+- `check.cjs` has a `mobile` mode and the `test` mode now checks fonts, tab order, focus rings and video attributes.
+
+**Verified** (headless Chrome, touch emulation, not real devices): `check.cjs mobile` and `check.cjs test` pass against the local server (CSP from `_headers`), https://preview.pingleam.pages.dev and https://pingleam.manveer.live: no overflow, all tap targets 44 px or more, axe clean, trailer frame 16:9 and fully on screen, autoplay and pause on scroll, sound off by default, first view under 1.5 MB, reduced motion shows play buttons that work. Captures: `site/shots/v6/` (`before-` and `live-`, phones 360 to 430, 768, 844x390 landscape, 1440, light and dark; fold, trailer block, full page).
+
+**Not verified / for the owner**
+- Real iOS Safari and real phones (Chromium emulation only). Autoplay on iOS needs `muted` + `playsinline`, both in the HTML.
+- Cloudflare injects its Web Analytics beacon on the custom domain; the CSP blocks it, so every page logs one console error on production only. Turn off Web Analytics for pingleam.manveer.live in the Cloudflare dashboard (or allow it in the CSP and update the privacy page). The checks ignore it.
+- Static pages (privacy, 404) show an occasional CLS of 0.04 to 0.05 on live runs from the web-font swap; not reproducible locally.
+- buymeacoffee.com answers 403 to curl (bot protection); open it in a browser to confirm. The GitHub repo URLs already return 200.
+- An autoplaying loop longer than 5 s ideally has a pause control (WCAG 2.2.2); the owner asked for none. Reduced-motion users have one.

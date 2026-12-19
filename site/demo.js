@@ -127,7 +127,7 @@
       sound.classList.toggle('on', on);
     }
     function play() {
-      video.play().catch(() => { toggle.hidden = false; }); // autoplay refused (low-power mode): offer a tap
+      video.play().catch(e => { if (e.name === 'NotAllowedError') toggle.hidden = false; }); // autoplay refused (low-power mode): offer a tap; a play() cut short by scrolling away is not a refusal
     }
     function syncMotion() {
       toggle.hidden = !still.matches;
