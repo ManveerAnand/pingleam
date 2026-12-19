@@ -1409,3 +1409,22 @@ submissions were made.
 - winget: replaced the singleton/Freeware draft with a 3-file MIT manifest set in `packaging/winget/manifests/...`;
   `winget validate` passed. The InstallerSha256 is a zero placeholder until the v0.1.0 release asset is published.
 - Repo topics raised to the 20-topic maximum.
+
+## Microsoft Store showcase · 2026-12-19
+
+Added [ten showcase cards and three display images](packaging/msix/listing/showcase/).
+The [Store listing](brand/seo/microsoft-store.md#desktop-screenshots-in-upload-order) has the upload order,
+captions, sources, rebuild instructions and five original fallback frames. The HTML generator uses the site
+fonts and icon, FFmpeg and Playwright's headless Chromium. It needs no desktop interaction.
+
+**Verified** — Rendered with Node 22.23.5, Playwright 1.66.1 and FFmpeg 6.0. Reviewed all 13 at native size
+and 600 px wide. Checked dimensions, sRGB chunks, PNG checksums, file sizes (all under 2 MB), local links
+and the 200-character caption limit. JS syntax and the four headless UI suites passed using a temporary
+copy for screenshot outputs. `cargo test --locked` passed 69 tests with 8 ignored.
+
+**Sources and limits** — The slide and picker crops are recorded footage. The board and flyout use the
+current UI with sample data. Peek combines the opaque notes at 10% with a clean slide, and Remember
+shows the enabled bookmark. The Off-record comparisons use matching presenter takes and actual Windows
+recording or local browser share output. A remote meeting remains unverified.
+
+**Next** — Preview the carousel and artwork in Partner Center before submission. No upload or push.

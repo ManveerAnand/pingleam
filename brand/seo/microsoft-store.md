@@ -14,7 +14,7 @@ Keep your script in the notes app you already use. With PinGleam, you can pin th
 
 Presenting slides? Pick your speaker cues with the mouse or keyboard. Turn on click-through to advance a slide without moving the notes. Turn it off to edit them. You can also float a reference over a drawing or keep a running order above your stream controls.
 
-Off-record shows a live copy of your pinned window. Windows leaves this out of screen shares and recordings. Cameras and phones still see it. Capture tools that bypass Windows can still show it, so test your setup before presenting. Choose Touch to edit the original window. It appears in shares again while you edit.
+Off-record shows a live copy of your pinned window. Windows leaves it out of screen shares and recordings. Cameras and phones still see it. Capture tools that bypass Windows can still show it, so test your setup before presenting. Choose Touch to edit the original window. It appears in shares again while you edit.
 
 Need to see what is behind your notes for a second? Hold Ctrl+Alt+Shift+Space to Peek: every pin fades away and lets clicks through until you let go. Bookmark a pinned app and PinGleam remembers it, pinning it the same way the next time it opens.
 
@@ -38,7 +38,7 @@ window opacity
 Pin an open window using the picker or a keyboard shortcut
 Adjust each window’s opacity from 15% to 100%
 Click through notes to advance slides or press Record
-Use Off-record for a live copy excluded from supported Windows captures
+Use Off-record for a live copy. Windows leaves it out of screen shares and recordings.
 Bring the original window back to edit with Touch
 Hold a key to Peek behind every pin, then let go
 Remember an app and pin it automatically when it opens
@@ -47,6 +47,50 @@ Choose whether to start PinGleam when you sign in
 ```
 
 ## Desktop screenshots in upload order
+
+Upload the ten 1920 × 1080 sRGB PNGs in this order. Copy the second column into Partner Center.
+
+| Showcase PNG | Caption |
+| --- | --- |
+| [01-hero.png](../../packaging/msix/listing/showcase/01-hero.png) | Keep speaker notes in your own app and pin them over your slides. |
+| [02-picker.png](../../packaging/msix/listing/showcase/02-picker.png) | Press Ctrl+Alt+Shift+W, then click the highlighted window to pin it. |
+| [03-opacity.png](../../packaging/msix/listing/showcase/03-opacity.png) | Drag the opacity slider from 15% to 100% to balance your notes against the slide. |
+| [04-click-through.png](../../packaging/msix/listing/showcase/04-click-through.png) | Turn on click-through to advance a slide without moving your notes. |
+| [05-recording.png](../../packaging/msix/listing/showcase/05-recording.png) | Off-record shows a live copy of your notes. Windows leaves it out of screen shares and recordings. |
+| [06-meeting.png](../../packaging/msix/listing/showcase/06-meeting.png) | Compare your screen with the meeting view. Off-record shows a live copy of your notes. Windows leaves it out of screen shares and recordings. |
+| [07-peek.png](../../packaging/msix/listing/showcase/07-peek.png) | Hold Ctrl+Alt+Shift+Space to fade every pin and click through. Release the keys to restore each pin’s settings. |
+| [08-remember.png](../../packaging/msix/listing/showcase/08-remember.png) | Bookmark a pinned app. Its main window pins automatically with the same settings the next time it opens. |
+| [09-tray.png](../../packaging/msix/listing/showcase/09-tray.png) | Manage pinned windows from the tray flyout or the main board in light or dark mode. |
+| [10-unpin.png](../../packaging/msix/listing/showcase/10-unpin.png) | Press Ctrl+Alt+Shift+Backspace to unpin all windows. After a crash, reopen PinGleam to restore your windows. |
+
+### Display art
+
+- [Box art](../../packaging/msix/listing/showcase/box-art.png) · 2160 × 2160
+- [Poster](../../packaging/msix/listing/showcase/poster.png) · 1440 × 2160
+- [Optional hero art](../../packaging/msix/listing/showcase/hero-art.png) · 3840 × 2160, text-free
+
+### Sources and regeneration (internal)
+
+Cards 01–03 and 08 pair cropped footage with the current board. Card 04 pairs two frames
+from the same click-through clip. The rings on 04 and 08 mark the cursor and bookmark.
+Cards 05–06 use the two sides of their [recorded comparisons](../../media/README.md).
+The presenter view comes from a matching take with Off-record off. The outputs are a
+Windows recording and a local Chrome monitor-share stream. No remote call was made.
+
+Card 07 layers the opaque Notepad crop at 10% over the clear slide from the same hero
+clip, next to the active Peek button. Card 08 shows the saved bookmark state. Neither
+is a recording of the action. Cards 09–10 use the current flyout and board. All panels
+come from `ui/index.html` with sample data from `ui/dev-mock.js`. Keycaps are annotations.
+
+Run the [generator](../../packaging/msix/listing/showcase/build.mjs) from the repo root
+with Node 22+, FFmpeg and Playwright's headless Chromium installed.
+
+```powershell
+$env:NODE_PATH = "$env:TEMP/pg-uitest/node_modules"
+node packaging/msix/listing/showcase/build.mjs
+```
+
+### Fallback set of five direct frames
 
 Use the [five exported PNGs](../../packaging/msix/listing/) at 1440 × 794.
 Each is a frame from the named recording in `media/` and exceeds the
