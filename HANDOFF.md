@@ -1497,3 +1497,21 @@ suites used temporary UI copies.
 
 **Not exercised** — Visible keyboard/mouse interaction, live sharing, and installed Store behavior.
 The interactive smoke stayed opted out.
+
+### Local builds after the restore fix · 2026-12-19
+
+Built from the app sources in `465d866`. The intervening `03be034` only changed `.gitignore`.
+
+- **Store** — `powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging\msix\build.ps1`
+  produced `packaging/msix/out/store/PinGleam_0.1.0_x64.msixupload` at 08:03:46 IST, 5,124,890 bytes.
+  SHA-256 `bc153813fc89f2d8f3bd3d5535a0739016dbb26d4d995e288f8b35c2f9b355d0`.
+  Both ZIP integrity checks passed. The x64 manifest matches the real `ManveerAnand.PinGleam`
+  identity and publisher, version `1.1.0.0`. The packaged executable matches the Store build byte for
+  byte and passed the updater exclusion check.
+- **Desktop** — `cargo build --release --locked` in `src-tauri` with
+  `CARGO_TARGET_DIR=D:/cargo-target/pingleam-next` produced
+  `D:\cargo-target\pingleam-next\release\pingleam.exe`, 14,280,192 bytes.
+  Last write `2026-12-19T08:05:53.0002680+05:30`.
+  SHA-256 `945b5bb60bcd1cb9f7b215587c878a7f7f9394bb5827e1a3bc167c4af7c47f35`.
+
+Both artifacts were verified on disk. This build step did not install, launch, upload or submit either.
