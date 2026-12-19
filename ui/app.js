@@ -1183,6 +1183,11 @@
   }
 
   function openSettings() {
+    if (state.showingOnboarding) {
+      renderOnboardingStep(4);
+      changeButton.click();
+      return;
+    }
     els.viewBoard.hidden = true;
     shortcutsView.hidden = false;
     shortcutsView.append(editor);
@@ -1348,6 +1353,19 @@
     els.boardSupport.addEventListener('click', () => invokeCommand('open_support'));
     bindPeekButton(els.boardPeekBtn);
 
+    // Only the focused main window can record shortcuts. Both WebViews stay
+    // loaded, so send the destination before bringing the board forward.
+    const navigation = new BroadcastChannel('pingleam.navigation');
+    if (isFlyout) {
+      document.getElementById('flyout-shortcuts-btn').addEventListener('click', () => {
+        navigation.postMessage('shortcuts');
+        expandFromFlyout();
+      });
+    } else {
+      navigation.onmessage = event => {
+        if (event.data === 'shortcuts') openSettings();
+      };
+    }
     els.flyoutOpenBoard.addEventListener('click', expandFromFlyout);
     els.flyoutPickBtn.addEventListener('click', startPicker);
     els.flyoutUnpinAll.addEventListener('click', unpinAll);

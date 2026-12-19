@@ -16,6 +16,10 @@
       <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="cross" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="keyboard" viewBox="0 0 24 24">
+      <rect x="2" y="5" width="20" height="14" rx="3"/>
+      <path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M9 15h6"/>
+    </symbol>
     <symbol id="eye" viewBox="0 0 24 24">
       <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/>
       <circle cx="12" cy="12" r="2.8"/>
@@ -28,10 +32,7 @@
       <img src="icon.svg" alt="" aria-hidden="true" draggable="false" data-tauri-drag-region>
       <h1 id="board-count" aria-label="PinGleam" data-tauri-drag-region></h1>
       <button class="icon-btn" id="board-shortcuts-btn" data-tooltip-pos="below" data-tooltip="Shortcuts" aria-label="Settings · Shortcuts">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="2" y="5" width="20" height="14" rx="3"/>
-          <path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M9 15h6"/>
-        </svg>
+        <svg aria-hidden="true"><use href="#keyboard"/></svg>
       </button>
       <button class="icon-btn" id="board-theme-btn" data-tooltip-pos="below" aria-label="Switch theme">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
@@ -71,6 +72,9 @@
     <header data-tauri-drag-region>
       <img src="icon.svg" alt="" aria-hidden="true" draggable="false" data-tauri-drag-region>
       <h1 id="flyout-count-label" aria-label="PinGleam" data-tauri-drag-region></h1>
+      <button class="icon-btn" id="flyout-shortcuts-btn" type="button" data-tooltip-pos="below" data-tooltip="Shortcuts" aria-label="Shortcuts">
+        <svg aria-hidden="true"><use href="#keyboard"/></svg>
+      </button>
       <button class="icon-btn" id="flyout-open-board" data-tooltip="Open board" data-tooltip-pos="below" aria-label="Open main board">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
