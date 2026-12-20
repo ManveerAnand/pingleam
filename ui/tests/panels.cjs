@@ -182,7 +182,7 @@ async function checkRestartLiveControls(page, width) {
   const notepadCard = page.locator('.pinned-card').nth(1);
   const restartBtn = chromiumCard.locator('.restart-live-btn');
   assert.equal(await restartBtn.isVisible(), true);
-  assert.equal(await restartBtn.getAttribute('data-tooltip'), 'Restart live');
+  assert.match(await restartBtn.getAttribute('data-tooltip'), /^Copy won't update as you type\. Restarts /);
   assert.equal(await notepadCard.locator('.restart-live-btn').isVisible(), false);
 
   // Remembered Chromium Off-record row exposes "Open live" tooltip.

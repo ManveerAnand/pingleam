@@ -29,7 +29,7 @@ const axe = require('axe-core');
       await toggle.click();
       const confirm = card.locator('.live-confirm');
       await confirm.waitFor({ state: 'visible' });
-      assert.equal(await confirm.locator('span').textContent(), 'Restarts ChatGPT');
+      assert.equal(await confirm.locator('span').textContent(), 'Live typing restarts ChatGPT');
       assert.equal(await toggle.getAttribute('aria-checked'), 'true');
       assert.equal(await card.locator('.restart-live-btn').isVisible(), false);
       await page.addScriptTag({ content: axe.source });

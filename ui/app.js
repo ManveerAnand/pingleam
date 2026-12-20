@@ -410,9 +410,9 @@
     button.type = 'button';
     button.className = 'icon-btn restart-live-btn';
     button.hidden = true;
-    button.dataset.tooltip = 'Restart live';
+    button.dataset.tooltip = 'Make live';
     const label = document.createElement('span');
-    label.textContent = 'Restart live';
+    label.textContent = 'Make live';
     button.append(makeRestartIcon(), label);
     return button;
   }
@@ -581,7 +581,7 @@
     const liveCancelBtn = document.createElement('button');
     liveCancelBtn.type = 'button';
     liveCancelBtn.className = 'live-cancel-btn';
-    liveCancelBtn.textContent = 'Cancel';
+    liveCancelBtn.textContent = 'Not now';
     liveConfirm.append(liveConfirmLabel, liveConfirmBtn, liveCancelBtn);
     card.append(top, sliderRow, offRecordRow, liveConfirm, restartError);
 
@@ -767,10 +767,10 @@
     const needsConsent = row.liveConsentRequired === true && offRecord && !restarting;
     refs.liveConfirm.hidden = !needsConsent;
     const appName = row.liveAppName || title;
-    refs.liveConfirmLabel.textContent = `Restarts ${appName}`;
-    refs.liveConfirm.setAttribute('aria-label', `Restarts ${appName}`);
+    refs.liveConfirmLabel.textContent = `Live typing restarts ${appName}`;
+    refs.liveConfirm.setAttribute('aria-label', `Live typing restarts ${appName}`);
     refs.liveConfirmBtn.setAttribute('aria-label', `Restart ${appName}`);
-    refs.liveCancelBtn.setAttribute('aria-label', `Cancel restart of ${appName}`);
+    refs.liveCancelBtn.setAttribute('aria-label', `Not now, keep ${appName} running`);
     refs.restartError.textContent = row.restartError || '';
     refs.restartError.hidden = !row.restartError;
     const isBusy = restartState === 'closing' || restartState === 'relaunching' || restartState === 'recovering';
@@ -780,9 +780,9 @@
     refs.unpinBtn.disabled = false;
     if (isBusy) refs.restartBtn.setAttribute('aria-busy', 'true');
     else refs.restartBtn.removeAttribute('aria-busy');
-    refs.restartBtn.dataset.tooltip = isBusy ? 'Restarting…' : 'Restart live';
-    refs.restartBtn.lastChild.textContent = isBusy ? 'Restarting…' : 'Restart live';
-    refs.restartBtn.setAttribute('aria-label', isBusy ? `Restarting… ${title}` : `Restart live, ${title}`);
+    refs.restartBtn.dataset.tooltip = isBusy ? 'Restarting…' : `Copy won't update as you type. Restarts ${appName}`;
+    refs.restartBtn.lastChild.textContent = isBusy ? 'Restarting…' : 'Make live';
+    refs.restartBtn.setAttribute('aria-label', isBusy ? `Restarting… ${title}` : `Make live, restarts ${appName}`);
 
     const labels = getCardTooltipLabels(title, clickThrough);
     refs.ghostBtn.setAttribute('data-tooltip', labels.ghostTip);
