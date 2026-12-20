@@ -91,7 +91,7 @@ code. The updater logs its pre-install restoration/handoff separately because it
 successful installer invocation exits inside the updater plugin.
 
 No window title, application text, source-app file content, icon, command line,
-URL, full source path or saved window identity is written. Formatted/non-string
+URL, full source path or saved window identity is written. Restart lifecycle events include numeric process IDs and HWNDs for correlation, never titles or executable paths. Formatted/non-string
 panic payloads and arbitrary fatal-error text are redacted because they may contain
 personal data; literal panic messages, source locations and backtraces remain.
 Backtrace source paths are reduced to basenames. The normal error dialog still
@@ -146,3 +146,17 @@ References checked against the locked dependency source and current documentatio
 [Rust Windows stderr](https://doc.rust-lang.org/std/io/struct.Stderr.html),
 [Microsoft fast-fail](https://learn.microsoft.com/en-us/cpp/intrinsics/fastfail),
 [SetWindowSubclass thread restriction](https://learn.microsoft.com/en-us/windows/win32/api/commctrl/nf-commctrl-setwindowsubclass).
+
+
+## Restart live lifecycle (one-click revision)
+
+The existing local journal now records `restart-requested`, `restart-pin-released`,
+`restart-close-sent`, `restart-closed` or `restart-still-alive`/`restart-ended`,
+`restart-launch-route`, `restart-launched` (numeric PID), `restart-window-found`,
+and `restart-repinned`. Failures record `restart-error`; recovery records
+`restart-recovery-route`, `restart-recovery-launched` and `restart-recovered-window`,
+or `restart-recovery-error` when launching or finding its main window fails.
+Controlled exit recovery has `restart-exit-recovery-launched` / `restart-exit-recovery-error`.
+No restart records existed in the previous `f69d1ca` implementation: absence in
+an old log cannot distinguish confirmation wait from launch failure. In the reported
+run, the visible confirmation card identifies the intentional confirmation wait.

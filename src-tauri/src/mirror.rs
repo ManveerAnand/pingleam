@@ -184,14 +184,46 @@ fn is_source_hidden(visible: bool, iconic: bool) -> bool {
     !visible && !iconic
 }
 
-fn restore_show_cmd(was_visible: bool, maximized: bool) -> SHOW_WINDOW_CMD {
-    if !was_visible {
-        SW_HIDE
-    } else if maximized {
-        SW_SHOWMAXIMIZED
-    } else {
-        SW_SHOWNOACTIVATE
+// The only foreign-source SetWindowPlacement route is explicitly non-showing.
+fn hidden_placement(p: &Placement) -> WINDOWPLACEMENT {
+    WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        showCmd: SW_HIDE.0 as u32,
+        ptMinPosition: POINT {
+            x: p.min[0],
+            y: p.min[1],
+        },
+        ptMaxPosition: POINT {
+            x: p.max[0],
+            y: p.max[1],
+        },
+        rcNormalPosition: rect(p.normal),
+        ..Default::default()
     }
+}
+
+fn normal_screen_bounds(saved: &Original, p: &Placement) -> Result<RECT> {
+    let mut normal = rect(p.normal);
+    if saved.original_ex_style & WS_EX_TOOLWINDOW.0 == 0 {
+        // WINDOWPLACEMENT uses workspace coordinates; SetWindowPos needs screen
+        // coordinates. Use the saved maximized monitor to account for top/left appbars.
+        let screen = rect(p.screen);
+        let monitor = unsafe { MonitorFromRect(&screen, MONITOR_DEFAULTTONEAREST) };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+            return Err("Couldn't find the saved window monitor.".into());
+        }
+        let dx = info.rcWork.left - info.rcMonitor.left;
+        let dy = info.rcWork.top - info.rcMonitor.top;
+        normal.left += dx;
+        normal.right += dx;
+        normal.top += dy;
+        normal.bottom += dy;
+    }
+    Ok(normal)
 }
 
 pub(super) fn restore(saved: &Original, p: &Placement) -> Result<()> {
@@ -206,52 +238,57 @@ pub(super) fn restore(saved: &Original, p: &Placement) -> Result<()> {
         return Err("Invalid Off-record restore bounds.".into());
     };
     let was_visible = unsafe { IsWindowVisible(h) }.as_bool();
-    let mut placement = WINDOWPLACEMENT {
-        length: size_of::<WINDOWPLACEMENT>() as u32,
-        showCmd: restore_show_cmd(was_visible, false).0 as u32,
-        ptMinPosition: POINT {
-            x: p.min[0],
-            y: p.min[1],
-        },
-        ptMaxPosition: POINT {
-            x: p.max[0],
-            y: p.max[1],
-        },
-        rcNormalPosition: rect(p.normal),
-        ..Default::default()
-    };
-    unsafe {
-        SetWindowPlacement(h, &placement).map_err(error)?;
-        if was_visible && p.maximized {
-            placement.showCmd = SW_SHOWMAXIMIZED.0 as u32;
-            SetWindowPlacement(h, &placement).map_err(error)?;
-        } else if !p.maximized && edges(bounds(h)?) != p.screen {
+    if was_visible {
+        // SetWindowPlacement with a showing command can re-show an app that hides
+        // reentrantly during the call. Move without SWP_SHOWWINDOW instead.
+        let target = if p.maximized {
+            normal_screen_bounds(saved, p)?
+        } else {
+            rect(p.screen)
+        };
+        let (target_width, target_height) = rect_size(target);
+        unsafe {
             SetWindowPos(
                 h,
                 None,
-                x,
-                y,
-                width,
-                height,
+                target.left,
+                target.top,
+                target_width,
+                target_height,
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
             )
             .map_err(error)?;
-        } else if was_visible {
-            // Refresh non-client/DWM frame metrics after moving back onto a monitor.
-            let _ = SetWindowPos(
-                h,
-                None,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE
-                    | SWP_NOSIZE
-                    | SWP_NOZORDER
-                    | SWP_NOACTIVATE
-                    | SWP_NOOWNERZORDER
-                    | SWP_FRAMECHANGED,
-            );
+            if p.maximized
+                && IsWindowVisible(h).as_bool()
+                && SendMessageTimeoutW(
+                    h,
+                    WM_SYSCOMMAND,
+                    WPARAM(SC_MAXIMIZE as usize),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG,
+                    200,
+                    None,
+                )
+                .0 == 0
+            {
+                return Err("Couldn't maximize the restored source window.".into());
+            }
+        }
+    } else {
+        unsafe {
+            SetWindowPlacement(h, &hidden_placement(p)).map_err(error)?;
+            if !p.maximized && edges(bounds(h)?) != p.screen {
+                SetWindowPos(
+                    h,
+                    None,
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
+                )
+                .map_err(error)?;
+            }
         }
     }
     if was_visible {
@@ -373,12 +410,10 @@ fn park_with_size(h: HWND, target_size: (i32, i32)) -> Result<RECT> {
         r.top.saturating_add(target_size.1),
     ]);
     let (x, y) = parking(desired, desktop())?;
+    normalize_visible_source(h)?;
     unsafe {
         if IsIconic(h).as_bool() {
             return Err("Restore the window before using Off-record.".into());
-        }
-        if IsZoomed(h).as_bool() {
-            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
         }
         SetWindowPos(
             h,
@@ -422,14 +457,40 @@ fn resize_parked(h: HWND, target_size: (i32, i32), async_pos: bool) -> Result<()
     if async_pos {
         flags |= SWP_ASYNCWINDOWPOS;
     }
+    normalize_visible_source(h)?;
     unsafe {
-        if IsZoomed(h).as_bool() {
-            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
-        }
         SetWindowPos(h, None, target.left, target.top, width, height, flags).map_err(error)?;
     }
     if !async_pos && !unsafe { IsIconic(h) }.as_bool() && !outside(bounds(h)?, d) {
         park_with_size(h, target_size)?;
+    }
+    Ok(())
+}
+
+// Normalize through the app's own system-command path. Never externally show a
+// source that has hidden itself, including a maximized window closed to tray.
+fn normalize_visible_source(h: HWND) -> Result<()> {
+    unsafe {
+        if !IsWindowVisible(h).as_bool() {
+            return Err("Source is hidden.".into());
+        }
+        if IsZoomed(h).as_bool()
+            && SendMessageTimeoutW(
+                h,
+                WM_SYSCOMMAND,
+                WPARAM(SC_RESTORE as usize),
+                LPARAM(0),
+                SMTO_ABORTIFHUNG,
+                200,
+                None,
+            )
+            .0 == 0
+        {
+            return Err("Couldn't restore the source window.".into());
+        }
+        if !IsWindowVisible(h).as_bool() {
+            return Err("Source is hidden.".into());
+        }
     }
     Ok(())
 }
@@ -997,7 +1058,15 @@ impl HostState {
         self.minimize_requested.set(Some(Instant::now()));
         self.hide_host(host);
         unsafe {
-            let _ = ShowWindowAsync(handle(self.tracking.source), SW_MINIMIZE);
+            let source = handle(self.tracking.source);
+            if IsWindowVisible(source).as_bool() {
+                let _ = PostMessageW(
+                    Some(source),
+                    WM_SYSCOMMAND,
+                    WPARAM(SC_MINIMIZE as usize),
+                    LPARAM(0),
+                );
+            }
         }
     }
 

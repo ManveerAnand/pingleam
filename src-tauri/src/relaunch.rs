@@ -4,7 +4,7 @@
 //! - Detects Chromium/Electron windows solely by window class (`Chrome_WidgetWin_*`).
 //! - Never reads other processes' memory or command lines.
 //! - Never edits other apps' shortcuts, files, or registry keys.
-//! - Never terminates a process without an explicit second-step user confirmation.
+//! - Restart live is consent to close and, after a grace period, end that app instance.
 
 use crate::core::{Effect, Hwnd, Result, exe_matches};
 use serde::Serialize;
@@ -19,7 +19,10 @@ use windows::{
     Win32::{
         Foundation::*,
         Storage::{FileSystem::*, Packaging::Appx::GetApplicationUserModelId},
-        System::{Com::*, IO::DeviceIoControl, Ioctl::FSCTL_GET_REPARSE_POINT, Threading::*},
+        System::{
+            Com::*, Diagnostics::ToolHelp::*, IO::DeviceIoControl, Ioctl::FSCTL_GET_REPARSE_POINT,
+            Threading::*,
+        },
         UI::{
             Shell::{AO_NONE, ApplicationActivationManager, IApplicationActivationManager},
             WindowsAndMessaging::*,
@@ -30,7 +33,6 @@ use windows::{
 
 pub const LIVE_FLAG: &str = "--disable-backgrounding-occluded-windows";
 pub const CLOSE_GRACE: Duration = Duration::from_secs(3);
-pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(60);
 pub const RELAUNCH_WINDOW_TIMEOUT: Duration = Duration::from_secs(20);
 pub const RELAUNCH_SETTLE: Duration = Duration::from_millis(250);
 pub const LIVE_LAUNCH_TTL: Duration = Duration::from_secs(30);
@@ -431,18 +433,21 @@ pub fn is_process_alive(pid: u32, expected_creation: Option<u64>) -> bool {
         return false;
     }
     unsafe {
-        let Ok(process) = OpenProcess(
+        let process = match OpenProcess(
             PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
             false,
             pid,
-        ) else {
-            return false;
+        ) {
+            Ok(process) => process,
+            // Access denied is not proof of exit. Keep the job in close/end so
+            // an inaccessible survivor cannot be mistaken for a clean restart.
+            Err(e) => return e.code() != ERROR_INVALID_PARAMETER.to_hresult(),
         };
         let running = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
         let matches_creation = if let Some(expected) = expected_creation {
             let (mut created, mut exited, mut kernel, mut user) = Default::default();
-            GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user).is_ok()
-                && (((created.dwHighDateTime as u64) << 32) | (created.dwLowDateTime as u64))
+            GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user).is_err()
+                || (((created.dwHighDateTime as u64) << 32) | (created.dwLowDateTime as u64))
                     == expected
         } else {
             true
@@ -452,7 +457,8 @@ pub fn is_process_alive(pid: u32, expected_creation: Option<u64>) -> bool {
     }
 }
 
-/// Sends `WM_CLOSE` to all top-level windows owned by `pid`.
+/// Sends `WM_CLOSE` to user-facing top-level windows owned by `pid`.
+/// Hidden helper HWNDs can own the tray icon; closing those can orphan a tray-hidden app.
 pub fn request_close_process(pid: u32) -> usize {
     if pid == 0 || pid == std::process::id() {
         return 0;
@@ -471,7 +477,9 @@ pub fn request_close_process(pid: u32) -> usize {
                 unsafe {
                     GetWindowThreadProcessId(h, Some(&mut wpid));
                 }
-                if wpid == state.pid {
+                if wpid == state.pid
+                    && unsafe { IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() }
+                {
                     state.hwnds.push(h);
                 }
                 TRUE
@@ -496,10 +504,46 @@ pub fn request_close_process(pid: u32) -> usize {
     sent
 }
 
-/// Terminates the specific process instance `(pid, expected_creation)` after explicit user
-/// confirmation. Refuses to terminate PinGleam itself or a reused PID.
+/// Reopen through the app's own single-instance handler. External ShowWindow can
+/// leave Electron's internal visibility state inconsistent and its UI unresponsive.
+pub fn recover_app(exe: &str, aumid: Option<&str>) -> Result<u32> {
+    recover_app_on_desktop(exe, aumid, None)
+}
+
+fn recover_app_on_desktop(exe: &str, aumid: Option<&str>, desktop: Option<&str>) -> Result<u32> {
+    let alias = if is_windows_apps_exe(exe) || aumid.is_some() {
+        find_app_execution_alias(exe, aumid)
+    } else {
+        None
+    };
+    crate::diagnostics::record(
+        "restart-recovery-route",
+        if alias.is_some() {
+            "app-execution-alias without live flag"
+        } else if aumid.is_some() {
+            "activate-application without live flag"
+        } else {
+            "executable without live flag"
+        },
+    );
+    let plan = plan_recovery(exe, aumid, alias.as_deref())?;
+    execute_launch_on_desktop(&plan, desktop)
+}
+
+fn plan_recovery(exe: &str, aumid: Option<&str>, alias: Option<&str>) -> Result<LaunchPlan> {
+    // Prefer the same alias the owner used to recover Electron's internal shown state.
+    if let Some(alias) = alias {
+        return Ok(LaunchPlan::Process {
+            executable: alias.into(),
+            command_line: build_command_line(alias, &[], false),
+        });
+    }
+    plan_launch(exe, aumid, None, &[], false)
+}
+
+/// Terminates a process covered by Restart live consent. Refuses PinGleam or a reused PID.
 pub fn terminate_process(pid: u32, expected_creation: Option<u64>) -> Result<()> {
-    if pid == 0 || pid == std::process::id() {
+    if pid == 0 || pid == std::process::id() || expected_creation.is_none() {
         return Err("Cannot end this process.".into());
     }
     unsafe {
@@ -535,11 +579,150 @@ pub fn terminate_process(pid: u32, expected_creation: Option<u64>) -> Result<()>
             return Ok(());
         }
         let terminated = TerminateProcess(process, 1);
-        if terminated.is_ok() {
-            let _ = WaitForSingleObject(process, 2000);
-        }
+        let exited = terminated.is_ok() && WaitForSingleObject(process, 2000) == WAIT_OBJECT_0;
         let _ = CloseHandle(process);
-        terminated.map_err(|_| "Couldn't end the app.".to_string())
+        if exited {
+            Ok(())
+        } else {
+            Err("Couldn't end the app.".into())
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ProcessInstance {
+    pid: u32,
+    parent: u32,
+    created: u64,
+}
+
+/// Same-executable process tree, never a system-wide kill by executable name.
+/// Creation times guard both ancestry and termination against PID reuse.
+#[derive(Clone, Debug)]
+pub struct AppInstance {
+    exe: String,
+    members: Vec<ProcessInstance>,
+}
+
+fn app_processes(exe: &str) -> Result<Vec<ProcessInstance>> {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+            .map_err(|_| "Couldn't inspect the app processes.".to_string())?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        let mut next = Process32FirstW(snapshot, &mut entry);
+        while next.is_ok() {
+            let end = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
+            let name = String::from_utf16_lossy(&entry.szExeFile[..end]);
+            if name.eq_ignore_ascii_case(exe_file_name(exe))
+                && let Some(path) = crate::win::executable_path(entry.th32ProcessID)
+                && exe_matches(&path, exe)
+                && let Some(created) = process_creation_time(entry.th32ProcessID)
+            {
+                out.push(ProcessInstance {
+                    pid: entry.th32ProcessID,
+                    parent: entry.th32ParentProcessID,
+                    created,
+                });
+            }
+            next = Process32NextW(snapshot, &mut entry);
+        }
+        let _ = CloseHandle(snapshot);
+        if next
+            .as_ref()
+            .is_err_and(|e| e.code() != ERROR_NO_MORE_FILES.to_hresult())
+        {
+            return Err("Couldn't inspect the app processes.".into());
+        }
+        Ok(out)
+    }
+}
+
+fn extend_instance(members: &mut Vec<ProcessInstance>, snapshot: &[ProcessInstance]) {
+    loop {
+        let additions: Vec<_> = snapshot
+            .iter()
+            .copied()
+            .filter(|child| {
+                !members
+                    .iter()
+                    .any(|p| p.pid == child.pid && p.created == child.created)
+                    && members.iter().any(|parent| {
+                        child.parent == parent.pid
+                            && child.created >= parent.created
+                            && snapshot.contains(parent)
+                    })
+            })
+            .collect();
+        if additions.is_empty() {
+            break;
+        }
+        members.extend(additions);
+    }
+}
+
+impl AppInstance {
+    pub fn capture(pid: u32, exe: &str) -> Result<Self> {
+        let snapshot = app_processes(exe)?;
+        let mut root = *snapshot
+            .iter()
+            .find(|p| p.pid == pid)
+            .ok_or("Couldn't identify the app instance.")?;
+        // A selected Electron window may belong to a child process.
+        let mut visited = HashSet::new();
+        while visited.insert(root.pid) {
+            let Some(parent) = snapshot
+                .iter()
+                .find(|p| p.pid == root.parent && p.created <= root.created)
+            else {
+                break;
+            };
+            root = *parent;
+        }
+        let mut members = vec![root];
+        extend_instance(&mut members, &snapshot);
+        Ok(Self {
+            exe: exe.into(),
+            members,
+        })
+    }
+
+    pub fn refresh(&mut self) -> Result<()> {
+        extend_instance(&mut self.members, &app_processes(&self.exe)?);
+        Ok(())
+    }
+
+    pub fn is_alive(&self) -> bool {
+        self.members
+            .iter()
+            .any(|p| is_process_alive(p.pid, Some(p.created)))
+    }
+
+    pub fn request_close(&self) -> usize {
+        self.members
+            .iter()
+            .filter(|p| is_process_alive(p.pid, Some(p.created)))
+            .map(|p| request_close_process(p.pid))
+            .sum()
+    }
+
+    pub fn end(&mut self) -> Result<()> {
+        self.refresh()?;
+        // Root first prevents the main process from replacing terminated renderers.
+        for p in &self.members {
+            terminate_process(p.pid, Some(p.created))?;
+        }
+        if self.is_alive() {
+            return Err("Couldn't end the app.".into());
+        }
+        Ok(())
     }
 }
 
@@ -705,6 +888,12 @@ impl LiveTracker {
         false
     }
 
+    pub fn cancel_pending_launch(&mut self, exe: &str, package_family: Option<&str>) {
+        self.pending.retain(|p| {
+            !app_matches_target(&p.exe, p.package_family.as_deref(), exe, package_family)
+        });
+    }
+
     pub fn prune(&mut self, mut alive: impl FnMut(u32, Option<u64>) -> bool, now: Instant) {
         self.pids.retain(|&pid, &mut created| alive(pid, created));
         self.pending.retain(|p| p.expires_at > now);
@@ -715,8 +904,9 @@ impl LiveTracker {
 #[serde(rename_all = "camelCase")]
 pub enum RestartPhase {
     Closing,
-    ConfirmEnd,
     Relaunching,
+    Recovering,
+    Failed,
 }
 
 #[derive(Clone, Debug)]
@@ -724,6 +914,7 @@ pub struct RestartJob {
     pub old_hwnd: Hwnd,
     pub pid: u32,
     pub creation_time: Option<u64>,
+    pub instance: AppInstance,
     pub title: String,
     pub exe: String,
     pub icon: String,
@@ -735,15 +926,17 @@ pub struct RestartJob {
     pub phase_changed_at: Instant,
     pub existing_hwnds: HashSet<Hwnd>,
     pub discovered: Option<(Hwnd, Instant)>,
+    pub error: Option<String>,
+    pub cancelled: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TickAction {
     Wait,
-    EnteredConfirmEnd,
+    EndApp,
     ReadyToRelaunch,
-    TimedOutConfirm,
     TimedOutRelaunch,
+    TimedOutRecovery,
 }
 
 impl RestartJob {
@@ -756,20 +949,15 @@ impl RestartJob {
                     self.phase_changed_at = now;
                     TickAction::ReadyToRelaunch
                 } else if now.saturating_duration_since(self.phase_changed_at) >= CLOSE_GRACE {
-                    self.phase = RestartPhase::ConfirmEnd;
-                    self.phase_changed_at = now;
-                    TickAction::EnteredConfirmEnd
+                    TickAction::EndApp
                 } else {
                     TickAction::Wait
                 }
             }
-            RestartPhase::ConfirmEnd => {
-                if !process_alive {
-                    self.phase = RestartPhase::Relaunching;
-                    self.phase_changed_at = now;
-                    TickAction::ReadyToRelaunch
-                } else if now.saturating_duration_since(self.phase_changed_at) >= CONFIRM_TIMEOUT {
-                    TickAction::TimedOutConfirm
+            RestartPhase::Failed => TickAction::Wait,
+            RestartPhase::Recovering => {
+                if now.saturating_duration_since(self.phase_changed_at) >= RELAUNCH_WINDOW_TIMEOUT {
+                    TickAction::TimedOutRecovery
                 } else {
                     TickAction::Wait
                 }
@@ -787,6 +975,10 @@ impl RestartJob {
 
 /// Ensures unused c_void import is avoided while keeping platform abstractions clean.
 const _: usize = size_of::<*mut c_void>();
+
+#[cfg(test)]
+#[path = "relaunch_tests.rs"]
+mod fixture_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1055,13 +1247,14 @@ mod tests {
     }
 
     #[test]
-    fn restart_job_transitions_safely_without_auto_terminating() {
+    fn restart_job_closes_then_automatically_ends_after_grace() {
         let t0 = Instant::now();
         let make_job = || {
             RestartJob {
             old_hwnd: 100,
             pid: 500,
             creation_time: Some(1234),
+            instance: AppInstance { exe: "fixture.exe".into(), members: Vec::new() },
             title: "ChatGPT".into(),
             exe: r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1215.2850.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe".into(),
             icon: String::new(),
@@ -1076,6 +1269,8 @@ mod tests {
             phase_changed_at: t0,
             existing_hwnds: HashSet::new(),
             discovered: None,
+            error: None,
+            cancelled: false,
         }
         };
 
@@ -1092,20 +1287,13 @@ mod tests {
         );
         assert_eq!(clean.phase, RestartPhase::Relaunching);
 
-        // Close-to-tray app stays alive past grace period -> ConfirmEnd (never terminates on its own).
+        // Close-to-tray apps need no second click.
         let mut tray = make_job();
+        assert_eq!(tray.advance(true, t0 + CLOSE_GRACE), TickAction::EndApp);
+        // The shell must successfully end the entire instance before launching.
+        assert_eq!(tray.phase, RestartPhase::Closing);
         assert_eq!(
-            tray.advance(true, t0 + CLOSE_GRACE),
-            TickAction::EnteredConfirmEnd
-        );
-        assert_eq!(tray.phase, RestartPhase::ConfirmEnd);
-        assert_eq!(
-            tray.advance(true, t0 + CLOSE_GRACE + Duration::from_secs(5)),
-            TickAction::Wait
-        );
-        // If the user quits the tray app manually while ConfirmEnd is shown, relaunch immediately.
-        assert_eq!(
-            tray.advance(false, t0 + CLOSE_GRACE + Duration::from_secs(6)),
+            tray.advance(false, t0 + CLOSE_GRACE),
             TickAction::ReadyToRelaunch
         );
         assert_eq!(tray.phase, RestartPhase::Relaunching);

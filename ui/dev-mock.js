@@ -219,13 +219,8 @@
             const target = rows.find(r => r.hwnd === args.hwnd);
             if (!target) throw new Error('Window is no longer pinned.');
             target.restartState = 'closing';
-            emitAll();
-            return;
-          }
-          case 'confirm_end_app': {
-            const target = rows.find(r => r.hwnd === args.hwnd);
-            if (!target) return;
-            target.restartState = 'relaunching';
+            target.restarting = true;
+            target.offRecord = false;
             emitAll();
             return;
           }

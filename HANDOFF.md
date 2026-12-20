@@ -1930,3 +1930,80 @@ Branch `ManveerAnand/restart-live` (from `main` `efe9651`). One-click **Restart 
 **Built, not runtime-verified on live visible desktop**
 - Release executable: `D:\cargo-target\pingleam-restartlive\release\pingleam.exe` (14,408,192 bytes, SHA-256 `8798B8D132351FBE44FAC9855AB9A1D2EDD46A51AD7859967C764EE294F4B215`).
 - Live visible-desktop DWM thumbnail repainting and clicking **Restart live** / **"End app?"** / remembered **Open live** in the real running `pingleam.exe` board/flyout, and the `IApplicationActivationManager::ActivateApplication` no-alias MSIX fallback on a real alias-free packaged Chromium app, remain for visible-desktop verification. No push or merge performed.
+
+
+## Restart live: one click, recovery, and hidden-window audit - 2026-12-20
+
+Branch `fix/restart-oneclick`, from `main` `f69d1ca`. This section supersedes the two-step flow above.
+
+**Why the owner's click stopped.** In `f69d1ca`, a process alive after 3 seconds deliberately entered
+`ConfirmEnd`; the visible **End app?** card identifies that branch. Relaunch was not reached until the
+second click. The restart job is stored outside `Board`, and synthetic cards survive hidden-source pruning;
+`2f77906` did not delete this job. There were no restart lifecycle log calls at all, so the reported absence
+of log lines is expected and cannot diagnose an alias lookup failure. A read-only search of the current
+local log found no restart/relaunch entries. There is no evidence that alias resolution was reached in
+that stopped run.
+
+**Changed.** Restart live is consent to close and, after the 3 second grace, end the selected app instance.
+The original effects are saved and the old pin is restored/released before `WM_CLOSE`; a synthetic busy
+card follows the job through closing, relaunching and any recovery. Job cards report Off-record off while
+the old pin is released, so a failed or recovering app is never falsely marked capture-excluded. Process termination uses a refreshed,
+same-executable parent/child tree plus creation-time guards, ends the main process and renderers, and
+requires them to exit before launching. It never kills unrelated processes by executable name. Separate
+parented instances and different executable paths (including Claude CLI helpers) are excluded. New main
+window discovery has an overall 20 second deadline, including repeated splash/HWND changes, plus a 250 ms
+settle. Successful re-pin restores opacity, click-through and Off-record on. No confirmation UI/command
+or confirmation tests remain.
+
+Any failure after closing goes through `fail_restart`: cancel live auto-pin attribution, invoke the app's
+normal launcher **without** the live flag (prefer a resolved MSIX execution alias; otherwise executable or
+`ActivateApplication`), wait for a visible main window, and leave it unpinned with one short dismissible
+error card. Recovery never uses external `ShowWindow`. A recovery launch failure/timeout instead shows
+**Couldn't reopen app.** and logs the cause. Restart side effects, Unpin/Unpin all cancellation (including
+tray/hotkeys), and controlled exit are serialized. Cancelled jobs recover normally without re-pinning;
+remembered auto-pin stays suppressed until recovery is observed. Controlled exit drains outstanding jobs
+and requests normal app-owned reopening.
+
+**Missing tray icon investigation.** The old `request_close_process` posted `WM_CLOSE` to *every* top-level
+HWND for the PID, including hidden tray/notification/helper windows. This differs from closing only the
+main window with X, and can destroy a helper that owns the tray icon. Read-only enumeration in this run
+found a real hidden ChatGPT `OwlElectron_NotifyIconHostWindow`, along with hidden `Chrome_WidgetWin_0`,
+OLE, power and IME helpers. The revised close filter only messages visible/minimized user windows. The
+private fixture verifies that direct `WM_CLOSE` and the main window's `WM_SYSCOMMAND/SC_CLOSE` path both
+hide the main window while its hidden helper survives. **Not verified:** whether this helper destruction
+actually caused Claude/ChatGPT's missing icons in the owner's run; their windows were never closed here,
+and the fixture tests helper lifetime rather than a real Explorer tray icon.
+
+### Owner's six requirements: evidence and limits
+
+| Requirement | Verified / built but not verified |
+|---|---|
+| 1. One click, no End app step | **Verified:** pure state transitions, headless panel/accessibility suites, and the owned tray fixture's grace/end/launch/discovery/re-pin sequence; no second confirmation command remains. **Not verified:** clicking the new button against real Claude/ChatGPT. |
+| 2. Failures recover through the app's own launcher | **Verified:** the fixture hides itself, a normal second launch runs its single-instance show handler, the source becomes visible again, and the launcher exits; alias-first/no-flag recovery and activation fallback planning are unit-tested. Failure/timeout cards are headless-tested. **Built, not fully runtime-verified:** every Tauri failure branch, cancellation/exit interleaving and real MSIX recovery. All post-close errors route to the shared recovery helper. |
+| 3. Never externally show an app-hidden source during cleanup | **Verified:** grep of every `ShowWindow`, `ShowWindowAsync`, `SetWindowPlacement`, and `SWP_SHOWWINDOW` caller; private native fixtures keep hidden sources hidden during Unpin, Off-record off, Unpin all/quit's shared cleanup, and startup recovery, including rejected geometry, layered windows, and an app hiding during restore. Source parking/resize normalization uses guarded app-owned system commands. Visible restoration moves with `SetWindowPos` without `SWP_SHOWWINDOW` and maximizes through the app system-command path; the sole foreign-source `SetWindowPlacement` call always uses `SW_HIDE`. A reentrant-hide regression that exposed the old showing placement race now passes. Source minimize also uses the app's system-command path. Remaining showing `ShowWindow` calls target PinGleam's own mirror/update windows or test-owned fixtures. `win::open_url` opens the explicitly chosen URL, not a source restoration. Workspace-to-screen conversion for visible maximized restore follows the saved monitor work-area offset; extra mixed-monitor/appbar configurations remain unverified. |
+| 4. Hidden-source Unpin works and does not fight restart | **Verified:** expanded `hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_state` matrix, existing `hidden_unpin_finishes_after_best_effort_restore`, and the restart fixture with an independent job after old-pin release. No change reverses `2f77906`'s best-effort hidden-source release. |
+| 5. Every step logged | **Built and source-audited:** requested, pin released, close sent/count, graceful exit or still alive/ended, launch route/PID, new window, re-pin, original error, recovery route/PID/window or recovery error; controlled-exit recovery also logs. Existing bounded-journal tests pass. **Not runtime-verified:** the entire new Tauri event sequence in the owner's diagnostics log; the running owner app was not replaced. |
+| 6. Does PinGleam WM_CLOSE remove real app tray icons? | **Verified:** the old all-HWND enumeration included hidden helpers, a real ChatGPT tray-host class exists, and the fixture confirms the revised filter preserves hidden helpers. **Not verified:** destructive comparison on real Claude/ChatGPT versus clicking X, or whether Claude installed a tray icon in that session. Treat the tray-helper explanation as supported, not proven. |
+
+An unconditional guarantee that arbitrary third-party apps can never remain hidden/frozen is **not verified
+and cannot be promised** when their normal launcher, Windows permissions or the app itself fails. The
+implementation requests normal recovery, waits for visibility, logs failure and stops with an unpinned
+error card; it does not falsely claim that visibility proves Electron responsiveness. No foreign content,
+process memory/command lines, app files, shortcuts or registry keys were read or modified.
+
+### Checks and build
+
+- `cargo fmt` and `cargo fmt --check`: passed.
+- `cargo clippy --locked --all-targets -- -D warnings`, default and `--features store`: passed.
+- `cargo test --locked`: **105 passed, 0 failed, 10 ignored** (100 bin + 4 smoke helpers + 1 updater).
+- `cargo test --locked --features store`: **99 passed, 0 failed, 10 ignored** (94 bin + 4 smoke helpers + 1 updater).
+- Opt-in `tray_instance_restart_and_recovery_on_private_desktop`: **passed**, using `examples/restart_fixture.rs` on a never-shown `CreateDesktopW` desktop. Actual close-to-tray, normal single-instance recovery, whole captured process-tree termination, independent same-executable instance survival, live-flag delivery, new main window discovery, and re-pin at 73% with click-through and Off-record on were exercised. This is a component pipeline using production helpers, not the full running Tauri command/watcher UI.
+- JS syntax checks and all six headless UI suites (`panels`, `a11y`, `shortcuts`, `flyout-shortcuts`, `update-card`, `remember`): passed, with zero axe violations across the existing theme/forced-colors/text-scaling matrix. Playwright/axe were installed under `%TEMP%\pingleam-oneclick-ui`, supplied through `NODE_PATH`; screenshots were generated in its disposable `test-root`, not in this worktree.
+- `cargo test --locked --test smoke -- --ignored --nocapture --test-threads=1`: **6 private-desktop app smokes passed** (input, resize/minimize, peek/crash recovery, isolation/hotkeys/recovery, Remember, tray startup); the visible-desktop entry explicitly skipped with `WINDOW_PIN_VISIBLE_SMOKE=0`. The suite reported 7 passing harness entries because the guarded skip returns successfully. Private-desktop teardown printed `Error removing system tray icon`; assertions passed, and no owner tray icon was touched.
+- Release executable built, **not launched**: `D:\cargo-target\pingleam-oneclick\release\pingleam.exe`; 14,469,120 bytes; SHA-256 `CBFF109E2249A0F7061AAEC484B20BEEE13087714EAF476A36DE0EF10D8E0A7A`.
+
+No owner Claude/ChatGPT instance, owner window, running PinGleam, installation, browser profile or visible
+desktop was controlled. The supplied PID 9012 was absent in a later read-only check; that observation does
+not establish its exit time or cause. The ordinary app smoke guard was retained. No push, merge, installer,
+Store submission or deployment was performed. Real visible-desktop Claude/ChatGPT one-click and recovery
+verification remains for an owner-controlled session.

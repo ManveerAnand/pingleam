@@ -253,19 +253,7 @@ footer::before, .card-list > :not(:first-child)::before,
 .pinned-card:where(:hover, :focus-within) .restart-live-btn { color: var(--ink); }
 .restart-live-btn.is-busy { opacity: .75; cursor: progress; }
 .restart-live-btn.is-busy svg { animation: pingleam-spin 1s linear infinite; }
-.restart-live-btn.confirm-end {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 9px;
-  border-radius: 7px;
-  border: 1px solid var(--rose);
-  background: var(--button);
-  color: var(--rose);
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.restart-live-btn.confirm-end:hover { background: var(--hover); color: var(--rose); }
+.restart-error { color: var(--rose); font-size: .75rem; margin-top: 4px; }
 .pinned-card.is-restarting .off-record { opacity: .72; cursor: default; }
 @keyframes pingleam-spin { to { transform: rotate(360deg); } }
 .off-record .switch {
@@ -494,12 +482,7 @@ h2, #ob-title {
     color: HighlightText;
   }
   .off-record[aria-checked="true"] .switch::before { background: HighlightText; }
-  .restart-live-btn.confirm-end {
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
-    border-color: Highlight;
-  }
+  .restart-error { color: CanvasText; }
   .ob-dot::before {
     forced-color-adjust: none;
     background: Canvas;

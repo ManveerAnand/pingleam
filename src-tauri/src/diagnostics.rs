@@ -1,4 +1,5 @@
-//! Bounded local lifecycle journal. Never pass application/window data to `record`.
+//! Bounded local lifecycle journal. Never pass titles, content, paths or command lines.
+//! Restart diagnostics may include numeric process IDs and HWNDs for lifecycle correlation.
 use std::{
     backtrace::Backtrace,
     fs::{self, OpenOptions},

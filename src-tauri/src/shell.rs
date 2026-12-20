@@ -35,6 +35,9 @@ const PEEK_HARD_TIMEOUT: Duration = Duration::from_secs(30);
 
 type Pins = Board<Desktop, Store>;
 type State = Mutex<Session>;
+// Serialize close/end/launch against Unpin all and controlled exit. Never keep
+// Session locked while waiting for a foreign process to terminate.
+static RESTART_OPERATIONS: Mutex<()> = Mutex::new(());
 
 pub struct Session {
     board: Pins,
@@ -64,6 +67,7 @@ pub struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     restart_state: Option<relaunch::RestartPhase>,
     restarting: bool,
+    restart_error: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -92,6 +96,7 @@ fn row_reports_click_through_and_off_record_independently() {
         can_restart_live: true,
         restart_state: None,
         restarting: false,
+        restart_error: None,
     };
     for enabled in [true, false] {
         row.off_record = enabled;
@@ -188,14 +193,15 @@ impl Session {
                     remembered: settings.is_remembered(&s.exe),
                     can_restart_live,
                     restart_state,
-                    restarting: false,
+                    restarting: restart_state.is_some(),
+                    restart_error: self.restarts.get(&s.hwnd).and_then(|j| j.error.clone()),
                 }
             })
             .collect();
         let mut pending: Vec<&relaunch::RestartJob> = self
             .restarts
             .values()
-            .filter(|job| !pinned_hwnds.contains(&job.old_hwnd))
+            .filter(|job| !job.cancelled && !pinned_hwnds.contains(&job.old_hwnd))
             .collect();
         pending.sort_by_key(|job| job.old_hwnd);
         for job in pending {
@@ -206,11 +212,16 @@ impl Session {
                 icon: job.icon.clone(),
                 opacity: job.effect.opacity,
                 click_through: job.effect.click_through,
-                off_record: true,
+                // This is a job card, not an active excluded pin. Never claim
+                // capture exclusion while its source is released or recovering.
+                off_record: false,
                 remembered: job.remembered,
                 can_restart_live: true,
                 restart_state: Some(job.phase),
                 restarting: true,
+                restart_error: (job.phase == relaunch::RestartPhase::Failed)
+                    .then(|| job.error.clone())
+                    .flatten(),
             });
         }
         out
@@ -320,8 +331,13 @@ pub fn toggle_click_through(app: AppHandle, hwnd: Hwnd) -> Result<()> {
 }
 #[tauri::command]
 pub fn set_off_record(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
-    if !on {
-        lock(&app).restarts.remove(&hwnd);
+    let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    if !on && cancel_active_restart(&app, hwnd) {
+        refresh(&app);
+        return Ok(());
+    }
+    if lock(&app).restarts.contains_key(&hwnd) {
+        return Err("App is restarting.".into());
     }
     change(&app, |b| b.set_off_record(hwnd, on))
 }
@@ -331,7 +347,17 @@ pub fn touch_source(app: AppHandle, hwnd: Hwnd) -> Result<()> {
 }
 #[tauri::command]
 pub fn restart_live(app: AppHandle, hwnd: Hwnd) -> Result<()> {
-    let pid = {
+    let result = start_restart(app.clone(), hwnd).inspect_err(|e| {
+        crate::diagnostics::record("restart-error", e);
+    });
+    refresh(&app);
+    result
+}
+
+fn start_restart(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    crate::diagnostics::record("restart-requested", &format!("hwnd={hwnd}"));
+    let instance = {
         let mut session = lock(&app);
         if crate::diagnostics::is_closing() {
             return Ok(());
@@ -371,10 +397,14 @@ pub fn restart_live(app: AppHandle, hwnd: Hwnd) -> Result<()> {
                 existing_hwnds.insert(p.saved.hwnd);
             }
         }
-        let job = relaunch::RestartJob {
+        let instance = relaunch::AppInstance::capture(s.pid, &s.exe).inspect_err(|e| {
+            crate::diagnostics::record("restart-error", e);
+        })?;
+        let mut job = relaunch::RestartJob {
             old_hwnd: hwnd,
             pid: s.pid,
             creation_time: relaunch::process_creation_time(s.pid),
+            instance: instance.clone(),
             title: win::title(s.hwnd),
             exe: s.exe,
             icon: format!("data:image/png;base64,{}", STANDARD.encode(&png)),
@@ -386,42 +416,38 @@ pub fn restart_live(app: AppHandle, hwnd: Hwnd) -> Result<()> {
             phase_changed_at: Instant::now(),
             existing_hwnds,
             discovered: None,
+            error: None,
+            cancelled: false,
         };
+        // Restore and release before closing. The saved job owns the busy card and
+        // desired effects; hidden-source pruning can no longer race this pin.
+        if let Err(e) = session.board.unpin(hwnd) {
+            crate::diagnostics::record("restart-error", &e);
+            job.phase = relaunch::RestartPhase::Failed;
+            job.error = Some("Couldn't release pin.".into());
+            session.restarts.insert(hwnd, job);
+            return Ok(());
+        }
+        crate::diagnostics::record("restart-pin-released", &format!("hwnd={hwnd}"));
         session.restarts.insert(hwnd, job);
         session.wake_watcher();
-        s.pid
+        instance
     };
-    relaunch::request_close_process(pid);
-    refresh(&app);
+    let count = instance.request_close();
+    crate::diagnostics::record("restart-close-sent", &format!("windows={count}"));
     Ok(())
 }
 #[tauri::command]
-pub fn confirm_end_app(app: AppHandle, hwnd: Hwnd) -> Result<()> {
-    let target = {
-        let session = lock(&app);
-        let Some(job) = session.restarts.get(&hwnd) else {
-            return Ok(());
-        };
-        if job.phase != relaunch::RestartPhase::ConfirmEnd {
-            return Ok(());
-        }
-        (job.pid, job.creation_time)
-    };
-    let result = relaunch::terminate_process(target.0, target.1);
-    if let Err(e) = result {
-        let _ = app.emit("pin-error", &e);
-        return Err(e);
-    }
-    let launched = launch_restart_job(&app, hwnd);
-    refresh(&app);
-    if let Err(e) = &launched {
-        let _ = app.emit("pin-error", e);
-    }
-    launched
-}
-#[tauri::command]
 pub fn cancel_restart(app: AppHandle, hwnd: Hwnd) -> Result<()> {
-    lock(&app).restarts.remove(&hwnd);
+    let mut session = lock(&app);
+    if session
+        .restarts
+        .get(&hwnd)
+        .is_some_and(|j| j.phase == relaunch::RestartPhase::Failed)
+    {
+        session.restarts.remove(&hwnd);
+    }
+    drop(session);
     refresh(&app);
     Ok(())
 }
@@ -492,15 +518,30 @@ pub fn open_remembered(app: AppHandle, exe: String) -> Result<()> {
     }
     Ok(())
 }
+// Caller holds RESTART_OPERATIONS, so a cancellation cannot race end/launch.
+fn cancel_active_restart(app: &AppHandle, hwnd: Hwnd) -> bool {
+    {
+        let mut session = lock(app);
+        let Some(job) = session.restarts.get_mut(&hwnd) else {
+            return false;
+        };
+        if job.phase == relaunch::RestartPhase::Failed {
+            session.restarts.remove(&hwnd);
+            return true;
+        }
+        job.cancelled = true;
+        if job.phase == relaunch::RestartPhase::Recovering {
+            return true;
+        }
+    }
+    fail_restart(app, hwnd, "restart cancelled; reopening normally");
+    true
+}
+
 #[tauri::command]
 pub fn unpin(app: AppHandle, hwnd: Hwnd) -> Result<()> {
-    let removed_restart = {
-        let mut session = lock(&app);
-        let has_pin = session.board.pins().iter().any(|p| p.saved.hwnd == hwnd);
-        let removed = session.restarts.remove(&hwnd).is_some();
-        !has_pin && removed
-    };
-    if removed_restart {
+    let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    if cancel_active_restart(&app, hwnd) {
         refresh(&app);
         return Ok(());
     }
@@ -508,7 +549,11 @@ pub fn unpin(app: AppHandle, hwnd: Hwnd) -> Result<()> {
 }
 #[tauri::command]
 pub fn unpin_all(app: AppHandle) -> Result<()> {
-    lock(&app).restarts.clear();
+    let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let keys: Vec<_> = lock(&app).restarts.keys().copied().collect();
+    for hwnd in keys {
+        cancel_active_restart(&app, hwnd);
+    }
     change(&app, Board::unpin_all)
 }
 #[tauri::command]
@@ -799,6 +844,11 @@ pub fn warn(app: &AppHandle, e: &str) {
 }
 
 fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
+    if action == "unpin"
+        && let Some(hwnd) = id
+    {
+        return unpin(app.clone(), hwnd);
+    }
     match action {
         "show" => {
             show(app);
@@ -808,7 +858,7 @@ fn action(app: &AppHandle, action: &str, id: Option<Hwnd>) -> Result<()> {
             request_exit(app, "tray-quit", 0);
             Ok(())
         }
-        "all" => change(app, Board::unpin_all),
+        "all" => unpin_all(app.clone()),
         #[cfg(feature = "store")]
         "autostart" => msix::toggle_autostart(app),
         #[cfg(not(feature = "store"))]
@@ -1170,14 +1220,19 @@ fn launch_restart_job(app: &AppHandle, old_hwnd: Hwnd) -> Result<()> {
     } else {
         None
     };
+    crate::diagnostics::record(
+        "restart-launch-route",
+        if alias.is_some() {
+            "app-execution-alias"
+        } else if spec.1.is_some() {
+            "activate-application"
+        } else {
+            "executable"
+        },
+    );
     let plan = relaunch::plan_launch(&spec.0, spec.1.as_deref(), alias.as_deref(), &[], true)?;
-    let new_pid = match relaunch::execute_launch(&plan) {
-        Ok(pid) => pid,
-        Err(e) => {
-            lock(app).restarts.remove(&old_hwnd);
-            return Err(e);
-        }
-    };
+    let new_pid = relaunch::execute_launch(&plan)?;
+    crate::diagnostics::record("restart-launched", &format!("pid={new_pid}"));
     let creation = relaunch::process_creation_time(new_pid);
     let now = Instant::now();
     let mut session = lock(app);
@@ -1192,7 +1247,7 @@ fn launch_restart_job(app: &AppHandle, old_hwnd: Hwnd) -> Result<()> {
     Ok(())
 }
 
-fn find_restarted_window(
+pub(crate) fn find_restarted_window(
     job: &relaunch::RestartJob,
     pinned_hwnds: &HashSet<Hwnd>,
 ) -> Option<(Hwnd, u32, String)> {
@@ -1206,7 +1261,10 @@ fn find_restarted_window(
         if !remember::is_main_window(&cand) || !relaunch::is_chromium_class(&cand.class_name) {
             continue;
         }
-        if cand.pid == job.pid && relaunch::process_creation_time(cand.pid) == job.creation_time {
+        if job.phase != relaunch::RestartPhase::Recovering
+            && cand.pid == job.pid
+            && relaunch::process_creation_time(cand.pid) == job.creation_time
+        {
             continue;
         }
         let Some(cand_exe) = win::executable_path(cand.pid) else {
@@ -1229,7 +1287,41 @@ fn find_restarted_window(
     None
 }
 
+fn fail_restart(app: &AppHandle, hwnd: Hwnd, error: &str) {
+    crate::diagnostics::record("restart-error", error);
+    let job = lock(app).restarts.get(&hwnd).cloned();
+    let Some(job) = job else {
+        return;
+    };
+    lock(app)
+        .live
+        .cancel_pending_launch(&job.exe, job.package_family.as_deref());
+    // Re-enter the app's own show path, including when a partially ended Electron
+    // process tree still holds its single-instance mutex. Never externally ShowWindow.
+    let recovery = relaunch::recover_app(&job.exe, job.aumid.as_deref());
+    let mut session = lock(app);
+    if let Some(job) = session.restarts.get_mut(&hwnd) {
+        job.error = Some("Couldn't restart app.".into());
+        job.phase_changed_at = Instant::now();
+        match recovery {
+            Ok(pid) => {
+                crate::diagnostics::record("restart-recovery-launched", &format!("pid={pid}"));
+                job.phase = relaunch::RestartPhase::Recovering;
+            }
+            Err(e) => {
+                crate::diagnostics::record("restart-recovery-error", &e);
+                job.phase = relaunch::RestartPhase::Failed;
+                job.error = Some("Couldn't reopen app.".into());
+            }
+        }
+    }
+}
+
 fn tick_restarts(app: &AppHandle, tracker: &mut remember::Tracker) {
+    let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    if crate::diagnostics::is_closing() {
+        return;
+    }
     let keys: Vec<Hwnd> = lock(app).restarts.keys().copied().collect();
     if keys.is_empty() {
         return;
@@ -1240,12 +1332,56 @@ fn tick_restarts(app: &AppHandle, tracker: &mut remember::Tracker) {
         let Some(job) = snapshot else {
             continue;
         };
-        let alive = match job.phase {
-            relaunch::RestartPhase::Closing | relaunch::RestartPhase::ConfirmEnd => {
-                relaunch::is_process_alive(job.pid, job.creation_time)
+        if job.phase == relaunch::RestartPhase::Failed {
+            // Cancelled jobs have no card to dismiss; do not leave an invisible
+            // auto-pin suppression entry behind if normal recovery also failed.
+            if job.cancelled {
+                lock(app).restarts.remove(&old_hwnd);
+                needs_refresh = true;
             }
-            relaunch::RestartPhase::Relaunching => false,
+            continue;
+        }
+        let alive = if job.phase == relaunch::RestartPhase::Closing {
+            let mut instance = job.instance.clone();
+            if let Err(e) = instance.refresh() {
+                fail_restart(app, old_hwnd, &e);
+                needs_refresh = true;
+                continue;
+            }
+            let alive = instance.is_alive();
+            if let Some(live_job) = lock(app).restarts.get_mut(&old_hwnd) {
+                live_job.instance = instance;
+            }
+            alive
+        } else {
+            false
         };
+        // A succession of splash/recreated HWNDs must not keep resetting the
+        // settle timer forever. Enforce the overall discovery deadline first.
+        if job.phase == relaunch::RestartPhase::Relaunching
+            && job.phase_changed_at.elapsed() >= relaunch::RELAUNCH_WINDOW_TIMEOUT
+        {
+            fail_restart(app, old_hwnd, "Couldn't find a stable restarted window.");
+            needs_refresh = true;
+            continue;
+        }
+        if job.phase == relaunch::RestartPhase::Recovering
+            && let Some((hwnd, pid, class)) = find_restarted_window(&job, &HashSet::new())
+        {
+            tracker.mark_seen(hwnd, pid, class);
+            if let Some(job) = lock(app).restarts.get_mut(&old_hwnd) {
+                job.phase = relaunch::RestartPhase::Failed;
+            }
+            if job.cancelled {
+                lock(app).restarts.remove(&old_hwnd);
+            }
+            crate::diagnostics::record(
+                "restart-recovered-window",
+                &format!("pid={pid} hwnd={hwnd}"),
+            );
+            needs_refresh = true;
+            continue;
+        }
         if job.phase == relaunch::RestartPhase::Relaunching {
             let pinned_hwnds: HashSet<Hwnd> = lock(app)
                 .board
@@ -1265,6 +1401,10 @@ fn tick_restarts(app: &AppHandle, tracker: &mut remember::Tracker) {
                                     >= relaunch::RELAUNCH_SETTLE
                             }
                             _ => {
+                                crate::diagnostics::record(
+                                    "restart-window-found",
+                                    &format!("pid={new_pid} hwnd={new_hwnd}"),
+                                );
                                 live_job.discovered = Some((new_hwnd, now));
                                 false
                             }
@@ -1274,19 +1414,22 @@ fn tick_restarts(app: &AppHandle, tracker: &mut remember::Tracker) {
                     }
                 };
                 if settled {
-                    let creation = relaunch::process_creation_time(new_pid);
-                    {
+                    let result = {
                         let mut session = lock(app);
-                        session.live.record_pid(new_pid, creation);
+                        repin_restart(&mut session.board, new_hwnd, job.effect)
+                    };
+                    if let Err(e) = result {
+                        fail_restart(app, old_hwnd, &e);
+                    } else {
+                        let mut session = lock(app);
+                        session
+                            .live
+                            .record_pid(new_pid, relaunch::process_creation_time(new_pid));
                         session.restarts.remove(&old_hwnd);
+                        tracker.mark_seen(new_hwnd, new_pid, new_class);
+                        crate::diagnostics::record("restart-repinned", &format!("hwnd={new_hwnd}"));
                     }
-                    tracker.mark_seen(new_hwnd, new_pid, new_class);
-                    if let Err(e) = change(app, |b| {
-                        b.pin_with_effect(new_hwnd, job.effect)?;
-                        b.set_off_record(new_hwnd, true)
-                    }) {
-                        warn(app, &e);
-                    }
+                    needs_refresh = true;
                 }
                 continue;
             }
@@ -1300,22 +1443,47 @@ fn tick_restarts(app: &AppHandle, tracker: &mut remember::Tracker) {
         };
         match action {
             relaunch::TickAction::Wait => {}
-            relaunch::TickAction::EnteredConfirmEnd => {
+            relaunch::TickAction::EndApp => {
+                crate::diagnostics::record(
+                    "restart-still-alive",
+                    "ending app instance after grace",
+                );
+                let result = lock(app)
+                    .restarts
+                    .get_mut(&old_hwnd)
+                    .map(|j| j.instance.end())
+                    .unwrap_or(Ok(()));
                 needs_refresh = true;
-            }
-            relaunch::TickAction::ReadyToRelaunch => {
-                needs_refresh = true;
-                if let Err(e) = launch_restart_job(app, old_hwnd) {
-                    let _ = app.emit("pin-error", &e);
+                match result {
+                    Ok(()) => {
+                        crate::diagnostics::record("restart-ended", "app instance exited");
+                        if let Err(e) = launch_restart_job(app, old_hwnd) {
+                            fail_restart(app, old_hwnd, &e);
+                        }
+                    }
+                    Err(e) => fail_restart(app, old_hwnd, &e),
                 }
             }
-            relaunch::TickAction::TimedOutConfirm => {
-                lock(app).restarts.remove(&old_hwnd);
+            relaunch::TickAction::ReadyToRelaunch => {
+                crate::diagnostics::record("restart-closed", "app instance exited during grace");
                 needs_refresh = true;
+                if let Err(e) = launch_restart_job(app, old_hwnd) {
+                    fail_restart(app, old_hwnd, &e);
+                }
             }
             relaunch::TickAction::TimedOutRelaunch => {
-                lock(app).restarts.remove(&old_hwnd);
-                let _ = app.emit("pin-error", "Couldn't find the restarted window.");
+                fail_restart(app, old_hwnd, "Couldn't find the restarted window.");
+                needs_refresh = true;
+            }
+            relaunch::TickAction::TimedOutRecovery => {
+                crate::diagnostics::record(
+                    "restart-recovery-error",
+                    "normal launcher did not show a main window",
+                );
+                if let Some(job) = lock(app).restarts.get_mut(&old_hwnd) {
+                    job.phase = relaunch::RestartPhase::Failed;
+                    job.error = Some("Couldn't reopen app.".into());
+                }
                 needs_refresh = true;
             }
         }
@@ -1323,6 +1491,19 @@ fn tick_restarts(app: &AppHandle, tracker: &mut remember::Tracker) {
     if needs_refresh {
         refresh(app);
     }
+}
+
+pub(crate) fn repin_restart(
+    board: &mut Pins,
+    hwnd: Hwnd,
+    effect: crate::core::Effect,
+) -> Result<()> {
+    board.pin_with_effect(hwnd, effect)?;
+    if let Err(e) = board.set_off_record(hwnd, true) {
+        let _ = board.unpin(hwnd);
+        return Err(e);
+    }
+    Ok(())
 }
 
 fn try_auto_pin(app: &AppHandle, tracker: &mut remember::Tracker, hwnd: Hwnd) {
@@ -1351,13 +1532,12 @@ fn try_auto_pin(app: &AppHandle, tracker: &mut remember::Tracker, hwnd: Hwnd) {
     let rule = {
         let mut session = lock(app);
         if session.restarts.values().any(|job| {
-            job.phase == relaunch::RestartPhase::Relaunching
-                && relaunch::app_matches_target(
-                    &job.exe,
-                    job.package_family.as_deref(),
-                    &exe,
-                    cand_pfn.as_deref(),
-                )
+            relaunch::app_matches_target(
+                &job.exe,
+                job.package_family.as_deref(),
+                &exe,
+                cand_pfn.as_deref(),
+            )
         }) {
             return;
         }
@@ -1402,6 +1582,20 @@ pub fn exit(app: &AppHandle) {
 pub fn restore_on_exit(app: &AppHandle) {
     crate::diagnostics::begin_shutdown();
     if app.try_state::<State>().is_some() {
+        let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+        let jobs = std::mem::take(&mut lock(app).restarts);
+        for job in jobs
+            .values()
+            .filter(|j| j.phase != relaunch::RestartPhase::Failed)
+        {
+            match relaunch::recover_app(&job.exe, job.aumid.as_deref()) {
+                Ok(pid) => crate::diagnostics::record(
+                    "restart-exit-recovery-launched",
+                    &format!("pid={pid}"),
+                ),
+                Err(e) => crate::diagnostics::record("restart-exit-recovery-error", &e),
+            }
+        }
         crate::diagnostics::record("restore-begin", "exit");
         if let Err(e) = lock(app).board.unpin_all() {
             crate::diagnostics::fatal(&e);
