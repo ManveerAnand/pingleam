@@ -46,6 +46,11 @@ pub trait Windows {
     fn still_exists(&self, _saved: &Original) -> bool {
         false
     }
+    /// Returns true if the HWND belongs to the same process and was hidden (e.g. closed to tray
+    /// via `SW_HIDE`) rather than minimized (`IsIconic`).
+    fn is_hidden(&self, _saved: &Original) -> bool {
+        false
+    }
     fn apply(&self, saved: &Original, effect: Effect) -> Result<()>;
     fn restore(&self, saved: &Original) -> Result<()>;
     fn restore_placement(&self, saved: &Original, placement: &Placement) -> Result<()> {
@@ -358,11 +363,14 @@ impl<W: Windows, J: Journal> Board<W, J> {
         let mut changed = false;
         let mut errors = Vec::new();
         for i in (0..self.pins.len()).rev() {
-            if self.windows.matches(&self.pins[i].saved) {
+            let hidden = !self.pins[i].recovered && self.windows.is_hidden(&self.pins[i].saved);
+            if !hidden && self.windows.matches(&self.pins[i].saved) {
                 continue;
             }
-            if !self.pins[i].recovered && self.windows.still_exists(&self.pins[i].saved) {
-                // Never drop a still-existing window silently without restoring its original style.
+            if !self.pins[i].recovered && (hidden || self.windows.still_exists(&self.pins[i].saved))
+            {
+                // Never drop a still-existing or hidden-to-tray window without restoring its
+                // original placement and style (keeping hidden windows hidden).
                 match self.restore_at(i) {
                     Ok(()) => changed = true,
                     Err(e) => errors.push(e),
@@ -516,7 +524,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
     fn apply(&mut self, hwnd: Hwnd, effect: Effect) -> Result<()> {
         let i = self.find(hwnd)?;
         let saved = &self.pins[i].saved;
-        if !self.windows.matches(saved) {
+        if !self.windows.matches(saved) || self.windows.is_hidden(saved) {
             return match self.prune() {
                 Ok(_) => Err("Window closed.".into()),
                 Err(repair) => Err(format!("Window closed. Restore failed: {repair}")),
@@ -547,7 +555,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
     fn apply_all_visual(&self) -> Result<()> {
         let mut errors = Vec::new();
         for pin in &self.pins {
-            if !self.windows.matches(&pin.saved) {
+            if !self.windows.matches(&pin.saved) || self.windows.is_hidden(&pin.saved) {
                 continue;
             }
             let result = if let Some(host) = &pin.mirror {

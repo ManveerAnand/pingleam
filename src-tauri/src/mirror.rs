@@ -180,6 +180,20 @@ fn snapshot(h: HWND) -> Result<Placement> {
     })
 }
 
+fn is_source_hidden(visible: bool, iconic: bool) -> bool {
+    !visible && !iconic
+}
+
+fn restore_show_cmd(was_visible: bool, maximized: bool) -> SHOW_WINDOW_CMD {
+    if !was_visible {
+        SW_HIDE
+    } else if maximized {
+        SW_SHOWMAXIMIZED
+    } else {
+        SW_SHOWNOACTIVATE
+    }
+}
+
 pub(super) fn restore(saved: &Original, p: &Placement) -> Result<()> {
     let _dpi = Physical::enter()?;
     let h = handle(saved.hwnd);
@@ -191,9 +205,10 @@ pub(super) fn restore(saved: &Original, p: &Placement) -> Result<()> {
     else {
         return Err("Invalid Off-record restore bounds.".into());
     };
+    let was_visible = unsafe { IsWindowVisible(h) }.as_bool();
     let mut placement = WINDOWPLACEMENT {
         length: size_of::<WINDOWPLACEMENT>() as u32,
-        showCmd: SW_SHOWNOACTIVATE.0 as u32,
+        showCmd: restore_show_cmd(was_visible, false).0 as u32,
         ptMinPosition: POINT {
             x: p.min[0],
             y: p.min[1],
@@ -207,10 +222,10 @@ pub(super) fn restore(saved: &Original, p: &Placement) -> Result<()> {
     };
     unsafe {
         SetWindowPlacement(h, &placement).map_err(error)?;
-        if p.maximized {
+        if was_visible && p.maximized {
             placement.showCmd = SW_SHOWMAXIMIZED.0 as u32;
             SetWindowPlacement(h, &placement).map_err(error)?;
-        } else if edges(bounds(h)?) != p.screen {
+        } else if !p.maximized && edges(bounds(h)?) != p.screen {
             SetWindowPos(
                 h,
                 None,
@@ -218,17 +233,52 @@ pub(super) fn restore(saved: &Original, p: &Placement) -> Result<()> {
                 y,
                 width,
                 height,
-                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
             )
             .map_err(error)?;
+        } else if was_visible {
+            // Refresh non-client/DWM frame metrics after moving back onto a monitor.
+            let _ = SetWindowPos(
+                h,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE
+                    | SWP_NOSIZE
+                    | SWP_NOZORDER
+                    | SWP_NOACTIVATE
+                    | SWP_NOOWNERZORDER
+                    | SWP_FRAMECHANGED,
+            );
         }
     }
-    let actual = snapshot(h)?;
-    if actual.screen != p.screen
-        || actual.maximized != p.maximized
-        || (p.maximized && actual.normal != p.normal)
-    {
-        return Err("Windows could not restore the window position and size. Retry Unpin.".into());
+    if was_visible {
+        let actual = snapshot(h)?;
+        if actual.screen != p.screen
+            || actual.maximized != p.maximized
+            || (p.maximized && actual.normal != p.normal)
+        {
+            return Err(
+                "Windows could not restore the window position and size. Retry Unpin.".into(),
+            );
+        }
+    } else {
+        // Hidden-to-tray apps (e.g. ChatGPT, Claude) must stay hidden: forcibly re-showing
+        // them via SW_SHOWNOACTIVATE bypasses their window lifecycle and breaks controls.
+        let actual_bounds = edges(bounds(h)?);
+        let actual_wp = window_placement(h)?;
+        let geometry_ok = if p.maximized {
+            edges(actual_wp.rcNormalPosition) == p.normal
+        } else {
+            actual_bounds == p.screen
+        };
+        if unsafe { IsWindowVisible(h) }.as_bool() || !geometry_ok {
+            return Err(
+                "Windows could not restore the window position and size. Retry Unpin.".into(),
+            );
+        }
     }
     Ok(())
 }
@@ -641,8 +691,27 @@ fn mouse_activate_result(source_already_foreground: bool, activated_source: bool
     }
 }
 
+fn button_flag_for_down(msg: u32, w: WPARAM) -> usize {
+    match msg {
+        WM_LBUTTONDOWN => 0x0001,
+        WM_RBUTTONDOWN => 0x0002,
+        WM_MBUTTONDOWN => 0x0010,
+        WM_XBUTTONDOWN => {
+            if ((w.0 >> 16) & 0xFFFF) == 1 {
+                0x0020
+            } else {
+                0x0040
+            }
+        }
+        _ => 0,
+    }
+}
+
 fn try_activate_source(source: HWND, pid: u32) -> (bool, bool) {
-    if !verify_source_pid(source, pid) || unsafe { IsIconic(source) }.as_bool() {
+    if !verify_source_pid(source, pid)
+        || !unsafe { IsWindowVisible(source) }.as_bool()
+        || unsafe { IsIconic(source) }.as_bool()
+    {
         return (false, false);
     }
     unsafe {
@@ -683,7 +752,10 @@ fn wheel(
     keys: WPARAM,
     pos: LPARAM,
 ) -> Result<()> {
-    if !verify_source_pid(source, pid) || unsafe { IsIconic(source) }.as_bool() {
+    if !verify_source_pid(source, pid)
+        || !unsafe { IsWindowVisible(source) }.as_bool()
+        || unsafe { IsIconic(source) }.as_bool()
+    {
         return Ok(());
     }
     let cursor = unpack_point(pos);
@@ -1011,7 +1083,10 @@ impl HostState {
 
     fn forward_mouse_down(&self, host: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         let source = handle(self.tracking.source);
-        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+        if !verify_source_pid(source, self.tracking.pid)
+            || !unsafe { IsWindowVisible(source) }.as_bool()
+            || unsafe { IsIconic(source) }.as_bool()
+        {
             return;
         }
         let Some(host_screen) = self.host_client_to_screen(host, l) else {
@@ -1041,7 +1116,10 @@ impl HostState {
         unsafe {
             let _ = SetCapture(host);
         }
-        let _ = self.post_client_mouse(target, WM_MOUSEMOVE, w, source_pt);
+        // Strip the newly pressed button bit on the synthetic pre-down move so
+        // Chromium/Electron sees a clean hover -> press transition.
+        let hover_w = WPARAM(w.0 & !button_flag_for_down(msg, w));
+        let _ = self.post_client_mouse(target, WM_MOUSEMOVE, hover_w, source_pt);
         self.last_move.set(Some((Instant::now(), source_pt)));
         let _ = self.post_client_mouse(target, msg, w, source_pt);
     }
@@ -1054,7 +1132,10 @@ impl HostState {
             return;
         }
         let source = handle(self.tracking.source);
-        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+        if !verify_source_pid(source, self.tracking.pid)
+            || !unsafe { IsWindowVisible(source) }.as_bool()
+            || unsafe { IsIconic(source) }.as_bool()
+        {
             return;
         }
         // Background capture only receives events over the host. If the button was
@@ -1098,6 +1179,7 @@ impl HostState {
                 }
             }
             if verify_source_pid(source, self.tracking.pid)
+                && unsafe { IsWindowVisible(source) }.as_bool()
                 && !unsafe { IsIconic(source) }.as_bool()
                 && let Some(host_screen) = self.host_client_to_screen(host, l)
                 && let Some(source_pt) =
@@ -1129,6 +1211,7 @@ impl HostState {
             return;
         }
         if verify_source_pid(source, self.tracking.pid)
+            && unsafe { IsWindowVisible(source) }.as_bool()
             && !unsafe { IsIconic(source) }.as_bool()
             && let Some(host_screen) = self.host_client_to_screen(host, l)
         {
@@ -1151,7 +1234,10 @@ impl HostState {
 
     fn forward_mouse_dblclk(&self, host: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         let source = handle(self.tracking.source);
-        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+        if !verify_source_pid(source, self.tracking.pid)
+            || !unsafe { IsWindowVisible(source) }.as_bool()
+            || unsafe { IsIconic(source) }.as_bool()
+        {
             return;
         }
         let Some(host_screen) = self.host_client_to_screen(host, l) else {
@@ -1174,7 +1260,10 @@ impl HostState {
 
     fn forward_key(&self, msg: u32, w: WPARAM, l: LPARAM) {
         let source = handle(self.tracking.source);
-        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+        if !verify_source_pid(source, self.tracking.pid)
+            || !unsafe { IsWindowVisible(source) }.as_bool()
+            || unsafe { IsIconic(source) }.as_bool()
+        {
             return;
         }
         let _ = try_activate_source(source, self.tracking.pid);
@@ -1281,6 +1370,7 @@ unsafe fn host_body(host: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             }
             let source = handle(state.tracking.source);
             let source_ht = if verify_source_pid(source, state.tracking.pid)
+                && unsafe { IsWindowVisible(source) }.as_bool()
                 && !unsafe { IsIconic(source) }.as_bool()
             {
                 state
@@ -1624,8 +1714,12 @@ impl Host {
     fn new(tracking: Arc<Tracking>, anchor: RECT, initial: RECT) -> Result<Self> {
         register_host_class()?;
         unsafe {
+            // Do NOT set WS_EX_NOACTIVATE: it causes Windows to ignore MA_ACTIVATE
+            // when PinGleam is not the foreground process, blocking SetForegroundWindow
+            // handoff to the parked source. WM_MOUSEACTIVATE returns MA_NOACTIVATE
+            // whenever source is already foreground or activates directly.
             let hwnd = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
                 HOST_CLASS,
                 w!("PinGleam Off-record"),
                 WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX | WS_SYSMENU,
@@ -1796,8 +1890,17 @@ impl Host {
                     Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
                 }
             }
-            if !unsafe { IsWindow(Some(source)) }.as_bool() {
-                return Err("Off-record source closed.".into());
+            let source_exists = unsafe { IsWindow(Some(source)) }.as_bool();
+            let source_visible = source_exists && unsafe { IsWindowVisible(source) }.as_bool();
+            let source_iconic = source_exists && unsafe { IsIconic(source) }.as_bool();
+            if !source_exists || is_source_hidden(source_visible, source_iconic) {
+                // Close the mirror immediately when the source is destroyed or hides to tray
+                // (e.g. ChatGPT/Claude close button calls SW_HIDE instead of DestroyWindow).
+                self.state().hide_host(self.hwnd);
+                if let Some(wake) = &self.state().tracking.wake {
+                    let _ = wake.try_send(());
+                }
+                return Ok(());
             }
             protected(self.hwnd)?;
 
@@ -2044,6 +2147,10 @@ impl<W: Windows, J: Journal> Board<W, J> {
             self.prune()?;
             return Err("Window closed.".into());
         }
+        if self.windows.is_hidden(&pin.saved) {
+            self.prune()?;
+            return Ok(());
+        }
         if let Err(e) = self.windows.restore_placement(&pin.saved, &placement) {
             self.persist().map_err(|save| format!("{e} {save}"))?;
             return Err(e);
@@ -2062,7 +2169,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
             return self.sync_remembered(hwnd);
         }
         let pin = &self.pins[i];
-        if !self.windows.matches(&pin.saved) {
+        if !self.windows.matches(&pin.saved) || self.windows.is_hidden(&pin.saved) {
             return Err("Window closed.".into());
         }
         if pin.off_record() {
@@ -2186,7 +2293,7 @@ impl<W: Windows, J: Journal> Board<W, J> {
 
 fn check_parked(h: HWND) -> Result<()> {
     let _dpi = Physical::enter()?;
-    if unsafe { IsIconic(h) }.as_bool() {
+    if unsafe { IsIconic(h) }.as_bool() || !unsafe { IsWindowVisible(h) }.as_bool() {
         return Ok(());
     }
     if !outside(bounds(h)?, desktop()) {

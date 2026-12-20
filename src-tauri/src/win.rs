@@ -491,7 +491,7 @@ fn topmost_raw(h: HWND, on: bool) -> std::result::Result<(), HRESULT> {
             0,
             0,
             0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
         )
         .map_err(|e| e.code())
     }
@@ -660,6 +660,15 @@ impl Windows for Desktop {
         }
         let (pid, _) = identity(h);
         pid == s.pid
+    }
+
+    fn is_hidden(&self, s: &Original) -> bool {
+        let h = handle(s.hwnd);
+        if s.pid == 0 || s.pid == std::process::id() || !unsafe { IsWindow(Some(h)) }.as_bool() {
+            return false;
+        }
+        let (pid, _) = identity(h);
+        pid == s.pid && unsafe { !IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() }
     }
 
     fn apply(&self, s: &Original, effect: Effect) -> Result<()> {
