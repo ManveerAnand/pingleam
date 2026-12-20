@@ -1755,3 +1755,11 @@ will disable that beacon separately. No push, merge, deploy, Store-listing edit,
 winget PR change, application launch, visible desktop control or interaction with the running
 PinGleam was performed. Rust/app UI checks were not rerun because only site, docs and badge
 assets changed; CONTRIBUTING permits docs-only checks. A fresh Store install remains unverified.
+
+## Launch copy packet · 2026-12-20
+
+**Changed.** Added ten files in [docs/marketing](docs/marketing/README.md): Show HN, five Reddit destinations (r/Windows11 is permission-only modmail), Product Hunt, X/Bluesky, LinkedIn, YouTube, AlternativeTo, directories, a 1,122-word Off-record article, and the posting/media plan. Copy retains published v0.1.0 minimize/self-close issues, unsigned GitHub installer/SmartScreen, Store-first downloads, full default shortcuts, Touch's capture-visible editing, and camera/phone/capture-method limits. Technical details follow source `c4a5707`; newer source is not presented as a fixed release.
+
+**Verified.** Read and self-reviewed all ten files / 81 sections using the humanizer pass. Automated copy checks passed: banned wording and em dashes absent; Product Hunt name/tagline/description 8/52/422 characters; X blocks 184–251 characters, Bluesky launch 260; article length; all 17 relative links/anchors and referenced media paths. YouTube chapters match the 60-second timeline and meet minimum chapter lengths. Store and site returned HTTP 200 with expected titles; public GitHub release and mirror.rs permalink were readable. HN/PH/Microsoft/YouTube primary guidance was checked. `git diff --check` passed. Rust/UI tests were not run for documentation-only changes, per CONTRIBUTING.md.
+
+**Next / limits.** Owner supplies a true maker story (or removes it), published article URL and uploaded trailer URL, selects launch dates, prepares PH gallery/logo exports, and posts. Reddit rule pages returned empty tables: live rules, exact flair labels, account eligibility and r/Windows11 moderator permission remain submission-time checks. Directory forms, a fresh Store install, remote sharing and final media/audio were not verified here. No posting, account creation, push, merge, app launch or changes to site/, src-tauri/ or ui/.
