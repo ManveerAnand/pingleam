@@ -399,6 +399,28 @@
     return button;
   }
 
+  function makeRestartIcon() {
+    return createSvg(15, 15, '0 0 24 24', [
+      { tag: 'path', attrs: { d: 'M20 11a8 8 0 1 0 2 5.3M20 4v7h-7' } }
+    ], { strokeWidth: 1.85 });
+  }
+
+  function makeRestartLiveButton() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'icon-btn restart-live-btn';
+    button.hidden = true;
+    button.dataset.tooltip = 'Restart live';
+    button.appendChild(makeRestartIcon());
+    return button;
+  }
+
+  function makeOpenAppIcon() {
+    return createSvg(15, 15, '0 0 24 24', [
+      { tag: 'path', attrs: { d: 'M14 5h5v5M10 14 19 5M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4' } }
+    ], { strokeWidth: 1.85 });
+  }
+
   function makeFallbackAppIcon() {
     return createSvg(15, 15, '0 0 24 24', [
       { tag: 'rect', attrs: { x: 3.5, y: 4.5, width: 17, height: 15, rx: 3 } },
@@ -536,10 +558,26 @@
     readout.setAttribute('aria-hidden', 'true');
 
     sliderRow.append(slider, readout);
+    const offRecordRow = document.createElement('div');
+    offRecordRow.className = 'card-off-record-row';
     const offRecordBtn = makeOffRecordSwitch();
-    card.append(top, sliderRow, offRecordBtn);
+    const restartBtn = makeRestartLiveButton();
+    offRecordRow.append(offRecordBtn, restartBtn);
+    card.append(top, sliderRow, offRecordRow);
 
-    card._refs = { badge, titleEl, rememberBtn, ghostBtn, unpinBtn, slider, readout, offRecordBtn, touchBtn };
+    card._refs = {
+      badge,
+      titleEl,
+      rememberBtn,
+      ghostBtn,
+      unpinBtn,
+      sliderRow,
+      slider,
+      readout,
+      offRecordBtn,
+      restartBtn,
+      touchBtn
+    };
 
     // Only a confirmed row may indicate exclusion. Both actions can change
     // the host, so serialize them without disabling click-through or opacity.
@@ -553,21 +591,37 @@
       }
     }
     offRecordBtn.addEventListener('click', () => {
+      if (card._row.restarting) return;
       changeHost('set_off_record', { hwnd, on: !card._row.offRecord });
     });
     touchBtn.addEventListener('click', () => {
-      if (card._row.offRecord) changeHost('touch_source', { hwnd });
+      if (card._row.offRecord && !card._row.restarting) changeHost('touch_source', { hwnd });
+    });
+    restartBtn.addEventListener('click', () => {
+      const phase = card._row.restartState;
+      if (phase === 'closing' || phase === 'relaunching') return;
+      if (phase === 'confirmEnd') {
+        invokeCommand('confirm_end_app', { hwnd });
+      } else {
+        invokeCommand('restart_live', { hwnd });
+      }
     });
 
     rememberBtn.addEventListener('click', () => {
+      if (card._row.restarting) return;
       invokeCommand('set_remember', { hwnd, on: !card._row.remembered });
     });
 
     ghostBtn.addEventListener('click', () => {
+      if (card._row.restarting) return;
       invokeCommand('toggle_click_through', { hwnd });
     });
 
     unpinBtn.addEventListener('click', () => {
+      if (card._row.restarting) {
+        invokeCommand('cancel_restart', { hwnd });
+        return;
+      }
       state.lastAction = 'unpin';
       invokeCommand('unpin', { hwnd });
     });
@@ -575,6 +629,10 @@
     card.addEventListener('keydown', e => {
       if (e.key === 'Delete') {
         e.preventDefault();
+        if (card._row.restarting) {
+          invokeCommand('cancel_restart', { hwnd });
+          return;
+        }
         state.lastAction = 'unpin';
         invokeCommand('unpin', { hwnd });
       }
@@ -632,7 +690,21 @@
 
     const offRecord = row.offRecord === true;
     const remembered = row.remembered === true;
-    card._row = { hwnd, title, clickThrough, opacity, offRecord, remembered };
+    const restartState = typeof row.restartState === 'string' ? row.restartState : null;
+    const restarting = row.restarting === true;
+    const canRestartLive = row.canRestartLive === true || restartState !== null;
+    card._row = {
+      hwnd,
+      title,
+      clickThrough,
+      opacity,
+      offRecord,
+      remembered,
+      canRestartLive,
+      restartState,
+      restarting
+    };
+    card.classList.toggle('is-restarting', restarting);
 
     setAppBadgeIcon(refs.badge, row.icon);
 
@@ -641,6 +713,10 @@
       ? `${row.title} (${row.exe})`
       : title;
 
+    refs.rememberBtn.hidden = restarting;
+    refs.ghostBtn.hidden = restarting;
+    refs.sliderRow.hidden = restarting;
+
     refs.rememberBtn.setAttribute('aria-checked', String(remembered));
     refs.rememberBtn.setAttribute('aria-label', `Remember ${title}`);
     refs.rememberBtn.dataset.tooltip = remembered
@@ -648,20 +724,55 @@
       : 'Remember · Auto-pin when it opens';
 
     refs.ghostBtn.setAttribute('aria-checked', String(clickThrough));
+    refs.offRecordBtn.disabled = restarting;
     refs.offRecordBtn.setAttribute('aria-label', `Off-record for ${title}`);
     refs.offRecordBtn.setAttribute('aria-checked', String(offRecord));
     refs.touchBtn.setAttribute('aria-label', `Touch to edit ${title}`);
-    refs.touchBtn.hidden = !offRecord;
+    refs.touchBtn.hidden = !offRecord || restarting;
+
+    const showRestart = canRestartLive && (offRecord || restarting);
+    refs.restartBtn.hidden = !showRestart;
+    const isBusy = restartState === 'closing' || restartState === 'relaunching';
+    const isConfirm = restartState === 'confirmEnd';
+    refs.restartBtn.className = isConfirm
+      ? 'restart-live-btn confirm-end'
+      : isBusy
+        ? 'icon-btn restart-live-btn is-busy'
+        : 'icon-btn restart-live-btn';
+    refs.restartBtn.disabled = isBusy;
+    if (isBusy) refs.restartBtn.setAttribute('aria-busy', 'true');
+    else refs.restartBtn.removeAttribute('aria-busy');
+    if (isConfirm) {
+      if (refs.restartBtn.dataset.mode !== 'confirm') {
+        refs.restartBtn.dataset.mode = 'confirm';
+        refs.restartBtn.replaceChildren('End app?');
+      }
+      refs.restartBtn.dataset.tooltip = 'End app?';
+      refs.restartBtn.setAttribute('aria-label', `End app? ${title}`);
+    } else {
+      if (refs.restartBtn.dataset.mode !== 'icon') {
+        refs.restartBtn.dataset.mode = 'icon';
+        refs.restartBtn.replaceChildren(makeRestartIcon());
+      }
+      refs.restartBtn.dataset.tooltip = isBusy ? 'Restarting…' : 'Restart live';
+      refs.restartBtn.setAttribute('aria-label', isBusy ? `Restarting ${title}` : `Restart ${title} live`);
+    }
 
     const labels = getCardTooltipLabels(title, clickThrough);
     refs.ghostBtn.setAttribute('data-tooltip', labels.ghostTip);
     refs.ghostBtn.setAttribute('aria-label', labels.ghostAria);
     if (labels.ghostDesc) refs.ghostBtn.setAttribute('aria-description', labels.ghostDesc);
     else refs.ghostBtn.removeAttribute('aria-description');
-    refs.unpinBtn.setAttribute('data-tooltip', labels.unpinTip);
-    refs.unpinBtn.setAttribute('aria-label', labels.unpinAria);
-    if (labels.unpinDesc) refs.unpinBtn.setAttribute('aria-description', labels.unpinDesc);
-    else refs.unpinBtn.removeAttribute('aria-description');
+    if (restarting) {
+      refs.unpinBtn.setAttribute('data-tooltip', 'Cancel');
+      refs.unpinBtn.setAttribute('aria-label', `Cancel restart for ${title}`);
+      refs.unpinBtn.removeAttribute('aria-description');
+    } else {
+      refs.unpinBtn.setAttribute('data-tooltip', labels.unpinTip);
+      refs.unpinBtn.setAttribute('aria-label', labels.unpinAria);
+      if (labels.unpinDesc) refs.unpinBtn.setAttribute('aria-description', labels.unpinDesc);
+      else refs.unpinBtn.removeAttribute('aria-description');
+    }
 
     refs.slider.dataset.tooltip = labels.opacityTip;
     refs.slider.setAttribute('aria-label', labels.opacityAria);
@@ -731,6 +842,12 @@
     const actions = document.createElement('div');
     actions.className = 'card-actions';
 
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'icon-btn open-app-btn';
+    openBtn.dataset.tooltip = 'Open';
+    openBtn.appendChild(makeOpenAppIcon());
+
     const rememberBtn = document.createElement('button');
     rememberBtn.type = 'button';
     rememberBtn.className = 'icon-btn remember-btn';
@@ -739,16 +856,20 @@
     rememberBtn.dataset.tooltip = 'Remembered · Click to forget';
     rememberBtn.appendChild(makeRememberIcon());
 
-    actions.appendChild(rememberBtn);
+    actions.append(openBtn, rememberBtn);
     top.append(badge, titleWrap, meta, actions);
     card.appendChild(top);
 
-    card._refs = { badge, titleEl, meta, rememberBtn };
+    card._refs = { badge, titleEl, meta, openBtn, rememberBtn };
 
+    const openApp = () => {
+      invokeCommand('open_remembered', { exe: card._rule.exe });
+    };
     const forget = () => {
       state.lastAction = 'forget';
       invokeCommand('forget_app', { exe: card._rule.exe });
     };
+    openBtn.addEventListener('click', openApp);
     rememberBtn.addEventListener('click', forget);
     card.addEventListener('keydown', e => {
       if (e.key === 'Delete') {
@@ -770,13 +891,16 @@
       name,
       opacity,
       clickThrough: Boolean(rule.clickThrough),
-      offRecord: Boolean(rule.offRecord)
+      offRecord: Boolean(rule.offRecord),
+      chromium: Boolean(rule.chromium)
     };
     card.dataset.exe = card._rule.exe;
     setAppBadgeIcon(refs.badge, rule.icon);
     refs.titleEl.textContent = name;
     refs.titleEl.title = card._rule.exe || name;
     refs.meta.textContent = `${opacity}%`;
+    refs.openBtn.dataset.tooltip = card._rule.offRecord && card._rule.chromium ? 'Open live' : 'Open';
+    refs.openBtn.setAttribute('aria-label', `Open ${name}`);
     refs.rememberBtn.setAttribute('aria-checked', 'true');
     refs.rememberBtn.setAttribute('aria-label', `Remember ${name}`);
   }
@@ -818,6 +942,12 @@
       }
       if (Boolean(prev.clickThrough) !== Boolean(next.clickThrough)) {
         announce(next.clickThrough ? 'Click-through on' : 'Click-through off');
+        return;
+      }
+      if ((prev.restartState || null) !== (next.restartState || null) && next.restartState) {
+        if (next.restartState === 'confirmEnd') announce('End app?');
+        else if (next.restartState === 'closing') announce('Restarting');
+        else if (next.restartState === 'relaunching') announce('Relaunching');
         return;
       }
     }

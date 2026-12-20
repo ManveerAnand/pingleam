@@ -1,13 +1,13 @@
 use crate::{
     core::{Board, Hwnd, Result, Settings, exe_display_name},
-    icon, picker, remember,
+    icon, picker, relaunch, remember,
     store::Store,
     win::{self, Desktop},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Mutex, MutexGuard},
     time::{Duration, Instant, SystemTime},
 };
@@ -41,6 +41,9 @@ pub struct Session {
     icons: HashMap<Hwnd, Vec<u8>>,
     exe_icons: HashMap<String, Option<Vec<u8>>>,
     watcher: Option<remember::Watcher>,
+    move_wake: Option<std::sync::mpsc::SyncSender<()>>,
+    live: relaunch::LiveTracker,
+    restarts: HashMap<Hwnd, relaunch::RestartJob>,
     previous: Option<Hwnd>,
     peek_generation: u64,
     shortcuts: shortcuts::Shortcuts,
@@ -57,6 +60,10 @@ pub struct Row {
     click_through: bool,
     off_record: bool,
     remembered: bool,
+    can_restart_live: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    restart_state: Option<relaunch::RestartPhase>,
+    restarting: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -68,6 +75,7 @@ pub struct RememberedRow {
     opacity: u8,
     click_through: bool,
     off_record: bool,
+    chromium: bool,
 }
 
 #[test]
@@ -81,6 +89,9 @@ fn row_reports_click_through_and_off_record_independently() {
         click_through: true,
         off_record: true,
         remembered: true,
+        can_restart_live: true,
+        restart_state: None,
+        restarting: false,
     };
     for enabled in [true, false] {
         row.off_record = enabled;
@@ -88,6 +99,9 @@ fn row_reports_click_through_and_off_record_independently() {
         assert_eq!(json["offRecord"], enabled);
         assert_eq!(json["clickThrough"], true);
         assert_eq!(json["remembered"], true);
+        assert_eq!(json["canRestartLive"], true);
+        assert_eq!(json["restarting"], false);
+        assert!(json.get("restartState").is_none());
     }
 }
 
@@ -149,10 +163,20 @@ impl Session {
         self.icons
             .retain(|id, _| pins.iter().any(|p| p.saved.hwnd == *id));
         let settings = &self.board.settings;
-        pins.iter()
+        let mut pinned_hwnds = HashSet::with_capacity(pins.len());
+        let mut out: Vec<Row> = pins
+            .iter()
             .map(|pin| {
                 let s = &pin.saved;
+                pinned_hwnds.insert(s.hwnd);
                 let png = self.icons.entry(s.hwnd).or_insert_with(|| icon::png(s));
+                let restart_state = self.restarts.get(&s.hwnd).map(|j| j.phase);
+                let can_restart_live = restart_state.is_some()
+                    || (pin.off_record()
+                        && pin.is_chromium()
+                        && !self
+                            .live
+                            .is_live(s.pid, relaunch::process_creation_time(s.pid)));
                 Row {
                     hwnd: s.hwnd,
                     title: win::title(s.hwnd),
@@ -162,9 +186,34 @@ impl Session {
                     click_through: pin.effect.click_through,
                     off_record: pin.off_record(),
                     remembered: settings.is_remembered(&s.exe),
+                    can_restart_live,
+                    restart_state,
+                    restarting: false,
                 }
             })
-            .collect()
+            .collect();
+        let mut pending: Vec<&relaunch::RestartJob> = self
+            .restarts
+            .values()
+            .filter(|job| !pinned_hwnds.contains(&job.old_hwnd))
+            .collect();
+        pending.sort_by_key(|job| job.old_hwnd);
+        for job in pending {
+            out.push(Row {
+                hwnd: job.old_hwnd,
+                title: job.title.clone(),
+                exe: job.exe.clone(),
+                icon: job.icon.clone(),
+                opacity: job.effect.opacity,
+                click_through: job.effect.click_through,
+                off_record: true,
+                remembered: job.remembered,
+                can_restart_live: true,
+                restart_state: Some(job.phase),
+                restarting: true,
+            });
+        }
+        out
     }
 
     fn remembered_rows(&mut self) -> Vec<RememberedRow> {
@@ -189,9 +238,16 @@ impl Session {
                     opacity: rule.opacity,
                     click_through: rule.click_through,
                     off_record: rule.off_record,
+                    chromium: rule.chromium,
                 }
             })
             .collect()
+    }
+
+    fn wake_watcher(&self) {
+        if let Some(wake) = &self.move_wake {
+            let _ = wake.try_send(());
+        }
     }
 }
 
@@ -264,6 +320,9 @@ pub fn toggle_click_through(app: AppHandle, hwnd: Hwnd) -> Result<()> {
 }
 #[tauri::command]
 pub fn set_off_record(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
+    if !on {
+        lock(&app).restarts.remove(&hwnd);
+    }
     change(&app, |b| b.set_off_record(hwnd, on))
 }
 #[tauri::command]
@@ -271,19 +330,185 @@ pub fn touch_source(app: AppHandle, hwnd: Hwnd) -> Result<()> {
     change(&app, |b| b.touch_source(hwnd))
 }
 #[tauri::command]
+pub fn restart_live(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    let pid = {
+        let mut session = lock(&app);
+        if crate::diagnostics::is_closing() {
+            return Ok(());
+        }
+        if session.restarts.contains_key(&hwnd) {
+            return Ok(());
+        }
+        let Some(pin) = session.board.pins().iter().find(|p| p.saved.hwnd == hwnd) else {
+            return Err("Window is no longer pinned.".into());
+        };
+        if !pin.is_chromium() {
+            return Err("Only Chromium apps need Restart live.".into());
+        }
+        if !pin.off_record() {
+            return Err("Turn Off-record on first.".into());
+        }
+        let s = pin.saved.clone();
+        let effect = pin.effect;
+        let remembered = session.board.settings.is_remembered(&s.exe);
+        let png = session
+            .icons
+            .entry(s.hwnd)
+            .or_insert_with(|| icon::png(&s))
+            .clone();
+        let aumid = relaunch::process_aumid(s.pid);
+        let package_family = aumid
+            .as_deref()
+            .and_then(relaunch::package_family_from_aumid)
+            .map(ToString::to_string)
+            .or_else(|| relaunch::package_family_from_exe(&s.exe));
+        let mut existing_hwnds: HashSet<Hwnd> = remember::enumerate_top_level()
+            .into_iter()
+            .filter(|&id| id != hwnd)
+            .collect();
+        for p in session.board.pins() {
+            if p.saved.hwnd != hwnd {
+                existing_hwnds.insert(p.saved.hwnd);
+            }
+        }
+        let job = relaunch::RestartJob {
+            old_hwnd: hwnd,
+            pid: s.pid,
+            creation_time: relaunch::process_creation_time(s.pid),
+            title: win::title(s.hwnd),
+            exe: s.exe,
+            icon: format!("data:image/png;base64,{}", STANDARD.encode(&png)),
+            aumid,
+            package_family,
+            effect,
+            remembered,
+            phase: relaunch::RestartPhase::Closing,
+            phase_changed_at: Instant::now(),
+            existing_hwnds,
+            discovered: None,
+        };
+        session.restarts.insert(hwnd, job);
+        session.wake_watcher();
+        s.pid
+    };
+    relaunch::request_close_process(pid);
+    refresh(&app);
+    Ok(())
+}
+#[tauri::command]
+pub fn confirm_end_app(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    let target = {
+        let session = lock(&app);
+        let Some(job) = session.restarts.get(&hwnd) else {
+            return Ok(());
+        };
+        if job.phase != relaunch::RestartPhase::ConfirmEnd {
+            return Ok(());
+        }
+        (job.pid, job.creation_time)
+    };
+    let result = relaunch::terminate_process(target.0, target.1);
+    if let Err(e) = result {
+        let _ = app.emit("pin-error", &e);
+        return Err(e);
+    }
+    let launched = launch_restart_job(&app, hwnd);
+    refresh(&app);
+    if let Err(e) = &launched {
+        let _ = app.emit("pin-error", e);
+    }
+    launched
+}
+#[tauri::command]
+pub fn cancel_restart(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    lock(&app).restarts.remove(&hwnd);
+    refresh(&app);
+    Ok(())
+}
+#[tauri::command]
 pub fn set_remember(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
-    change(&app, |b| b.set_remember(hwnd, on))
+    let aumid = if on {
+        let pid = lock(&app)
+            .board
+            .pins()
+            .iter()
+            .find(|p| p.saved.hwnd == hwnd)
+            .map(|p| p.saved.pid);
+        pid.and_then(relaunch::process_aumid)
+    } else {
+        None
+    };
+    change(&app, |b| b.set_remember_with_aumid(hwnd, on, aumid))
 }
 #[tauri::command]
 pub fn forget_app(app: AppHandle, exe: String) -> Result<()> {
     change(&app, |b| b.forget_app(&exe))
 }
 #[tauri::command]
+pub fn open_remembered(app: AppHandle, exe: String) -> Result<()> {
+    let rule = {
+        let session = lock(&app);
+        session
+            .board
+            .settings
+            .rule_for(&exe)
+            .cloned()
+            .ok_or_else(|| "App is not remembered.".to_string())?
+    };
+    let include_live_flag = rule.off_record && rule.chromium;
+    let alias = if relaunch::is_windows_apps_exe(&rule.exe) || rule.aumid.is_some() {
+        relaunch::find_app_execution_alias(&rule.exe, rule.aumid.as_deref())
+    } else {
+        None
+    };
+    let plan = relaunch::plan_launch(
+        &rule.exe,
+        rule.aumid.as_deref(),
+        alias.as_deref(),
+        &[],
+        include_live_flag,
+    )?;
+    let launched_pid = match relaunch::execute_launch(&plan) {
+        Ok(pid) => pid,
+        Err(e) => {
+            let _ = app.emit("pin-error", &e);
+            return Err(e);
+        }
+    };
+    if include_live_flag {
+        let creation = relaunch::process_creation_time(launched_pid);
+        let pfn = rule
+            .aumid
+            .as_deref()
+            .and_then(relaunch::package_family_from_aumid)
+            .map(ToString::to_string)
+            .or_else(|| relaunch::package_family_from_exe(&rule.exe));
+        let mut session = lock(&app);
+        session.live.record_pid(launched_pid, creation);
+        session
+            .live
+            .record_pending_launch(rule.exe, pfn, Instant::now());
+        session.wake_watcher();
+    }
+    Ok(())
+}
+#[tauri::command]
 pub fn unpin(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    let removed_restart = {
+        let mut session = lock(&app);
+        let has_pin = session.board.pins().iter().any(|p| p.saved.hwnd == hwnd);
+        let removed = session.restarts.remove(&hwnd).is_some();
+        !has_pin && removed
+    };
+    if removed_restart {
+        refresh(&app);
+        return Ok(());
+    }
     change(&app, |b| b.unpin(hwnd))
 }
 #[tauri::command]
 pub fn unpin_all(app: AppHandle) -> Result<()> {
+    lock(&app).restarts.clear();
     change(&app, Board::unpin_all)
 }
 #[tauri::command]
@@ -403,6 +628,9 @@ fn menu(app: &AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>> {
     menu.append(&item("pin", "Pin foreground")?)?;
     menu.append(&item("all", "Unpin all")?)?;
     for row in rows {
+        if row.restarting {
+            continue;
+        }
         let title = if row.title.is_empty() {
             &row.exe
         } else {
@@ -687,13 +915,16 @@ pub fn setup(app: &AppHandle) -> Result<()> {
     // Coalesce drag completions and window-show wakeups.
     let (move_wake, moved) = std::sync::mpsc::sync_channel(1);
     board.move_wake = Some(move_wake.clone());
-    let (watcher, watch_rx) = remember::Watcher::start(Some(move_wake))?;
+    let (watcher, watch_rx) = remember::Watcher::start(Some(move_wake.clone()))?;
     let shortcuts = shortcuts::install(app, &board.settings.hotkeys)?;
     app.manage(Mutex::new(Session {
         board,
         icons: HashMap::new(),
         exe_icons: HashMap::new(),
         watcher: Some(watcher),
+        move_wake: Some(move_wake),
+        live: relaunch::LiveTracker::default(),
+        restarts: HashMap::new(),
         previous: None,
         peek_generation: 0,
         shortcuts,
@@ -781,7 +1012,12 @@ pub fn setup(app: &AppHandle) -> Result<()> {
             let _ = std::fs::write(directory.join("ready"), flyout_id.to_string());
         }
         loop {
-            let wait = tracker.next_timeout(Instant::now(), Duration::from_millis(350));
+            let max_wait = if lock(&app).restarts.is_empty() {
+                Duration::from_millis(350)
+            } else {
+                Duration::from_millis(120)
+            };
+            let wait = tracker.next_timeout(Instant::now(), max_wait);
             if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = moved.recv_timeout(wait) {
                 break;
             }
@@ -793,6 +1029,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
             for hwnd in watch_rx.try_iter() {
                 tracker.note_show(hwnd, now);
             }
+            tick_restarts(&app, &mut tracker);
             mark_pinned_seen(&app, &mut tracker);
             for hwnd in tracker.take_ready(now) {
                 try_auto_pin(&app, &mut tracker, hwnd);
@@ -801,6 +1038,9 @@ pub fn setup(app: &AppHandle) -> Result<()> {
                 let (live_pid, live_class) = win::window_identity(hwnd);
                 live_pid == pid && live_class == class
             });
+            lock(&app)
+                .live
+                .prune(relaunch::is_process_alive, Instant::now());
             #[cfg(not(feature = "store"))]
             updates::check(&app, false);
             // WebView2 can miss a blur when focus moves directly between native
@@ -913,6 +1153,178 @@ fn scan_open_remembered(app: &AppHandle, tracker: &mut remember::Tracker) {
     }
 }
 
+fn launch_restart_job(app: &AppHandle, old_hwnd: Hwnd) -> Result<()> {
+    let spec = {
+        let session = lock(app);
+        let Some(job) = session.restarts.get(&old_hwnd) else {
+            return Ok(());
+        };
+        (
+            job.exe.clone(),
+            job.aumid.clone(),
+            job.package_family.clone(),
+        )
+    };
+    let alias = if relaunch::is_windows_apps_exe(&spec.0) || spec.1.is_some() {
+        relaunch::find_app_execution_alias(&spec.0, spec.1.as_deref())
+    } else {
+        None
+    };
+    let plan = relaunch::plan_launch(&spec.0, spec.1.as_deref(), alias.as_deref(), &[], true)?;
+    let new_pid = match relaunch::execute_launch(&plan) {
+        Ok(pid) => pid,
+        Err(e) => {
+            lock(app).restarts.remove(&old_hwnd);
+            return Err(e);
+        }
+    };
+    let creation = relaunch::process_creation_time(new_pid);
+    let now = Instant::now();
+    let mut session = lock(app);
+    session.live.record_pid(new_pid, creation);
+    session.live.record_pending_launch(spec.0, spec.2, now);
+    if let Some(job) = session.restarts.get_mut(&old_hwnd) {
+        job.phase = relaunch::RestartPhase::Relaunching;
+        job.phase_changed_at = now;
+        job.discovered = None;
+    }
+    session.wake_watcher();
+    Ok(())
+}
+
+fn find_restarted_window(
+    job: &relaunch::RestartJob,
+    pinned_hwnds: &HashSet<Hwnd>,
+) -> Option<(Hwnd, u32, String)> {
+    for cand_hwnd in remember::enumerate_top_level() {
+        if pinned_hwnds.contains(&cand_hwnd) || job.existing_hwnds.contains(&cand_hwnd) {
+            continue;
+        }
+        let Some(cand) = remember::probe_window(cand_hwnd) else {
+            continue;
+        };
+        if !remember::is_main_window(&cand) || !relaunch::is_chromium_class(&cand.class_name) {
+            continue;
+        }
+        if cand.pid == job.pid && relaunch::process_creation_time(cand.pid) == job.creation_time {
+            continue;
+        }
+        let Some(cand_exe) = win::executable_path(cand.pid) else {
+            continue;
+        };
+        let cand_pfn = relaunch::process_aumid(cand.pid)
+            .as_deref()
+            .and_then(relaunch::package_family_from_aumid)
+            .map(ToString::to_string)
+            .or_else(|| relaunch::package_family_from_exe(&cand_exe));
+        if relaunch::app_matches_target(
+            &job.exe,
+            job.package_family.as_deref(),
+            &cand_exe,
+            cand_pfn.as_deref(),
+        ) {
+            return Some((cand.hwnd, cand.pid, cand.class_name));
+        }
+    }
+    None
+}
+
+fn tick_restarts(app: &AppHandle, tracker: &mut remember::Tracker) {
+    let keys: Vec<Hwnd> = lock(app).restarts.keys().copied().collect();
+    if keys.is_empty() {
+        return;
+    }
+    let mut needs_refresh = false;
+    for old_hwnd in keys {
+        let snapshot = lock(app).restarts.get(&old_hwnd).cloned();
+        let Some(job) = snapshot else {
+            continue;
+        };
+        let alive = match job.phase {
+            relaunch::RestartPhase::Closing | relaunch::RestartPhase::ConfirmEnd => {
+                relaunch::is_process_alive(job.pid, job.creation_time)
+            }
+            relaunch::RestartPhase::Relaunching => false,
+        };
+        if job.phase == relaunch::RestartPhase::Relaunching {
+            let pinned_hwnds: HashSet<Hwnd> = lock(app)
+                .board
+                .pins()
+                .iter()
+                .map(|p| p.saved.hwnd)
+                .collect();
+            if let Some((new_hwnd, new_pid, new_class)) = find_restarted_window(&job, &pinned_hwnds)
+            {
+                let now = Instant::now();
+                let settled = {
+                    let mut session = lock(app);
+                    if let Some(live_job) = session.restarts.get_mut(&old_hwnd) {
+                        match live_job.discovered {
+                            Some((seen_hwnd, first_seen)) if seen_hwnd == new_hwnd => {
+                                now.saturating_duration_since(first_seen)
+                                    >= relaunch::RELAUNCH_SETTLE
+                            }
+                            _ => {
+                                live_job.discovered = Some((new_hwnd, now));
+                                false
+                            }
+                        }
+                    } else {
+                        false
+                    }
+                };
+                if settled {
+                    let creation = relaunch::process_creation_time(new_pid);
+                    {
+                        let mut session = lock(app);
+                        session.live.record_pid(new_pid, creation);
+                        session.restarts.remove(&old_hwnd);
+                    }
+                    tracker.mark_seen(new_hwnd, new_pid, new_class);
+                    if let Err(e) = change(app, |b| {
+                        b.pin_with_effect(new_hwnd, job.effect)?;
+                        b.set_off_record(new_hwnd, true)
+                    }) {
+                        warn(app, &e);
+                    }
+                }
+                continue;
+            }
+        }
+        let action = {
+            let mut session = lock(app);
+            let Some(live_job) = session.restarts.get_mut(&old_hwnd) else {
+                continue;
+            };
+            live_job.advance(alive, Instant::now())
+        };
+        match action {
+            relaunch::TickAction::Wait => {}
+            relaunch::TickAction::EnteredConfirmEnd => {
+                needs_refresh = true;
+            }
+            relaunch::TickAction::ReadyToRelaunch => {
+                needs_refresh = true;
+                if let Err(e) = launch_restart_job(app, old_hwnd) {
+                    let _ = app.emit("pin-error", &e);
+                }
+            }
+            relaunch::TickAction::TimedOutConfirm => {
+                lock(app).restarts.remove(&old_hwnd);
+                needs_refresh = true;
+            }
+            relaunch::TickAction::TimedOutRelaunch => {
+                lock(app).restarts.remove(&old_hwnd);
+                let _ = app.emit("pin-error", "Couldn't find the restarted window.");
+                needs_refresh = true;
+            }
+        }
+    }
+    if needs_refresh {
+        refresh(app);
+    }
+}
+
 fn try_auto_pin(app: &AppHandle, tracker: &mut remember::Tracker, hwnd: Hwnd) {
     {
         let session = lock(app);
@@ -931,7 +1343,33 @@ fn try_auto_pin(app: &AppHandle, tracker: &mut remember::Tracker, hwnd: Hwnd) {
     let Some(exe) = win::executable_path(cand.pid) else {
         return;
     };
-    let rule = lock(app).board.settings.rule_for(&exe).cloned();
+    let cand_pfn = relaunch::process_aumid(cand.pid)
+        .as_deref()
+        .and_then(relaunch::package_family_from_aumid)
+        .map(ToString::to_string)
+        .or_else(|| relaunch::package_family_from_exe(&exe));
+    let rule = {
+        let mut session = lock(app);
+        if session.restarts.values().any(|job| {
+            job.phase == relaunch::RestartPhase::Relaunching
+                && relaunch::app_matches_target(
+                    &job.exe,
+                    job.package_family.as_deref(),
+                    &exe,
+                    cand_pfn.as_deref(),
+                )
+        }) {
+            return;
+        }
+        session.live.claim_if_pending(
+            &exe,
+            cand_pfn.as_deref(),
+            cand.pid,
+            relaunch::process_creation_time(cand.pid),
+            Instant::now(),
+        );
+        session.board.settings.rule_for(&exe).cloned()
+    };
     let Some(rule) = rule else {
         return;
     };

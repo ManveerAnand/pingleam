@@ -805,6 +805,8 @@ mod tests {
                 opacity: 65,
                 click_through: true,
                 off_record: false,
+                chromium: false,
+                aumid: None,
             };
             let mut settings = Settings::default();
             assert!(settings.upsert_rule(rule));

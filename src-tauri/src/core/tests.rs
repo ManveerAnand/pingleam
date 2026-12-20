@@ -828,6 +828,8 @@ fn remember_rules_save_sync_dedupe_remove_and_rollback_on_save_error() {
             opacity: 65,
             click_through: true,
             off_record: false,
+            chromium: false,
+            aumid: None,
         }
     );
 
@@ -859,6 +861,45 @@ fn remember_rules_save_sync_dedupe_remove_and_rollback_on_save_error() {
     assert_eq!(board.settings.remembered.len(), 1);
     board.forget_app("notepad.exe").unwrap();
     assert!(board.settings.remembered.is_empty());
+
+    // Chromium MSIX app persists chromium=true and aumid, and preserves aumid across syncs.
+    shared.borrow_mut().windows.insert(
+        803,
+        FakeWindow::plain(
+            88,
+            r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1215.2850.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+            "Chrome_WidgetWin_1",
+            0x100,
+        ),
+    );
+    board.pin(803).unwrap();
+    board
+        .set_remember_with_aumid(803, true, Some("OpenAI.Codex_2p2nqsd0c76g0!App".into()))
+        .unwrap();
+    let rule = board
+        .settings
+        .rule_for(
+            r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1215.2850.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+        )
+        .unwrap();
+    assert!(rule.chromium);
+    assert_eq!(
+        rule.aumid.as_deref(),
+        Some("OpenAI.Codex_2p2nqsd0c76g0!App")
+    );
+    board.opacity(803, 62).unwrap();
+    let synced = board
+        .settings
+        .rule_for(
+            r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1215.2850.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+        )
+        .unwrap();
+    assert_eq!(synced.opacity, 62);
+    assert!(synced.chromium);
+    assert_eq!(
+        synced.aumid.as_deref(),
+        Some("OpenAI.Codex_2p2nqsd0c76g0!App")
+    );
 }
 
 #[test]
@@ -873,6 +914,8 @@ fn pin_remembered_applies_saved_effect_and_never_pins_twice() {
         opacity: 60,
         click_through: true,
         off_record: false,
+        chromium: true,
+        aumid: None,
     };
 
     let mut board = make_board(&shared, Settings::default(), vec![]);
@@ -918,12 +961,16 @@ fn peek_and_remember_interact_without_leaking_peek_values() {
         opacity: 65,
         click_through: false,
         off_record: false,
+        chromium: false,
+        aumid: None,
     };
     let calc_rule = RememberRule {
         exe: r"C:\Apps\Calc.exe".into(),
         opacity: 55,
         click_through: true,
         off_record: false,
+        chromium: false,
+        aumid: None,
     };
     let settings = Settings {
         remembered: vec![notes_rule.clone(), calc_rule.clone()],
@@ -956,6 +1003,8 @@ fn peek_and_remember_interact_without_leaking_peek_values() {
             opacity: 70,
             click_through: false,
             off_record: false,
+            chromium: false,
+            aumid: None,
         })
     );
 

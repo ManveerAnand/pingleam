@@ -99,6 +99,10 @@ pub struct RememberRule {
     pub click_through: bool,
     #[serde(default)]
     pub off_record: bool,
+    #[serde(default)]
+    pub chromium: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aumid: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -253,6 +257,12 @@ pub struct Pin {
     mirror: Option<Mirror>,
     editing: bool,
     recovered: bool,
+}
+
+impl Pin {
+    pub fn is_chromium(&self) -> bool {
+        crate::relaunch::is_chromium_class(&self.saved.class_name)
+    }
 }
 
 pub struct Board<W, J> {
@@ -467,14 +477,27 @@ impl<W: Windows, J: Journal> Board<W, J> {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn set_remember(&mut self, hwnd: Hwnd, on: bool) -> Result<()> {
+        self.set_remember_with_aumid(hwnd, on, None)
+    }
+
+    pub fn set_remember_with_aumid(
+        &mut self,
+        hwnd: Hwnd,
+        on: bool,
+        aumid: Option<String>,
+    ) -> Result<()> {
         let i = self.find(hwnd)?;
         let exe = self.pins[i].saved.exe.clone();
+        let existing_aumid = self.settings.rule_for(&exe).and_then(|r| r.aumid.clone());
         let rule = RememberRule {
             exe: exe.clone(),
             opacity: self.pins[i].effect.opacity,
             click_through: self.pins[i].effect.click_through,
             off_record: self.pins[i].off_record() || self.pins[i].editing,
+            chromium: self.pins[i].is_chromium(),
+            aumid: aumid.or(existing_aumid),
         };
         let mut next = self.settings.clone();
         if on {
@@ -498,14 +521,16 @@ impl<W: Windows, J: Journal> Board<W, J> {
             return Ok(());
         };
         let exe = self.pins[i].saved.exe.clone();
-        if !self.settings.is_remembered(&exe) {
+        let Some(existing) = self.settings.rule_for(&exe) else {
             return Ok(());
-        }
+        };
         let rule = RememberRule {
             exe,
             opacity: self.pins[i].effect.opacity,
             click_through: self.pins[i].effect.click_through,
             off_record: self.pins[i].off_record() || self.pins[i].editing,
+            chromium: self.pins[i].is_chromium(),
+            aumid: existing.aumid.clone(),
         };
         let mut next = self.settings.clone();
         if next.upsert_rule(rule) {

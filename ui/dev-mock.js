@@ -210,8 +210,39 @@
             if (!target) throw new Error('Window is no longer pinned.');
             if (cmd === 'touch_source' && !target.offRecord) throw new Error('Off-record is not active.');
             target.offRecord = cmd === 'set_off_record' && args.on;
+            if (!target.offRecord) target.restartState = undefined;
             if (cmd === 'set_off_record') syncRuleFromRow(target);
             emitAll();
+            return;
+          }
+          case 'restart_live': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (!target) throw new Error('Window is no longer pinned.');
+            target.restartState = 'closing';
+            emitAll();
+            return;
+          }
+          case 'confirm_end_app': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (!target) return;
+            target.restartState = 'relaunching';
+            emitAll();
+            return;
+          }
+          case 'cancel_restart': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (!target) return;
+            if (target.restarting) {
+              rows = rows.filter(r => r.hwnd !== args.hwnd);
+            } else {
+              target.restartState = undefined;
+            }
+            emitAll();
+            return;
+          }
+          case 'open_remembered': {
+            const rule = rememberedRules.find(r => sameExe(r.exe, args.exe));
+            if (!rule) throw new Error('App is not remembered.');
             return;
           }
           case 'set_remember': {

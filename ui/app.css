@@ -239,7 +239,35 @@ footer::before, .card-list > :not(:first-child)::before,
 .opacity-slider:hover::-webkit-slider-thumb { transform: scale(1.12); }
 .opacity-slider:active::-webkit-slider-thumb { transform: scale(.95); }
 
-.off-record { width: 100%; min-height: 30px; padding: 4px 2px; margin-top: 4px; text-align: left; }
+.card-off-record-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.off-record { flex: 1; min-width: 0; width: auto; min-height: 30px; padding: 4px 2px; margin-top: 0; text-align: left; }
+.restart-live-btn {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.pinned-card:where(:hover, :focus-within) .restart-live-btn { color: var(--ink); }
+.restart-live-btn.is-busy { opacity: .75; cursor: progress; }
+.restart-live-btn.is-busy svg { animation: pingleam-spin 1s linear infinite; }
+.restart-live-btn.confirm-end {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--rose);
+  background: var(--button);
+  color: var(--rose);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.restart-live-btn.confirm-end:hover { background: var(--hover); color: var(--rose); }
+.pinned-card.is-restarting .off-record { opacity: .72; cursor: default; }
+@keyframes pingleam-spin { to { transform: rotate(360deg); } }
 .off-record .switch {
   display: flex;
   align-items: center;
@@ -466,6 +494,12 @@ h2, #ob-title {
     color: HighlightText;
   }
   .off-record[aria-checked="true"] .switch::before { background: HighlightText; }
+  .restart-live-btn.confirm-end {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
   .ob-dot::before {
     forced-color-adjust: none;
     background: Canvas;
