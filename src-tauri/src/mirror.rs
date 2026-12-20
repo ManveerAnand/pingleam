@@ -19,7 +19,7 @@ use windows::{
         Foundation::*,
         Graphics::{Dwm::*, Gdi::*},
         System::Threading::GetCurrentThreadId,
-        UI::{HiDpi::*, WindowsAndMessaging::*},
+        UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
     core::{BOOL, Error, PCWSTR, w},
 };
@@ -34,6 +34,10 @@ const HOST_CLASS: PCWSTR = w!("PinGleamOffRecordHost");
 const DRAG_SYNC_TIMER: usize = 1;
 const DRAG_SYNC_INTERVAL: Duration = Duration::from_millis(30);
 const MINIMIZE_WAIT: Duration = Duration::from_millis(500);
+const NCHITTEST_TIMEOUT_MS: u32 = 25;
+const HOVER_MOVE_INTERVAL: Duration = Duration::from_millis(16);
+const DRAG_MOVE_INTERVAL: Duration = Duration::from_millis(8);
+const ANY_MOUSE_BUTTON_MASK: usize = 0x0001 | 0x0002 | 0x0010 | 0x0020 | 0x0040;
 
 #[cfg(test)]
 #[path = "mirror/tests.rs"]
@@ -380,6 +384,53 @@ fn resize_parked(h: HWND, target_size: (i32, i32), async_pos: bool) -> Result<()
     Ok(())
 }
 
+fn thumbnail_screen_rect(host_rect: RECT, thumb_dest: [i32; 4]) -> RECT {
+    let [l, t, r, b] = thumb_dest;
+    if r > l && b > t {
+        RECT {
+            left: host_rect.left.saturating_add(l),
+            top: host_rect.top.saturating_add(t),
+            right: host_rect.left.saturating_add(r),
+            bottom: host_rect.top.saturating_add(b),
+        }
+    } else {
+        host_rect
+    }
+}
+
+// DwmRegisterThumbnail crops to DWMWA_EXTENDED_FRAME_BOUNDS (excluding the
+// invisible resize border). Use it when valid and contained within GetWindowRect;
+// fall back to GetWindowRect if DWM returns stale or uncomposited bounds.
+fn source_visible_rect(window_rect: RECT, extended_frame: Option<RECT>) -> RECT {
+    if let Some(ext) = extended_frame
+        && ext.right > ext.left
+        && ext.bottom > ext.top
+        && ext.left >= window_rect.left
+        && ext.top >= window_rect.top
+        && ext.right <= window_rect.right
+        && ext.bottom <= window_rect.bottom
+    {
+        return ext;
+    }
+    window_rect
+}
+
+fn source_visual_bounds(source: HWND) -> Result<RECT> {
+    let win_rect = bounds(source)?;
+    let mut ext = RECT::default();
+    let extended = unsafe {
+        DwmGetWindowAttribute(
+            source,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut ext).cast(),
+            size_of::<RECT>() as u32,
+        )
+    }
+    .ok()
+    .map(|()| ext);
+    Ok(source_visible_rect(win_rect, extended))
+}
+
 fn mapped_point(host: RECT, source: RECT, point: POINT) -> Option<POINT> {
     fn axis(value: i32, start: i32, end: i32, a: i32, b: i32) -> Option<i32> {
         if !(start..end).contains(&value) || a >= b {
@@ -394,42 +445,258 @@ fn mapped_point(host: RECT, source: RECT, point: POINT) -> Option<POINT> {
     })
 }
 
-fn wheel(host: HWND, source: HWND, pid: u32, keys: WPARAM, pos: LPARAM) -> Result<()> {
-    let cursor = POINT {
-        x: pos.0 as i16 as i32,
-        y: (pos.0 >> 16) as i16 as i32,
+fn mapped_point_clamped(host: RECT, source: RECT, point: POINT) -> Option<POINT> {
+    if host.right <= host.left || host.bottom <= host.top {
+        return None;
+    }
+    let clamped = POINT {
+        x: point.x.clamp(host.left, host.right - 1),
+        y: point.y.clamp(host.top, host.bottom - 1),
     };
+    mapped_point(host, source, clamped)
+}
+
+fn scale_client_point(
+    local_phys: POINT,
+    phys_client_size: (i32, i32),
+    target_client_size: (i32, i32),
+) -> POINT {
+    if phys_client_size == target_client_size
+        || phys_client_size.0 <= 0
+        || phys_client_size.1 <= 0
+        || target_client_size.0 <= 0
+        || target_client_size.1 <= 0
+    {
+        return local_phys;
+    }
+    let scale = |v: i32, from: i32, to: i32| -> i32 {
+        let num = v as i64 * to as i64;
+        let half = from as i64 / 2;
+        let rounded = if num >= 0 {
+            (num + half) / from as i64
+        } else {
+            (num - half) / from as i64
+        };
+        rounded.clamp(i16::MIN as i64, i16::MAX as i64) as i32
+    };
+    POINT {
+        x: scale(local_phys.x, phys_client_size.0, target_client_size.0),
+        y: scale(local_phys.y, phys_client_size.1, target_client_size.1),
+    }
+}
+
+fn pack_point(pt: POINT) -> Option<LPARAM> {
+    let x = i16::try_from(pt.x).ok()? as u16 as u32;
+    let y = i16::try_from(pt.y).ok()? as u16 as u32;
+    Some(LPARAM((x | (y << 16)) as isize))
+}
+
+fn unpack_point(l: LPARAM) -> POINT {
+    POINT {
+        x: l.0 as i16 as i32,
+        y: (l.0 >> 16) as i16 as i32,
+    }
+}
+
+fn verify_source_pid(source: HWND, expected_pid: u32) -> bool {
     let mut actual_pid = 0;
     unsafe {
-        GetWindowThreadProcessId(source, Some(&mut actual_pid));
-        if actual_pid != pid {
-            return Ok(());
+        if !IsWindow(Some(source)).as_bool() {
+            return false;
         }
-        let Some(screen) = mapped_point(bounds(host)?, bounds(source)?, cursor) else {
-            return Ok(());
-        };
-        let mut target = source;
+        GetWindowThreadProcessId(source, Some(&mut actual_pid));
+    }
+    actual_pid != 0 && actual_pid == expected_pid
+}
+
+fn descend_child(source: HWND, screen: POINT, flags: CWP_FLAGS) -> HWND {
+    let mut target = source;
+    unsafe {
         // WindowFromPoint can't find a parked child. Descend in client coordinates.
         for _ in 0..64 {
             let mut local = screen;
             if !ScreenToClient(target, &mut local).as_bool() {
                 break;
             }
-            let child = ChildWindowFromPointEx(
-                target,
-                local,
-                CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT,
-            );
+            let child = ChildWindowFromPointEx(target, local, flags);
             if child.is_invalid() || child == target {
                 break;
             }
             target = child;
         }
         if GetAncestor(target, GA_ROOT) == source {
-            let packed = screen.x as u16 as u32 | ((screen.y as u16 as u32) << 16);
-            PostMessageW(Some(target), WM_MOUSEWHEEL, keys, LPARAM(packed as isize))
-                .map_err(error)?;
+            target
+        } else {
+            source
         }
+    }
+}
+
+// Click/move messages skip WS_EX_TRANSPARENT children (so Chromium/Electron
+// clicks hit Chrome_WidgetWin_1 while Win11 Notepad hits RichEditD2DPT).
+fn resolve_pointer_target(source: HWND, screen: POINT) -> HWND {
+    descend_child(
+        source,
+        screen,
+        CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT,
+    )
+}
+
+// Wheel messages prefer a non-transparent child, and fall back to a visible,
+// enabled transparent child (such as Chromium/Electron's Chrome_RenderWidgetHostHWND)
+// when the non-transparent walk stops at the top-level window.
+fn resolve_wheel_target(source: HWND, screen: POINT) -> HWND {
+    let primary = resolve_pointer_target(source, screen);
+    if primary != source {
+        return primary;
+    }
+    descend_child(source, screen, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED)
+}
+
+fn resolve_keyboard_target(source: HWND) -> HWND {
+    let tid = unsafe { GetWindowThreadProcessId(source, None) };
+    if tid == 0 {
+        return source;
+    }
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        if GetGUIThreadInfo(tid, &mut info).is_ok()
+            && !info.hwndFocus.is_invalid()
+            && IsWindow(Some(info.hwndFocus)).as_bool()
+            && GetAncestor(info.hwndFocus, GA_ROOT) == source
+        {
+            return info.hwndFocus;
+        }
+    }
+    source
+}
+
+fn to_target_client(target: HWND, screen_phys: POINT) -> Option<POINT> {
+    let mut origin = POINT::default();
+    let mut phys_rect = RECT::default();
+    unsafe {
+        if !ClientToScreen(target, &mut origin).as_bool() {
+            return None;
+        }
+        let local_phys = POINT {
+            x: screen_phys.x.checked_sub(origin.x)?,
+            y: screen_phys.y.checked_sub(origin.y)?,
+        };
+        let target_ctx = GetWindowDpiAwarenessContext(target);
+        if target_ctx.0.is_null()
+            || AreDpiAwarenessContextsEqual(target_ctx, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+                .as_bool()
+        {
+            return Some(local_phys);
+        }
+        if GetClientRect(target, &mut phys_rect).is_err() {
+            return Some(local_phys);
+        }
+        let prev = SetThreadDpiAwarenessContext(target_ctx);
+        let mut target_rect = RECT::default();
+        let got_logical = !prev.0.is_null() && GetClientRect(target, &mut target_rect).is_ok();
+        if !prev.0.is_null() {
+            SetThreadDpiAwarenessContext(prev);
+        }
+        if !got_logical {
+            return Some(local_phys);
+        }
+        Some(scale_client_point(
+            local_phys,
+            rect_size(phys_rect),
+            rect_size(target_rect),
+        ))
+    }
+}
+
+fn source_nchittest(source: HWND, screen: POINT) -> Option<isize> {
+    let packed = pack_point(screen)?;
+    let mut result = 0usize;
+    let ok = unsafe {
+        SendMessageTimeoutW(
+            source,
+            WM_NCHITTEST,
+            WPARAM(0),
+            packed,
+            SMTO_ABORTIFHUNG,
+            NCHITTEST_TIMEOUT_MS,
+            Some(&mut result),
+        )
+    };
+    (ok.0 != 0).then_some(result as isize)
+}
+
+fn is_window_chrome_button(ht: isize) -> bool {
+    ht == HTMINBUTTON as isize || ht == HTMAXBUTTON as isize || ht == HTCLOSE as isize
+}
+
+fn mouse_activate_result(source_already_foreground: bool, activated_source: bool) -> isize {
+    if source_already_foreground || activated_source {
+        MA_NOACTIVATE as isize
+    } else {
+        MA_ACTIVATE as isize
+    }
+}
+
+fn try_activate_source(source: HWND, pid: u32) -> (bool, bool) {
+    if !verify_source_pid(source, pid) || unsafe { IsIconic(source) }.as_bool() {
+        return (false, false);
+    }
+    unsafe {
+        if GetForegroundWindow() == source {
+            return (true, true);
+        }
+        let ok = SetForegroundWindow(source).as_bool() || GetForegroundWindow() == source;
+        (false, ok)
+    }
+}
+
+fn should_forward_move(
+    last: Option<(Instant, POINT)>,
+    now: Instant,
+    next: POINT,
+    dragging: bool,
+) -> bool {
+    let Some((prev_time, prev_point)) = last else {
+        return true;
+    };
+    if prev_point == next {
+        return false;
+    }
+    let min_gap = if dragging {
+        DRAG_MOVE_INTERVAL
+    } else {
+        HOVER_MOVE_INTERVAL
+    };
+    now.duration_since(prev_time) >= min_gap
+}
+
+fn wheel(
+    host: HWND,
+    source: HWND,
+    pid: u32,
+    thumb_dest: [i32; 4],
+    msg: u32,
+    keys: WPARAM,
+    pos: LPARAM,
+) -> Result<()> {
+    if !verify_source_pid(source, pid) || unsafe { IsIconic(source) }.as_bool() {
+        return Ok(());
+    }
+    let cursor = unpack_point(pos);
+    let host_thumb = thumbnail_screen_rect(bounds(host)?, thumb_dest);
+    let Some(screen) = mapped_point(host_thumb, source_visual_bounds(source)?, cursor) else {
+        return Ok(());
+    };
+    let target = resolve_wheel_target(source, screen);
+    let Some(packed) = pack_point(screen) else {
+        return Ok(());
+    };
+    unsafe {
+        PostMessageW(Some(target), msg, keys, packed).map_err(error)?;
     }
     Ok(())
 }
@@ -489,7 +756,6 @@ impl Tracking {
         self.thumbnail_opacity.load(Ordering::Relaxed)
     }
 
-    #[cfg(any(test, debug_assertions))]
     fn thumbnail_rect(&self) -> [i32; 4] {
         *self
             .thumbnail_rect
@@ -503,13 +769,12 @@ fn resize_border(dpi: u32) -> i32 {
     ((8 * dpi as i64 + 48) / 96).max(4) as i32
 }
 
-fn hit_test(style: u32, r: RECT, point: POINT, border: i32, maximized: bool) -> LRESULT {
-    if style & WS_EX_TRANSPARENT.0 != 0 {
-        return LRESULT(HTTRANSPARENT as isize);
-    }
-    if maximized {
-        return LRESULT(HTCAPTION as isize);
-    }
+fn caption_fallback_height(dpi: u32) -> i32 {
+    let dpi = if dpi == 0 { 96 } else { dpi };
+    ((32 * dpi as i64 + 48) / 96).max(16) as i32
+}
+
+fn border_hit(r: RECT, point: POINT, border: i32) -> Option<u32> {
     let width = r.right.saturating_sub(r.left);
     let height = r.bottom.saturating_sub(r.top);
     let bx = border.max(0).min((width - 1).max(0) / 2);
@@ -518,18 +783,50 @@ fn hit_test(style: u32, r: RECT, point: POINT, border: i32, maximized: bool) -> 
     let right = bx > 0 && point.x >= r.right.saturating_sub(bx);
     let top = by > 0 && point.y < r.top.saturating_add(by);
     let bottom = by > 0 && point.y >= r.bottom.saturating_sub(by);
-    let code = match (left, right, top, bottom) {
-        (true, false, true, false) => HTTOPLEFT,
-        (false, true, true, false) => HTTOPRIGHT,
-        (true, false, false, true) => HTBOTTOMLEFT,
-        (false, true, false, true) => HTBOTTOMRIGHT,
-        (true, false, false, false) => HTLEFT,
-        (false, true, false, false) => HTRIGHT,
-        (false, false, true, false) => HTTOP,
-        (false, false, false, true) => HTBOTTOM,
-        _ => HTCAPTION,
-    };
-    LRESULT(code as isize)
+    match (left, right, top, bottom) {
+        (true, false, true, false) => Some(HTTOPLEFT),
+        (false, true, true, false) => Some(HTTOPRIGHT),
+        (true, false, false, true) => Some(HTBOTTOMLEFT),
+        (false, true, false, true) => Some(HTBOTTOMRIGHT),
+        (true, false, false, false) => Some(HTLEFT),
+        (false, true, false, false) => Some(HTRIGHT),
+        (false, false, true, false) => Some(HTTOP),
+        (false, false, false, true) => Some(HTBOTTOM),
+        _ => None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn hit_test(
+    style: u32,
+    r: RECT,
+    point: POINT,
+    border: i32,
+    maximized: bool,
+    alt_down: bool,
+    source_ht: Option<isize>,
+    fallback_caption: i32,
+) -> LRESULT {
+    if style & WS_EX_TRANSPARENT.0 != 0 {
+        return LRESULT(HTTRANSPARENT as isize);
+    }
+    if !maximized && let Some(edge) = border_hit(r, point, border) {
+        return LRESULT(edge as isize);
+    }
+    if alt_down {
+        return LRESULT(HTCAPTION as isize);
+    }
+    match source_ht {
+        Some(ht) if ht == HTCAPTION as isize => LRESULT(HTCAPTION as isize),
+        Some(_) => LRESULT(HTCLIENT as isize),
+        None => {
+            if point.y < r.top.saturating_add(fallback_caption.max(0)) {
+                LRESULT(HTCAPTION as isize)
+            } else {
+                LRESULT(HTCLIENT as isize)
+            }
+        }
+    }
 }
 
 fn apply_glass(hwnd: HWND) -> Result<()> {
@@ -559,7 +856,7 @@ fn register_host_class() -> Result<()> {
         .get_or_init(|| unsafe {
             let wc = WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
-                style: CS_HREDRAW | CS_VREDRAW,
+                style: CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
                 lpfnWndProc: Some(host_proc),
                 hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
                 hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
@@ -585,6 +882,9 @@ struct HostState {
     minimize_requested: Cell<Option<Instant>>,
     last_drag_sync: Cell<Option<Instant>>,
     pending_host_resize: Cell<bool>,
+    capture_target: Cell<Option<Hwnd>>,
+    pressed_nc: Cell<Option<isize>>,
+    last_move: Cell<Option<(Instant, POINT)>>,
 }
 
 impl HostState {
@@ -605,6 +905,7 @@ impl HostState {
     }
 
     fn hide_host(&self, host: HWND) {
+        self.clear_input_capture(true);
         let thumb = self.thumbnail.get();
         if thumb != 0 {
             let props = DWM_THUMBNAIL_PROPERTIES {
@@ -646,6 +947,240 @@ impl HostState {
         }
         if let Ok(Some(actual_source)) = source_frame(source) {
             self.update_thumbnail_dest(anchor.thumbnail_size(actual_source));
+        }
+    }
+
+    fn clear_input_capture(&self, release_os_capture: bool) {
+        let had =
+            self.capture_target.replace(None).is_some() || self.pressed_nc.replace(None).is_some();
+        self.last_move.set(None);
+        if release_os_capture && had {
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+        }
+    }
+
+    fn map_host_screen_to_source(
+        &self,
+        host: HWND,
+        source: HWND,
+        screen: POINT,
+        clamp: bool,
+    ) -> Option<POINT> {
+        let host_rect = bounds(host).ok()?;
+        let thumb_rect = thumbnail_screen_rect(host_rect, self.tracking.thumbnail_rect());
+        let src_rect = source_visual_bounds(source).ok()?;
+        if clamp {
+            mapped_point_clamped(thumb_rect, src_rect, screen)
+        } else {
+            mapped_point(thumb_rect, src_rect, screen)
+        }
+    }
+
+    fn host_client_to_screen(&self, host: HWND, l: LPARAM) -> Option<POINT> {
+        let mut pt = unpack_point(l);
+        if unsafe { ClientToScreen(host, &mut pt) }.as_bool() {
+            Some(pt)
+        } else {
+            None
+        }
+    }
+
+    fn valid_captured_target(&self, source: HWND) -> Option<HWND> {
+        let id = self.capture_target.get()?;
+        let target = handle(id);
+        unsafe {
+            if IsWindow(Some(target)).as_bool() && GetAncestor(target, GA_ROOT) == source {
+                Some(target)
+            } else {
+                None
+            }
+        }
+    }
+
+    fn post_client_mouse(&self, target: HWND, msg: u32, w: WPARAM, source_pt: POINT) -> bool {
+        let Some(local) = to_target_client(target, source_pt) else {
+            return false;
+        };
+        let Some(packed) = pack_point(local) else {
+            return false;
+        };
+        unsafe { PostMessageW(Some(target), msg, w, packed).is_ok() }
+    }
+
+    fn forward_mouse_down(&self, host: HWND, msg: u32, w: WPARAM, l: LPARAM) {
+        let source = handle(self.tracking.source);
+        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+            return;
+        }
+        let Some(host_screen) = self.host_client_to_screen(host, l) else {
+            return;
+        };
+        let Some(source_pt) = self.map_host_screen_to_source(host, source, host_screen, false)
+        else {
+            return;
+        };
+        if msg == WM_LBUTTONDOWN
+            && let Some(ht) = source_nchittest(source, source_pt)
+            && is_window_chrome_button(ht)
+        {
+            self.capture_target.set(None);
+            self.pressed_nc.set(Some(ht));
+            unsafe {
+                let _ = SetCapture(host);
+            }
+            return;
+        }
+        self.pressed_nc.set(None);
+        let _ = try_activate_source(source, self.tracking.pid);
+        let target = self
+            .valid_captured_target(source)
+            .unwrap_or_else(|| resolve_pointer_target(source, source_pt));
+        self.capture_target.set(Some(target.0 as usize));
+        unsafe {
+            let _ = SetCapture(host);
+        }
+        let _ = self.post_client_mouse(target, WM_MOUSEMOVE, w, source_pt);
+        self.last_move.set(Some((Instant::now(), source_pt)));
+        let _ = self.post_client_mouse(target, msg, w, source_pt);
+    }
+
+    fn forward_mouse_move(&self, host: HWND, w: WPARAM, l: LPARAM) {
+        if self.pressed_nc.get().is_some() {
+            if w.0 & ANY_MOUSE_BUTTON_MASK == 0 {
+                self.clear_input_capture(true);
+            }
+            return;
+        }
+        let source = handle(self.tracking.source);
+        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+            return;
+        }
+        // Background capture only receives events over the host. If the button was
+        // released outside the mirror, clear stale drag capture cleanly on re-entry.
+        if self.capture_target.get().is_some() && w.0 & ANY_MOUSE_BUTTON_MASK == 0 {
+            if let Some(target) = self.valid_captured_target(source)
+                && let Some((_, last_pt)) = self.last_move.get()
+            {
+                let _ = self.post_client_mouse(target, WM_LBUTTONUP, WPARAM(0), last_pt);
+            }
+            self.clear_input_capture(true);
+        }
+        let Some(host_screen) = self.host_client_to_screen(host, l) else {
+            return;
+        };
+        let captured = self.valid_captured_target(source);
+        let dragging = captured.is_some();
+        let Some(source_pt) = self.map_host_screen_to_source(host, source, host_screen, dragging)
+        else {
+            return;
+        };
+        let now = Instant::now();
+        if !should_forward_move(self.last_move.get(), now, source_pt, dragging) {
+            return;
+        }
+        let target = captured.unwrap_or_else(|| resolve_pointer_target(source, source_pt));
+        if self.post_client_mouse(target, WM_MOUSEMOVE, w, source_pt) {
+            self.last_move.set(Some((now, source_pt)));
+        }
+    }
+
+    fn forward_mouse_up(&self, host: HWND, msg: u32, w: WPARAM, l: LPARAM) {
+        let source = handle(self.tracking.source);
+        let no_buttons_left = w.0 & ANY_MOUSE_BUTTON_MASK == 0;
+        if msg == WM_LBUTTONUP
+            && let Some(nc) = self.pressed_nc.replace(None)
+        {
+            if no_buttons_left {
+                unsafe {
+                    let _ = ReleaseCapture();
+                }
+            }
+            if verify_source_pid(source, self.tracking.pid)
+                && !unsafe { IsIconic(source) }.as_bool()
+                && let Some(host_screen) = self.host_client_to_screen(host, l)
+                && let Some(source_pt) =
+                    self.map_host_screen_to_source(host, source, host_screen, false)
+                && source_nchittest(source, source_pt) == Some(nc)
+            {
+                if nc == HTMINBUTTON as isize {
+                    self.request_minimize(host);
+                } else if nc == HTMAXBUTTON as isize {
+                    unsafe {
+                        let cmd = if IsZoomed(host).as_bool() {
+                            SW_RESTORE
+                        } else {
+                            SW_MAXIMIZE
+                        };
+                        let _ = ShowWindow(host, cmd);
+                    }
+                } else if nc == HTCLOSE as isize {
+                    unsafe {
+                        let _ = PostMessageW(
+                            Some(source),
+                            WM_SYSCOMMAND,
+                            WPARAM(SC_CLOSE as usize),
+                            LPARAM(0),
+                        );
+                    }
+                }
+            }
+            return;
+        }
+        if verify_source_pid(source, self.tracking.pid)
+            && !unsafe { IsIconic(source) }.as_bool()
+            && let Some(host_screen) = self.host_client_to_screen(host, l)
+        {
+            let captured = self.valid_captured_target(source);
+            let clamp = captured.is_some();
+            if let Some(source_pt) =
+                self.map_host_screen_to_source(host, source, host_screen, clamp)
+            {
+                let target = captured.unwrap_or_else(|| resolve_pointer_target(source, source_pt));
+                if self.last_move.get().is_none_or(|(_, pt)| pt != source_pt) {
+                    let _ = self.post_client_mouse(target, WM_MOUSEMOVE, w, source_pt);
+                }
+                let _ = self.post_client_mouse(target, msg, w, source_pt);
+            }
+        }
+        if no_buttons_left {
+            self.clear_input_capture(true);
+        }
+    }
+
+    fn forward_mouse_dblclk(&self, host: HWND, msg: u32, w: WPARAM, l: LPARAM) {
+        let source = handle(self.tracking.source);
+        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+            return;
+        }
+        let Some(host_screen) = self.host_client_to_screen(host, l) else {
+            return;
+        };
+        let Some(source_pt) = self.map_host_screen_to_source(host, source, host_screen, false)
+        else {
+            return;
+        };
+        if msg == WM_LBUTTONDBLCLK
+            && let Some(ht) = source_nchittest(source, source_pt)
+            && is_window_chrome_button(ht)
+        {
+            return;
+        }
+        let _ = try_activate_source(source, self.tracking.pid);
+        let target = resolve_pointer_target(source, source_pt);
+        let _ = self.post_client_mouse(target, msg, w, source_pt);
+    }
+
+    fn forward_key(&self, msg: u32, w: WPARAM, l: LPARAM) {
+        let source = handle(self.tracking.source);
+        if !verify_source_pid(source, self.tracking.pid) || unsafe { IsIconic(source) }.as_bool() {
+            return;
+        }
+        let _ = try_activate_source(source, self.tracking.pid);
+        let target = resolve_keyboard_target(source);
+        unsafe {
+            let _ = PostMessageW(Some(target), msg, w, l);
         }
     }
 }
@@ -727,22 +1262,91 @@ unsafe fn host_body(host: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
         WM_NCHITTEST => {
             let ex = unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32;
+            if ex & WS_EX_TRANSPARENT.0 != 0 {
+                return LRESULT(HTTRANSPARENT as isize);
+            }
             let Ok(r) = bounds(host) else {
                 return LRESULT(HTCAPTION as isize);
             };
-            let pt = POINT {
-                x: l.0 as i16 as i32,
-                y: (l.0 >> 16) as i16 as i32,
-            };
+            let pt = unpack_point(l);
             let dpi = unsafe { GetDpiForWindow(host) };
             let zoomed = unsafe { IsZoomed(host) }.as_bool();
-            return hit_test(ex, r, pt, resize_border(dpi), zoomed);
+            let border = resize_border(dpi);
+            if !zoomed && let Some(edge) = border_hit(r, pt, border) {
+                return LRESULT(edge as isize);
+            }
+            let alt_down = (unsafe { GetKeyState(VK_MENU.0 as i32) } as u16 & 0x8000) != 0;
+            if alt_down {
+                return LRESULT(HTCAPTION as isize);
+            }
+            let source = handle(state.tracking.source);
+            let source_ht = if verify_source_pid(source, state.tracking.pid)
+                && !unsafe { IsIconic(source) }.as_bool()
+            {
+                state
+                    .map_host_screen_to_source(host, source, pt, false)
+                    .and_then(|src_pt| source_nchittest(source, src_pt))
+            } else {
+                None
+            };
+            return hit_test(
+                ex,
+                r,
+                pt,
+                border,
+                zoomed,
+                alt_down,
+                source_ht,
+                caption_fallback_height(dpi),
+            );
+        }
+        WM_MOUSEACTIVATE => {
+            let source = handle(state.tracking.source);
+            let (already, activated) = try_activate_source(source, state.tracking.pid);
+            return LRESULT(mouse_activate_result(already, activated));
+        }
+        WM_ACTIVATE => {
+            let kind = (w.0 & 0xFFFF) as u32;
+            if kind != WA_INACTIVE && !state.in_size_move.get() && !state.hidden_for_minimize.get()
+            {
+                let source = handle(state.tracking.source);
+                let _ = try_activate_source(source, state.tracking.pid);
+            }
+            return LRESULT(0);
+        }
+        WM_CAPTURECHANGED => {
+            state.clear_input_capture(false);
+            return LRESULT(0);
+        }
+        WM_CANCELMODE => {
+            state.clear_input_capture(true);
+        }
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN => {
+            state.forward_mouse_down(host, msg, w, l);
+            return LRESULT(if msg == WM_XBUTTONDOWN { 1 } else { 0 });
+        }
+        WM_MOUSEMOVE => {
+            state.forward_mouse_move(host, w, l);
+            return LRESULT(0);
+        }
+        WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
+            state.forward_mouse_up(host, msg, w, l);
+            return LRESULT(if msg == WM_XBUTTONUP { 1 } else { 0 });
+        }
+        WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK | WM_MBUTTONDBLCLK | WM_XBUTTONDBLCLK => {
+            state.forward_mouse_dblclk(host, msg, w, l);
+            return LRESULT(if msg == WM_XBUTTONDBLCLK { 1 } else { 0 });
+        }
+        WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP | WM_CHAR => {
+            state.forward_key(msg, w, l);
+            return LRESULT(0);
         }
         WM_SYSCOMMAND if (w.0 & 0xFFF0) == SC_MINIMIZE as usize => {
             state.request_minimize(host);
             return LRESULT(0);
         }
         WM_ENTERSIZEMOVE => {
+            state.clear_input_capture(false);
             state.in_size_move.set(true);
             state.drag_resized.set(false);
             state.last_drag_sync.set(None);
@@ -827,11 +1431,13 @@ unsafe fn host_body(host: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 }
             }
         }
-        WM_MOUSEWHEEL => {
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
             let _ = wheel(
                 host,
                 handle(state.tracking.source),
                 state.tracking.pid,
+                state.tracking.thumbnail_rect(),
+                msg,
                 w,
                 l,
             );
@@ -1019,7 +1625,7 @@ impl Host {
         register_host_class()?;
         unsafe {
             let hwnd = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
                 HOST_CLASS,
                 w!("PinGleam Off-record"),
                 WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX | WS_SYSMENU,
@@ -1044,6 +1650,9 @@ impl Host {
                 minimize_requested: Cell::new(None),
                 last_drag_sync: Cell::new(None),
                 pending_host_resize: Cell::new(false),
+                capture_target: Cell::new(None),
+                pressed_nc: Cell::new(None),
+                last_move: Cell::new(None),
             }));
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, state as isize);
             let host = Self { hwnd, state };

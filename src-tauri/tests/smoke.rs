@@ -1031,7 +1031,7 @@ fn hidden_desktop_off_record_resize_and_minimize() {
         assert_eq!(nchit(hr.right - 2, hr.bottom - 2), LRESULT(HTBOTTOMRIGHT as isize));
         assert_eq!(
             nchit((hr.left + hr.right) / 2, (hr.top + hr.bottom) / 2),
-            LRESULT(HTCAPTION as isize)
+            LRESULT(HTCLIENT as isize)
         );
 
         // Resize host -> source size follows 1:1 (stays parked) and thumbnail is 1:1.
@@ -1144,6 +1144,95 @@ fn hidden_desktop_off_record_resize_and_minimize() {
         println!(
             "hidden desktop Off-record resize (640x420), maximize ({max_w}x{max_h}), minimize/restore, Off-record restore, clean exit"
         );
+    });
+    clean_directory(dir);
+}
+
+#[test]
+#[ignore = "runs on hidden Win32 desktop; skips if PinGleam or hotkeys are already active"]
+fn hidden_desktop_off_record_input_routing() {
+    let _guard = TRAY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(reason) = safety_guard_skip_reason() {
+        println!("SKIPPED hidden_desktop_off_record_input_routing: {reason}");
+        return;
+    }
+    let dir = test_directory();
+    let dir_for_thread = dir.clone();
+    HiddenDesktop::create("offinput").run(move |desktop_path| {
+        unsafe {
+            let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
+        let fixture = Fixture(unsafe {
+            CreateWindowExW(
+                WS_EX_APPWINDOW,
+                w!("EDIT"),
+                w!("seed "),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_VSCROLL | WINDOW_STYLE(0x0004),
+                120,
+                110,
+                480,
+                320,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        });
+        let src = fixture.0;
+        let orig_style = style(src);
+        let mut app = DesktopApp::start(&dir_for_thread, desktop_path);
+
+        fs::write(
+            dir_for_thread.join("foreground"),
+            (src.0 as usize).to_string(),
+        )
+        .unwrap();
+        post_hidden_hotkey(app.pid(), "Ctrl+Alt+Shift+P", VK_P);
+        wait("editable fixture pinned on hidden desktop", || {
+            style(src) & WS_EX_TOPMOST.0 != 0 && alpha(src) == Some(204)
+        });
+
+        let started = off_record_cmd(&dir_for_thread, src, "on");
+        assert_eq!(started["ok"], true, "off-record on failed: {started}");
+        let host = HWND(started["host"].as_u64().unwrap() as usize as *mut _);
+        assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
+        assert_ne!(style(host) & WS_EX_NOACTIVATE.0, 0);
+        assert!(outside_virtual_desktop(rect_of(src)));
+
+        // Click inside the mirror and type through it into the parked EDIT fixture.
+        let hr = rect_of(host);
+        let center_client = LPARAM(
+            ((((hr.bottom - hr.top) / 2) as u16 as usize) << 16
+                | (((hr.right - hr.left) / 2) as u16 as usize)) as isize,
+        );
+        unsafe {
+            PostMessageW(Some(host), WM_LBUTTONDOWN, WPARAM(1), center_client).unwrap();
+            PostMessageW(Some(host), WM_LBUTTONUP, WPARAM(0), center_client).unwrap();
+        }
+        for _ in 0..8 {
+            pump();
+        }
+        for ch in "SMOKE_OK".chars() {
+            unsafe {
+                PostMessageW(Some(host), WM_CHAR, WPARAM(ch as usize), LPARAM(1)).unwrap();
+            }
+        }
+        wait(
+            "typed text arrived in parked EDIT fixture via child app mirror",
+            || {
+                let mut buf = [0u16; 256];
+                let n = unsafe { GetWindowTextW(src, &mut buf) }.max(0) as usize;
+                String::from_utf16_lossy(&buf[..n]).contains("SMOKE_OK")
+            },
+        );
+        assert!(outside_virtual_desktop(rect_of(src)));
+
+        let stopped = off_record_cmd(&dir_for_thread, src, "off");
+        assert_eq!(stopped["ok"], true, "off-record off failed: {stopped}");
+        app.stop();
+        assert_eq!(style(src), orig_style);
+        println!("hidden desktop child-process Off-record click + type routing verified");
     });
     clean_directory(dir);
 }
