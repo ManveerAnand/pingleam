@@ -1,6 +1,30 @@
 use super::*;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
+#[test]
+fn live_restart_consent_saves_before_becoming_effective_and_is_idempotent() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    let mut board = make_board(&shared, Settings::default(), vec![]);
+    let exe = r"C:\Apps\ChatGPT.exe";
+    shared.borrow_mut().fail_save_settings = Some("disk full".into());
+    assert_eq!(board.allow_live_restart(exe), Err("disk full".into()));
+    assert!(!board.settings.allows_live_restart(exe));
+    shared.borrow_mut().fail_save_settings = None;
+    board.allow_live_restart(exe).unwrap();
+    board.allow_live_restart("c:/apps/CHATGPT.exe").unwrap();
+    assert_eq!(board.settings.live_apps, vec![exe]);
+    assert_eq!(shared.borrow().saved_settings.len(), 1);
+    board.save_hotkeys(board.settings.hotkeys.clone()).unwrap();
+    assert!(
+        shared
+            .borrow()
+            .saved_settings
+            .last()
+            .unwrap()
+            .allows_live_restart(exe)
+    );
+}
+
 const EX_TOPMOST: u32 = 0x0000_0008;
 const EX_TRANSPARENT: u32 = 0x0000_0020;
 const EX_LAYERED: u32 = 0x0008_0000;

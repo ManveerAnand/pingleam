@@ -115,6 +115,8 @@ pub struct Settings {
     pub hotkeys: Hotkeys,
     #[serde(default)]
     pub remembered: Vec<RememberRule>,
+    #[serde(default)]
+    pub live_apps: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -158,6 +160,7 @@ impl Default for Settings {
                 peek: peek_key(),
             },
             remembered: Vec::new(),
+            live_apps: Vec::new(),
         }
     }
 }
@@ -199,6 +202,15 @@ fn same_rule_exe(a: &str, b: &str) -> bool {
 }
 
 impl Settings {
+    pub fn allows_live_restart(&self, exe: &str) -> bool {
+        let exe = normalize_exe(exe);
+        !exe.is_empty()
+            && self
+                .live_apps
+                .iter()
+                .any(|app| normalize_exe(app).eq_ignore_ascii_case(&exe))
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.min_opacity == 0
             || self.max_opacity > 100
@@ -460,6 +472,17 @@ impl<W: Windows, J: Journal> Board<W, J> {
             hotkeys,
             ..self.settings.clone()
         };
+        self.journal.save_settings(&next)?;
+        self.settings = next;
+        Ok(())
+    }
+
+    pub fn allow_live_restart(&mut self, exe: &str) -> Result<()> {
+        if self.settings.allows_live_restart(exe) {
+            return Ok(());
+        }
+        let mut next = self.settings.clone();
+        next.live_apps.push(normalize_exe(exe));
         self.journal.save_settings(&next)?;
         self.settings = next;
         Ok(())

@@ -70,6 +70,7 @@
       ];
 
   let rememberedRules = [];
+  const liveApps = new Set();
 
   const defaults = {
     pin: 'Ctrl+Alt+Shift+P',
@@ -211,16 +212,32 @@
             if (cmd === 'touch_source' && !target.offRecord) throw new Error('Off-record is not active.');
             target.offRecord = cmd === 'set_off_record' && args.on;
             if (!target.offRecord) target.restartState = undefined;
+            target.liveConsentRequired = false;
             if (cmd === 'set_off_record') syncRuleFromRow(target);
+            if (target.offRecord && target.canRestartLive && !target.alreadyLive) {
+              if (liveApps.has(target.exe.toLowerCase())) {
+                target.restartState = 'closing';
+                target.restarting = true;
+                target.offRecord = false;
+              } else target.liveConsentRequired = true;
+            }
             emitAll();
             return;
           }
           case 'restart_live': {
             const target = rows.find(r => r.hwnd === args.hwnd);
             if (!target) throw new Error('Window is no longer pinned.');
+            liveApps.add(target.exe.toLowerCase());
+            target.liveConsentRequired = false;
             target.restartState = 'closing';
             target.restarting = true;
             target.offRecord = false;
+            emitAll();
+            return;
+          }
+          case 'decline_live_restart': {
+            const target = rows.find(r => r.hwnd === args.hwnd);
+            if (target) target.liveConsentRequired = false;
             emitAll();
             return;
           }

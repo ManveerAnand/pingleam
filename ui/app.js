@@ -411,7 +411,9 @@
     button.className = 'icon-btn restart-live-btn';
     button.hidden = true;
     button.dataset.tooltip = 'Restart live';
-    button.appendChild(makeRestartIcon());
+    const label = document.createElement('span');
+    label.textContent = 'Restart live';
+    button.append(makeRestartIcon(), label);
     return button;
   }
 
@@ -567,7 +569,21 @@
     restartError.className = 'restart-error';
     restartError.setAttribute('role', 'status');
     restartError.hidden = true;
-    card.append(top, sliderRow, offRecordRow, restartError);
+    const liveConfirm = document.createElement('div');
+    liveConfirm.className = 'live-confirm';
+    liveConfirm.hidden = true;
+    liveConfirm.setAttribute('role', 'group');
+    const liveConfirmLabel = document.createElement('span');
+    const liveConfirmBtn = document.createElement('button');
+    liveConfirmBtn.type = 'button';
+    liveConfirmBtn.className = 'live-confirm-btn';
+    liveConfirmBtn.textContent = 'Restart';
+    const liveCancelBtn = document.createElement('button');
+    liveCancelBtn.type = 'button';
+    liveCancelBtn.className = 'live-cancel-btn';
+    liveCancelBtn.textContent = 'Cancel';
+    liveConfirm.append(liveConfirmLabel, liveConfirmBtn, liveCancelBtn);
+    card.append(top, sliderRow, offRecordRow, liveConfirm, restartError);
 
     card._refs = {
       badge,
@@ -581,6 +597,10 @@
       offRecordBtn,
       restartBtn,
       restartError,
+      liveConfirm,
+      liveConfirmLabel,
+      liveConfirmBtn,
+      liveCancelBtn,
       touchBtn
     };
 
@@ -602,8 +622,8 @@
     touchBtn.addEventListener('click', () => {
       if (card._row.offRecord && !card._row.restarting) changeHost('touch_source', { hwnd });
     });
-    restartBtn.addEventListener('click', async () => {
-      if (card._row.restartState) return;
+    async function restartLive() {
+      if (card._row.restartState || offRecordBtn.hasAttribute('aria-busy')) return;
       const previous = { ...card._row };
       updateCard(card, { ...previous, restartState: 'closing', restarting: true, offRecord: false });
       try {
@@ -611,6 +631,11 @@
       } catch (err) {
         updateCard(card, { ...previous, restartError: "Couldn't restart app." });
       }
+    }
+    restartBtn.addEventListener('click', restartLive);
+    liveConfirmBtn.addEventListener('click', restartLive);
+    liveCancelBtn.addEventListener('click', () => {
+      changeHost('decline_live_restart', { hwnd });
     });
 
     rememberBtn.addEventListener('click', () => {
@@ -624,8 +649,7 @@
     });
 
     unpinBtn.addEventListener('click', () => {
-      if (card._row.restartState && card._row.restartState !== 'failed') return;
-      if (card._row.restarting) {
+      if (card._row.restartState === 'failed') {
         invokeCommand('cancel_restart', { hwnd });
         return;
       }
@@ -636,8 +660,7 @@
     card.addEventListener('keydown', e => {
       if (e.key === 'Delete') {
         e.preventDefault();
-        if (card._row.restartState && card._row.restartState !== 'failed') return;
-        if (card._row.restarting) {
+        if (card._row.restartState === 'failed') {
           invokeCommand('cancel_restart', { hwnd });
           return;
         }
@@ -741,13 +764,20 @@
     refs.touchBtn.hidden = !offRecord || restarting;
 
     const failed = restartState === 'failed';
+    const needsConsent = row.liveConsentRequired === true && offRecord && !restarting;
+    refs.liveConfirm.hidden = !needsConsent;
+    const appName = row.liveAppName || title;
+    refs.liveConfirmLabel.textContent = `Restarts ${appName}`;
+    refs.liveConfirm.setAttribute('aria-label', `Restarts ${appName}`);
+    refs.liveConfirmBtn.setAttribute('aria-label', `Restart ${appName}`);
+    refs.liveCancelBtn.setAttribute('aria-label', `Cancel restart of ${appName}`);
     refs.restartError.textContent = row.restartError || '';
     refs.restartError.hidden = !row.restartError;
     const isBusy = restartState === 'closing' || restartState === 'relaunching' || restartState === 'recovering';
-    refs.restartBtn.hidden = !(canRestartLive && (offRecord || restarting)) || failed;
+    refs.restartBtn.hidden = !(canRestartLive && (offRecord || restarting)) || failed || needsConsent;
     refs.restartBtn.className = isBusy ? 'restart-live-btn is-busy' : 'restart-live-btn';
     refs.restartBtn.disabled = isBusy;
-    refs.unpinBtn.disabled = isBusy;
+    refs.unpinBtn.disabled = false;
     if (isBusy) refs.restartBtn.setAttribute('aria-busy', 'true');
     else refs.restartBtn.removeAttribute('aria-busy');
     refs.restartBtn.dataset.tooltip = isBusy ? 'Restarting…' : 'Restart live';
@@ -760,8 +790,8 @@
     if (labels.ghostDesc) refs.ghostBtn.setAttribute('aria-description', labels.ghostDesc);
     else refs.ghostBtn.removeAttribute('aria-description');
     if (restarting) {
-      refs.unpinBtn.setAttribute('data-tooltip', failed ? 'Dismiss' : 'Restarting…');
-      refs.unpinBtn.setAttribute('aria-label', failed ? `Dismiss restart error for ${title}` : `Restarting ${title}`);
+      refs.unpinBtn.setAttribute('data-tooltip', failed ? 'Dismiss' : 'Unpin');
+      refs.unpinBtn.setAttribute('aria-label', failed ? `Dismiss restart error for ${title}` : `Unpin ${title}`);
       refs.unpinBtn.removeAttribute('aria-description');
     } else {
       refs.unpinBtn.setAttribute('data-tooltip', labels.unpinTip);

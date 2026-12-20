@@ -47,6 +47,7 @@ pub struct Session {
     move_wake: Option<std::sync::mpsc::SyncSender<()>>,
     live: relaunch::LiveTracker,
     restarts: HashMap<Hwnd, relaunch::RestartJob>,
+    live_confirmations: HashSet<Hwnd>,
     previous: Option<Hwnd>,
     peek_generation: u64,
     shortcuts: shortcuts::Shortcuts,
@@ -64,6 +65,8 @@ pub struct Row {
     off_record: bool,
     remembered: bool,
     can_restart_live: bool,
+    live_consent_required: bool,
+    live_app_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     restart_state: Option<relaunch::RestartPhase>,
     restarting: bool,
@@ -94,6 +97,8 @@ fn row_reports_click_through_and_off_record_independently() {
         off_record: true,
         remembered: true,
         can_restart_live: true,
+        live_consent_required: false,
+        live_app_name: String::new(),
         restart_state: None,
         restarting: false,
         restart_error: None,
@@ -165,6 +170,8 @@ fn peek_watchdog_ends_on_lost_release_timeout_or_sleep() {
 impl Session {
     fn rows(&mut self) -> Vec<Row> {
         let pins = self.board.pins();
+        self.live_confirmations
+            .retain(|id| pins.iter().any(|p| p.saved.hwnd == *id && p.off_record()));
         self.icons
             .retain(|id, _| pins.iter().any(|p| p.saved.hwnd == *id));
         let settings = &self.board.settings;
@@ -192,6 +199,9 @@ impl Session {
                     off_record: pin.off_record(),
                     remembered: settings.is_remembered(&s.exe),
                     can_restart_live,
+                    live_consent_required: can_restart_live
+                        && self.live_confirmations.contains(&s.hwnd),
+                    live_app_name: exe_display_name(&s.exe),
                     restart_state,
                     restarting: restart_state.is_some(),
                     restart_error: self.restarts.get(&s.hwnd).and_then(|j| j.error.clone()),
@@ -217,6 +227,8 @@ impl Session {
                 off_record: false,
                 remembered: job.remembered,
                 can_restart_live: true,
+                live_consent_required: false,
+                live_app_name: exe_display_name(&job.exe),
                 restart_state: Some(job.phase),
                 restarting: true,
                 restart_error: (job.phase == relaunch::RestartPhase::Failed)
@@ -339,7 +351,53 @@ pub fn set_off_record(app: AppHandle, hwnd: Hwnd, on: bool) -> Result<()> {
     if lock(&app).restarts.contains_key(&hwnd) {
         return Err("App is restarting.".into());
     }
-    change(&app, |b| b.set_off_record(hwnd, on))
+    change(&app, |b| b.set_off_record(hwnd, on))?;
+    let action = {
+        let mut session = lock(&app);
+        session.live_confirmations.remove(&hwnd);
+        if !on {
+            relaunch::OffRecordAction::Mirror
+        } else {
+            let pin = session
+                .board
+                .pins()
+                .iter()
+                .find(|p| p.saved.hwnd == hwnd)
+                .ok_or("Window is no longer pinned.")?;
+            relaunch::off_record_action(
+                &pin.saved.class_name,
+                session.live.is_live(
+                    pin.saved.pid,
+                    relaunch::process_creation_time(pin.saved.pid),
+                ),
+                session.board.settings.allows_live_restart(&pin.saved.exe),
+            )
+        }
+    };
+    let result = match action {
+        relaunch::OffRecordAction::Mirror => Ok(()),
+        relaunch::OffRecordAction::Confirm => {
+            lock(&app).live_confirmations.insert(hwnd);
+            crate::diagnostics::record("restart-consent-needed", &format!("hwnd={hwnd}"));
+            Ok(())
+        }
+        relaunch::OffRecordAction::Restart => {
+            crate::diagnostics::record("restart-consent-reused", &format!("hwnd={hwnd}"));
+            start_restart_locked(&app, hwnd)
+        }
+    };
+    if let Err(e) = &result {
+        crate::diagnostics::record("restart-error", e);
+    }
+    refresh(&app);
+    result
+}
+#[tauri::command]
+pub fn decline_live_restart(app: AppHandle, hwnd: Hwnd) -> Result<()> {
+    lock(&app).live_confirmations.remove(&hwnd);
+    crate::diagnostics::record("restart-consent-declined", &format!("hwnd={hwnd}"));
+    refresh(&app);
+    Ok(())
 }
 #[tauri::command]
 pub fn touch_source(app: AppHandle, hwnd: Hwnd) -> Result<()> {
@@ -347,18 +405,19 @@ pub fn touch_source(app: AppHandle, hwnd: Hwnd) -> Result<()> {
 }
 #[tauri::command]
 pub fn restart_live(app: AppHandle, hwnd: Hwnd) -> Result<()> {
-    let result = start_restart(app.clone(), hwnd).inspect_err(|e| {
+    let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    let result = start_restart_locked(&app, hwnd).inspect_err(|e| {
         crate::diagnostics::record("restart-error", e);
     });
     refresh(&app);
     result
 }
 
-fn start_restart(app: AppHandle, hwnd: Hwnd) -> Result<()> {
-    let _operation = RESTART_OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+// Caller holds RESTART_OPERATIONS, including automatic restarts from set_off_record.
+fn start_restart_locked(app: &AppHandle, hwnd: Hwnd) -> Result<()> {
     crate::diagnostics::record("restart-requested", &format!("hwnd={hwnd}"));
     let instance = {
-        let mut session = lock(&app);
+        let mut session = lock(app);
         if crate::diagnostics::is_closing() {
             return Ok(());
         }
@@ -376,6 +435,9 @@ fn start_restart(app: AppHandle, hwnd: Hwnd) -> Result<()> {
         }
         let s = pin.saved.clone();
         let effect = pin.effect;
+        session.board.allow_live_restart(&s.exe)?;
+        session.live_confirmations.remove(&hwnd);
+        crate::diagnostics::record("restart-consent-saved", &format!("hwnd={hwnd}"));
         let remembered = session.board.settings.is_remembered(&s.exe);
         let png = session
             .icons
@@ -975,6 +1037,7 @@ pub fn setup(app: &AppHandle) -> Result<()> {
         move_wake: Some(move_wake),
         live: relaunch::LiveTracker::default(),
         restarts: HashMap::new(),
+        live_confirmations: HashSet::new(),
         previous: None,
         peek_generation: 0,
         shortcuts,

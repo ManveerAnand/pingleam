@@ -215,7 +215,7 @@ async function checkRestartLiveControls(page, width) {
   assert.equal(await restartBtn.textContent(), 'Restarting…');
   assert.equal(await restartBtn.isDisabled(), true);
   assert.equal(await restartBtn.getAttribute('aria-busy'), 'true');
-  assert.equal(await chromiumCard.locator('.unpin-btn').isDisabled(), true);
+  assert.equal(await chromiumCard.locator('.unpin-btn').isDisabled(), false);
   await activate(restartBtn);
   assert.equal(await page.evaluate(() => window.__PINGLEAM_MOCK__.callLog.filter(c => c.cmd === 'restart_live').length), 1);
 

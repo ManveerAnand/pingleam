@@ -44,6 +44,23 @@ pub fn is_chromium_class(class_name: &str) -> bool {
     class_name.starts_with("Chrome_WidgetWin_")
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum OffRecordAction {
+    Mirror,
+    Confirm,
+    Restart,
+}
+
+pub fn off_record_action(class_name: &str, already_live: bool, consented: bool) -> OffRecordAction {
+    if !is_chromium_class(class_name) || already_live {
+        OffRecordAction::Mirror
+    } else if consented {
+        OffRecordAction::Restart
+    } else {
+        OffRecordAction::Confirm
+    }
+}
+
 /// Returns true when the executable path lives inside the MSIX `WindowsApps` tree.
 pub fn is_windows_apps_exe(exe: &str) -> bool {
     let normalized = exe.trim().replace('/', "\\").to_ascii_lowercase();
