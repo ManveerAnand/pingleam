@@ -668,6 +668,10 @@ fn clean_directory(dir: PathBuf) {
         let _ = fs::remove_file(legacy.join("restore.json"));
         let _ = fs::remove_dir(&legacy);
     }
+    let logs = dir.join("logs");
+    if logs.exists() {
+        let _ = fs::remove_dir_all(&logs);
+    }
     fs::remove_dir(dir).unwrap();
 }
 
@@ -1197,7 +1201,8 @@ fn hidden_desktop_off_record_input_routing() {
         assert_eq!(started["ok"], true, "off-record on failed: {started}");
         let host = HWND(started["host"].as_u64().unwrap() as usize as *mut _);
         assert_eq!(display_affinity(host), WDA_EXCLUDEFROMCAPTURE.0);
-        assert_ne!(style(host) & WS_EX_NOACTIVATE.0, 0);
+        assert_eq!(style(host) & WS_EX_NOACTIVATE.0, 0);
+        assert_ne!(style(host) & WS_EX_TOOLWINDOW.0, 0);
         assert!(outside_virtual_desktop(rect_of(src)));
 
         // Click inside the mirror and type through it into the parked EDIT fixture.

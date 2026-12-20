@@ -571,6 +571,7 @@ struct Fake {
     attempts: Cell<u32>,
     styles: Cell<u32>,
     refuse: Cell<bool>,
+    hidden: Cell<bool>,
 }
 
 impl Windows for Fake {
@@ -579,6 +580,9 @@ impl Windows for Fake {
     }
     fn matches(&self, s: &Original) -> bool {
         s.hwnd != 99
+    }
+    fn is_hidden(&self, s: &Original) -> bool {
+        self.matches(s) && self.hidden.get()
     }
     fn apply(&self, _: &Original, _: Effect) -> Result<()> {
         Ok(())
@@ -923,12 +927,44 @@ impl Windows for Fixture {
     fn matches(&self, s: &Original) -> bool {
         self.0 == handle(s.hwnd) && unsafe { IsWindow(Some(self.0)) }.as_bool()
     }
+    fn is_hidden(&self, s: &Original) -> bool {
+        self.matches(s)
+            && unsafe { !IsWindowVisible(self.0).as_bool() && !IsIconic(self.0).as_bool() }
+    }
     fn snapshot(&self, id: Hwnd) -> Result<Original> {
         assert_eq!(handle(id), self.0);
         let original_ex_style = unsafe { GetWindowLongW(self.0, GWL_EXSTYLE) } as u32;
+        let (original_alpha, color_key, layer_flags) = if original_ex_style & WS_EX_LAYERED.0 != 0 {
+            let mut key = COLORREF(0);
+            let mut alpha = 0u8;
+            let mut flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+            if unsafe {
+                GetLayeredWindowAttributes(
+                    self.0,
+                    Some(&mut key),
+                    Some(&mut alpha),
+                    Some(&mut flags),
+                )
+            }
+            .is_ok()
+            {
+                (
+                    (flags.0 & LWA_ALPHA.0 != 0).then_some(alpha),
+                    key.0,
+                    flags.0,
+                )
+            } else {
+                (None, 0, 0)
+            }
+        } else {
+            (None, 0, 0)
+        };
         Ok(Original {
             original_ex_style,
             was_topmost: original_ex_style & WS_EX_TOPMOST.0 != 0,
+            original_alpha,
+            color_key,
+            layer_flags,
             ..entry(id)
         })
     }
@@ -1908,10 +1944,15 @@ fn hidden_desktop_off_record_mirror_click_type_and_scroll_keeps_source_parked() 
             let mirror = board.pins()[0].mirror.as_ref().unwrap();
             let host = handle(mirror.hwnd);
             protected(host).unwrap();
-            assert_ne!(
+            assert_eq!(
                 unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0,
                 0,
-                "mirror host must stay non-activating so typing reaches the parked source"
+                "mirror host must be activatable so WM_MOUSEACTIVATE can hand focus to the parked source"
+            );
+            assert_ne!(
+                unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32 & WS_EX_TOOLWINDOW.0,
+                0,
+                "mirror host must stay out of Alt-Tab and the taskbar"
             );
             assert!(outside(bounds(src).unwrap(), desktop()));
 
@@ -2087,6 +2128,463 @@ fn hidden_desktop_off_record_mirror_click_type_and_scroll_keeps_source_parked() 
                 unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32,
                 orig_style
             );
+        })
+        .unwrap()
+        .join();
+
+    unsafe {
+        let _ = CloseDesktop(hdesk);
+    }
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[test]
+fn hidden_source_detection_and_restore_show_cmd_rules() {
+    // Hidden-to-tray means neither visible nor minimized.
+    assert!(is_source_hidden(false, false));
+    // Minimized windows stay pinned even though their iconic state is not shown on screen.
+    assert!(!is_source_hidden(false, true));
+    assert!(!is_source_hidden(true, true));
+    assert!(!is_source_hidden(true, false));
+
+    // Restoring a hidden-to-tray window must NEVER forcibly re-show it.
+    assert_eq!(restore_show_cmd(false, false), SW_HIDE);
+    assert_eq!(restore_show_cmd(false, true), SW_HIDE);
+    assert_eq!(restore_show_cmd(true, false), SW_SHOWNOACTIVATE);
+    assert_eq!(restore_show_cmd(true, true), SW_SHOWMAXIMIZED);
+
+    // Button-down pre-move mask strips the newly pressed button bit.
+    assert_eq!(button_flag_for_down(WM_LBUTTONDOWN, WPARAM(0x0001)), 0x0001);
+    assert_eq!(button_flag_for_down(WM_RBUTTONDOWN, WPARAM(0x0002)), 0x0002);
+    assert_eq!(button_flag_for_down(WM_MBUTTONDOWN, WPARAM(0x0010)), 0x0010);
+    assert_eq!(
+        button_flag_for_down(WM_XBUTTONDOWN, WPARAM(1 << 16)),
+        0x0020
+    );
+    assert_eq!(
+        button_flag_for_down(WM_XBUTTONDOWN, WPARAM(2 << 16)),
+        0x0040
+    );
+    assert_eq!(button_flag_for_down(WM_MOUSEMOVE, WPARAM(0x0001)), 0);
+}
+
+#[test]
+fn prune_restores_hidden_to_tray_pin_and_clears_journal() {
+    let dir = std::env::temp_dir().join(format!("pingleam-hidden-tray-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).unwrap();
+
+    let mut board = Board::new(
+        Fake::default(),
+        Store(dir.clone()),
+        Settings::default(),
+        vec![moved(1)],
+    );
+    // Simulate a live (non-recovered) Off-record pin whose source hid to tray.
+    board.pins[0].recovered = false;
+    board.pins[0].mirror = Some(fake_mirror());
+    board.persist().unwrap();
+    assert_eq!(board.journal.load().unwrap().len(), 1);
+
+    board.windows.hidden.set(true);
+    assert!(board.prune().unwrap());
+    assert!(board.pins().is_empty());
+    assert_eq!(board.windows.attempts.get(), 1);
+    assert_eq!(board.windows.styles.get(), 1);
+    assert!(board.journal.load().unwrap().is_empty());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_state() {
+    unsafe extern "system" fn tray_fixture_proc(
+        hwnd: HWND,
+        msg: u32,
+        w: WPARAM,
+        l: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_CLOSE {
+            // Simulate ChatGPT / Claude closing to the system tray (SW_HIDE instead of DestroyWindow).
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+            return LRESULT(0);
+        }
+        unsafe { DefWindowProcW(hwnd, msg, w, l) }
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateDesktopW(
+            lpsz_desktop: *const u16,
+            lpsz_device: *const u16,
+            p_devmode: *const c_void,
+            dw_flags: u32,
+            dw_desired_access: u32,
+            lpsa: *const c_void,
+        ) -> *mut c_void;
+        fn CloseDesktop(h_desktop: *mut c_void) -> i32;
+    }
+
+    const HIDDEN_DESKTOP_ACCESS: u32 = 0x000F_00CF;
+    let name = format!(
+        "PinGleamTrayCloseUnit-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    let hdesk = unsafe {
+        CreateDesktopW(
+            wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            HIDDEN_DESKTOP_ACCESS,
+            std::ptr::null(),
+        )
+    };
+    assert!(!hdesk.is_null());
+    let raw_desk = hdesk as usize;
+
+    let result = thread::Builder::new()
+        .name("mirror-tray-close-hidden-desktop".into())
+        .spawn(move || {
+            assert_ne!(unsafe { SetThreadDesktop(raw_desk as *mut c_void) }, 0);
+            let _dpi = Physical::enter().unwrap();
+
+            fn pump() {
+                unsafe {
+                    let mut msg = MSG::default();
+                    while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+                thread::sleep(Duration::from_millis(12));
+            }
+            fn wait(label: &str, mut cond: impl FnMut() -> bool) {
+                let start = Instant::now();
+                while !cond() {
+                    assert!(
+                        start.elapsed() < Duration::from_secs(10),
+                        "timed out waiting for {label}"
+                    );
+                    pump();
+                }
+            }
+
+            let cls = w!("PinGleamTrayCloseFixtureWin");
+            unsafe {
+                let wc = WNDCLASSEXW {
+                    cbSize: size_of::<WNDCLASSEXW>() as u32,
+                    lpfnWndProc: Some(tray_fixture_proc),
+                    lpszClassName: cls,
+                    ..Default::default()
+                };
+                if RegisterClassExW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
+                    panic!("RegisterClassExW failed");
+                }
+            }
+
+            let source = Fixture(unsafe {
+                CreateWindowExW(
+                    WS_EX_APPWINDOW | WS_EX_WINDOWEDGE,
+                    cls,
+                    w!("PinGleam Tray-Close Fixture"),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    140,
+                    120,
+                    520,
+                    360,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            });
+            let src = source.0;
+            pump();
+
+            let orig_style = unsafe { GetWindowLongW(src, GWL_STYLE) } as u32;
+            let orig_ex_style = unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32;
+            let orig_rect = bounds(src).unwrap();
+            let id = src.0 as usize;
+
+            let mut board = Board::new(
+                source,
+                Memory::default(),
+                Settings::default(),
+                Vec::<Original>::new(),
+            );
+            board.pin(id).unwrap();
+            board.set_off_record(id, true).unwrap();
+            let host = handle(board.pins()[0].mirror.as_ref().unwrap().hwnd);
+            protected(host).unwrap();
+            assert!(outside(bounds(src).unwrap(), desktop()));
+
+            // Trigger app close -> app hides itself to tray via SW_HIDE.
+            unsafe {
+                PostMessageW(
+                    Some(src),
+                    WM_SYSCOMMAND,
+                    WPARAM(SC_CLOSE as usize),
+                    LPARAM(0),
+                )
+                .unwrap();
+            }
+            wait("source hidden to tray", || unsafe {
+                IsWindow(Some(src)).as_bool() && !IsWindowVisible(src).as_bool()
+            });
+            // Bug 2 fix: mirror host must exit immediately when source hides.
+            wait(
+                "mirror host destroyed after source hid to tray",
+                || unsafe { !IsWindow(Some(host)).as_bool() },
+            );
+
+            // Prune must cleanly restore bounds + style WITHOUT forcibly re-showing the hidden window (Bug 3 fix).
+            assert!(board.prune().unwrap());
+            assert!(board.pins().is_empty());
+            assert!(
+                !unsafe { IsWindowVisible(src).as_bool() },
+                "restore must NOT forcibly re-show a hidden-to-tray window"
+            );
+            assert_eq!(bounds(src).unwrap(), orig_rect);
+            assert_eq!(
+                unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32,
+                orig_ex_style
+            );
+            assert_eq!(
+                unsafe { GetWindowLongW(src, GWL_STYLE) } as u32,
+                orig_style & !WS_VISIBLE.0
+            );
+
+            // Simulate user reopening the app from the tray: window appears at orig_rect with working caption buttons.
+            unsafe {
+                let _ = ShowWindow(src, SW_SHOW);
+            }
+            pump();
+            assert!(unsafe { IsWindowVisible(src).as_bool() });
+            assert_eq!(bounds(src).unwrap(), orig_rect);
+            assert_eq!(
+                unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32,
+                orig_ex_style
+            );
+            assert_eq!(unsafe { GetWindowLongW(src, GWL_STYLE) } as u32, orig_style);
+
+            unsafe {
+                let _ = SendMessageW(src, WM_SYSCOMMAND, Some(WPARAM(SC_MAXIMIZE as usize)), None);
+            }
+            wait("reopened window maximizes", || unsafe {
+                IsZoomed(src).as_bool()
+            });
+            unsafe {
+                let _ = SendMessageW(src, WM_SYSCOMMAND, Some(WPARAM(SC_RESTORE as usize)), None);
+            }
+            wait("reopened window restores", || unsafe {
+                !IsZoomed(src).as_bool()
+            });
+            unsafe {
+                let _ = SendMessageW(src, WM_SYSCOMMAND, Some(WPARAM(SC_MINIMIZE as usize)), None);
+            }
+            wait("reopened window minimizes", || unsafe {
+                IsIconic(src).as_bool()
+            });
+        })
+        .unwrap()
+        .join();
+
+    unsafe {
+        let _ = CloseDesktop(hdesk);
+    }
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[test]
+fn hidden_desktop_off_record_restore_preserves_exact_styles_and_caption_buttons() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateDesktopW(
+            lpsz_desktop: *const u16,
+            lpsz_device: *const u16,
+            p_devmode: *const c_void,
+            dw_flags: u32,
+            dw_desired_access: u32,
+            lpsa: *const c_void,
+        ) -> *mut c_void;
+        fn CloseDesktop(h_desktop: *mut c_void) -> i32;
+    }
+
+    const HIDDEN_DESKTOP_ACCESS: u32 = 0x000F_00CF;
+    let name = format!(
+        "PinGleamExactRestoreUnit-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    let hdesk = unsafe {
+        CreateDesktopW(
+            wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            HIDDEN_DESKTOP_ACCESS,
+            std::ptr::null(),
+        )
+    };
+    assert!(!hdesk.is_null());
+    let raw_desk = hdesk as usize;
+
+    let result = thread::Builder::new()
+        .name("mirror-exact-restore-hidden-desktop".into())
+        .spawn(move || {
+            assert_ne!(unsafe { SetThreadDesktop(raw_desk as *mut c_void) }, 0);
+            let _dpi = Physical::enter().unwrap();
+
+            fn pump() {
+                unsafe {
+                    let mut msg = MSG::default();
+                    while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+                thread::sleep(Duration::from_millis(12));
+            }
+            fn wait(label: &str, mut cond: impl FnMut() -> bool) {
+                let start = Instant::now();
+                while !cond() {
+                    assert!(
+                        start.elapsed() < Duration::from_secs(10),
+                        "timed out waiting for {label}"
+                    );
+                    pump();
+                }
+            }
+            fn layered_alpha(h: HWND) -> Option<u8> {
+                let mut alpha = 0u8;
+                let mut flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+                unsafe {
+                    GetLayeredWindowAttributes(h, None, Some(&mut alpha), Some(&mut flags))
+                        .ok()
+                        .and_then(|()| (flags.0 & LWA_ALPHA.0 != 0).then_some(alpha))
+                }
+            }
+
+            // Test both a non-layered window (ChatGPT-like) and a pre-layered alpha=255 window (Claude-like).
+            for pre_layered in [false, true] {
+                let ex = if pre_layered {
+                    WS_EX_LAYERED | WS_EX_WINDOWEDGE
+                } else {
+                    WS_EX_APPWINDOW | WS_EX_WINDOWEDGE
+                };
+                let source = Fixture(unsafe {
+                    CreateWindowExW(
+                        ex,
+                        w!("STATIC"),
+                        w!("PinGleam Exact Restore Fixture"),
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                        150,
+                        130,
+                        500,
+                        340,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .unwrap()
+                });
+                let src = source.0;
+                if pre_layered {
+                    unsafe {
+                        SetLayeredWindowAttributes(src, COLORREF(0), 255, LWA_ALPHA).unwrap();
+                    }
+                }
+                pump();
+
+                let orig_style = unsafe { GetWindowLongW(src, GWL_STYLE) } as u32;
+                let orig_ex_style = unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32;
+                let orig_rect = bounds(src).unwrap();
+                let orig_alpha = if pre_layered {
+                    layered_alpha(src)
+                } else {
+                    None
+                };
+                let id = src.0 as usize;
+
+                let mut board = Board::new(
+                    source,
+                    Memory::default(),
+                    Settings::default(),
+                    Vec::<Original>::new(),
+                );
+                board.pin(id).unwrap();
+                board.set_off_record(id, true).unwrap();
+                assert!(outside(bounds(src).unwrap(), desktop()));
+                board.set_off_record(id, false).unwrap();
+                assert!(!board.pins()[0].off_record());
+                assert_eq!(bounds(src).unwrap(), orig_rect);
+
+                board.unpin(id).unwrap();
+                assert!(board.pins().is_empty());
+
+                // Exact style, position, and layered alpha restoration.
+                let after_style = unsafe { GetWindowLongW(src, GWL_STYLE) } as u32;
+                let after_ex_style = unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32;
+                assert_eq!(
+                    after_style, orig_style,
+                    "GWL_STYLE changed (pre_layered={pre_layered})"
+                );
+                assert_eq!(
+                    after_ex_style, orig_ex_style,
+                    "GWL_EXSTYLE changed (pre_layered={pre_layered})"
+                );
+                assert_eq!(bounds(src).unwrap(), orig_rect);
+                if pre_layered {
+                    assert_eq!(layered_alpha(src), orig_alpha);
+                } else {
+                    assert_eq!(after_ex_style & WS_EX_LAYERED.0, 0);
+                }
+                assert_eq!(after_ex_style & WS_EX_TOPMOST.0, 0);
+                assert_eq!(after_ex_style & WS_EX_TRANSPARENT.0, 0);
+                assert_eq!(after_ex_style & WS_EX_NOACTIVATE.0, 0);
+                assert_eq!(after_ex_style & WS_EX_TOOLWINDOW.0, 0);
+
+                // Verify caption buttons (maximize, restore, minimize) still respond cleanly.
+                unsafe {
+                    let _ =
+                        SendMessageW(src, WM_SYSCOMMAND, Some(WPARAM(SC_MAXIMIZE as usize)), None);
+                }
+                wait("restored window maximizes", || unsafe {
+                    IsZoomed(src).as_bool()
+                });
+                unsafe {
+                    let _ =
+                        SendMessageW(src, WM_SYSCOMMAND, Some(WPARAM(SC_RESTORE as usize)), None);
+                }
+                wait("restored window restores", || unsafe {
+                    !IsZoomed(src).as_bool()
+                });
+                unsafe {
+                    let _ =
+                        SendMessageW(src, WM_SYSCOMMAND, Some(WPARAM(SC_MINIMIZE as usize)), None);
+                }
+                wait("restored window minimizes", || unsafe {
+                    IsIconic(src).as_bool()
+                });
+            }
         })
         .unwrap()
         .join();
