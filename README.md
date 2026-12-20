@@ -60,8 +60,8 @@ Windows leaves the Off-record copy out of screen shares and recordings. PinGleam
 
 <img src="media/off-record.gif" alt="Paired real recordings: notes on the presenter's screen and the Windows recording without the notes" width="800">
 
-- The copy is a picture. **Touch** (the pencil on the card) brings the source back for editing; **shares and recordings can see the source while you edit**. Turn Off-record on again afterward.
-- Mouse-wheel scrolling reaches some apps; use Touch if it doesn't.
+- You can type, click, select and scroll in the copy. Some menus, tabs and pop-ups (for example in Windows 11 Notepad) don't respond; use **Touch** (the pencil on the card) for those. **Shares and recordings can see the source while you Touch.** Turn Off-record on again afterward.
+- Chromium-based apps (Chrome, Edge, VS Code, ChatGPT, Claude) stop drawing while parked, so the copy doesn't update as you type. To keep them drawing, fully quit the app (including from the tray) and start it with `--disable-backgrounding-occluded-windows`, for example `chatgpt-desktop.exe --disable-backgrounding-occluded-windows` from Win+R. Otherwise use Touch.
 - Capture behavior depends on your setup. Test with your recording or meeting app before presenting. The comparison above uses Windows desktop capture; the trailer also includes a local browser screen-share receiver. No remote meeting call was tested. [How the footage was made](media/README.md).
 - Cameras, phones and capture outside Windows' exclusion mechanism still see the window. Sharing one window or tab usually avoids including other windows in the first place.
 
