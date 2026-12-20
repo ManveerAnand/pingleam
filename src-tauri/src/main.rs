@@ -41,7 +41,6 @@ fn main() {
             shell::set_off_record,
             shell::touch_source,
             shell::restart_live,
-            shell::confirm_end_app,
             shell::cancel_restart,
             shell::set_remember,
             shell::forget_app,

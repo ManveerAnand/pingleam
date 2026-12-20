@@ -135,15 +135,20 @@ async function checkAxeMatrix(browser) {
         await page.waitForSelector('.remembered-card');
         await runAxe(page, `${win.label} ${cfg.name} remembered`, { skipColorContrast: isForced });
 
-        // Check with Restart live icon and End app? confirm states
+        // Check with Restart live icon, busy and failed states
         await page.evaluate(() => {
           window.__PINGLEAM_MOCK__.setRows([
             { hwnd: 701, title: 'ChatGPT', exe: 'ChatGPT.exe', icon: '', opacity: 80, clickThrough: false, offRecord: true, remembered: false, canRestartLive: true },
-            { hwnd: 702, title: 'Claude', exe: 'Claude.exe', icon: '', opacity: 80, clickThrough: false, offRecord: true, remembered: false, canRestartLive: true, restartState: 'confirmEnd', restarting: true }
+            { hwnd: 702, title: 'Claude', exe: 'Claude.exe', icon: '', opacity: 80, clickThrough: false, offRecord: true, remembered: false, canRestartLive: true, restartState: 'closing', restarting: true }
           ]);
         });
-        await page.waitForSelector('.restart-live-btn.confirm-end');
+        await page.waitForSelector('.restart-live-btn.is-busy');
         await runAxe(page, `${win.label} ${cfg.name} restart-live`, { skipColorContrast: isForced });
+        await page.evaluate(() => window.__PINGLEAM_MOCK__.setRows([
+          { hwnd: 702, title: 'Claude', exe: 'Claude.exe', opacity: 80, offRecord: true,
+            restarting: true, restartState: 'failed', restartError: "Couldn't restart app." }
+        ]));
+        await runAxe(page, `${win.label} ${cfg.name} restart-error`, { skipColorContrast: isForced });
 
         // Check empty state (with dimmed remembered row, then completely empty)
         await page.evaluate(() => window.__PINGLEAM_MOCK__.setRows([]));

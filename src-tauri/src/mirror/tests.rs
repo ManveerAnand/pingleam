@@ -2151,7 +2151,7 @@ fn hidden_desktop_off_record_mirror_click_type_and_scroll_keeps_source_parked() 
 }
 
 #[test]
-fn hidden_source_detection_and_restore_show_cmd_rules() {
+fn hidden_source_detection_and_hidden_restore_placement_rules() {
     // Hidden-to-tray means neither visible nor minimized.
     assert!(is_source_hidden(false, false));
     // Minimized windows stay pinned even though their iconic state is not shown on screen.
@@ -2159,11 +2159,12 @@ fn hidden_source_detection_and_restore_show_cmd_rules() {
     assert!(!is_source_hidden(true, true));
     assert!(!is_source_hidden(true, false));
 
-    // Restoring a hidden-to-tray window must NEVER forcibly re-show it.
-    assert_eq!(restore_show_cmd(false, false), SW_HIDE);
-    assert_eq!(restore_show_cmd(false, true), SW_HIDE);
-    assert_eq!(restore_show_cmd(true, false), SW_SHOWNOACTIVATE);
-    assert_eq!(restore_show_cmd(true, true), SW_SHOWMAXIMIZED);
+    // No saved maximize/visibility state can produce a showing placement command.
+    for maximized in [false, true] {
+        let mut placement = moved(1).placement.unwrap();
+        placement.maximized = maximized;
+        assert_eq!(hidden_placement(&placement).showCmd, SW_HIDE.0 as u32);
+    }
 
     // Button-down pre-move mask strips the newly pressed button bit.
     assert_eq!(button_flag_for_down(WM_LBUTTONDOWN, WPARAM(0x0001)), 0x0001);
@@ -2262,12 +2263,28 @@ fn source_destroyed_during_restore_does_not_strand_unpin() {
 
 #[test]
 fn hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_state() {
+    static EXTERNAL_RESHOW: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
     unsafe extern "system" fn tray_fixture_proc(
         hwnd: HWND,
         msg: u32,
         w: WPARAM,
         l: LPARAM,
     ) -> LRESULT {
+        if msg == WM_SHOWWINDOW
+            && w.0 != 0
+            && unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } == 1
+        {
+            EXTERNAL_RESHOW.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if msg == WM_WINDOWPOSCHANGED && unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } == 2 {
+            let result = unsafe { DefWindowProcW(hwnd, msg, w, l) };
+            unsafe {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 1);
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+            return result;
+        }
         if msg == WM_CLOSE {
             // Simulate ChatGPT / Claude closing to the system tray (SW_HIDE instead of DestroyWindow).
             unsafe {
@@ -2471,7 +2488,8 @@ fn hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_stat
             // without an active mirror. Exercise the shared quit/Unpin all and prune paths.
             for layered in [false, true] {
                 for off_record in [false, true] {
-                    for action in ["unpin", "all", "prune"] {
+                    for action in ["unpin", "all", "prune", "off", "recovery"] {
+                        EXTERNAL_RESHOW.store(false, std::sync::atomic::Ordering::SeqCst);
                         unsafe {
                             SetWindowLongPtrW(src, GWLP_USERDATA, 0);
                             let _ = ShowWindow(src, SW_RESTORE);
@@ -2524,10 +2542,26 @@ fn hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_stat
                         match action {
                             "unpin" => board.unpin(id).unwrap(),
                             "all" => board.unpin_all().unwrap(),
+                            "off" => {
+                                board.set_off_record(id, false).unwrap();
+                                if !board.pins().is_empty() {
+                                    board.unpin(id).unwrap();
+                                }
+                            }
+                            "recovery" => {
+                                // Startup recovery retains the saved placement but has no live host.
+                                board.pins[0].close_mirror();
+                                board.pins[0].recovered = true;
+                                board.unpin_all().unwrap();
+                            }
                             _ => assert!(board.prune().unwrap()),
                         }
                         assert!(board.pins().is_empty());
                         assert!(!unsafe { IsWindowVisible(src) }.as_bool());
+                        assert!(
+                            !EXTERNAL_RESHOW.load(std::sync::atomic::Ordering::SeqCst),
+                            "{action} re-showed a hidden source"
+                        );
                         assert_eq!(
                             unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32,
                             expected_ex
@@ -2543,6 +2577,35 @@ fn hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_stat
                     }
                 }
             }
+            // Regression: the app hides while restore geometry is applied. A
+            // showing SetWindowPlacement used to make it externally visible again.
+            unsafe {
+                SetWindowLongPtrW(src, GWLP_USERDATA, 0);
+                let _ = ShowWindow(src, SW_SHOWMAXIMIZED);
+            }
+            board.pin(id).unwrap();
+            board.set_off_record(id, true).unwrap();
+            EXTERNAL_RESHOW.store(false, std::sync::atomic::Ordering::SeqCst);
+            unsafe {
+                SetWindowLongPtrW(src, GWLP_USERDATA, 2);
+            }
+            board.unpin(id).unwrap();
+            assert!(board.pins().is_empty());
+            assert!(!unsafe { IsWindowVisible(src) }.as_bool());
+            assert!(!EXTERNAL_RESHOW.load(std::sync::atomic::Ordering::SeqCst));
+
+            // Delayed resize/parking work must not normalize a hidden maximized source.
+            unsafe {
+                SetWindowLongPtrW(src, GWLP_USERDATA, 0);
+                let _ = ShowWindow(src, SW_SHOWMAXIMIZED);
+                SendMessageW(src, WM_CLOSE, None, None);
+                SetWindowLongPtrW(src, GWLP_USERDATA, 1);
+            }
+            EXTERNAL_RESHOW.store(false, std::sync::atomic::Ordering::SeqCst);
+            assert!(park_with_size(src, (520, 360)).is_err());
+            assert!(resize_parked(src, (520, 360), false).is_err());
+            assert!(!unsafe { IsWindowVisible(src) }.as_bool());
+            assert!(!EXTERNAL_RESHOW.load(std::sync::atomic::Ordering::SeqCst));
         })
         .unwrap()
         .join();

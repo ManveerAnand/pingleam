@@ -194,7 +194,7 @@ async function checkRestartLiveControls(page, width) {
   assert.equal(await restartBtn.getAttribute('aria-busy'), 'true');
   assert.equal(await restartBtn.getAttribute('data-tooltip'), 'Restarting…');
 
-  // Close-to-tray transition: synthetic restarting card shows single "End app?" confirm button.
+  // Close-to-tray transition remains a busy icon without requiring another click.
   await page.evaluate(() => {
     window.__PINGLEAM_MOCK__.setRows([
       {
@@ -207,14 +207,17 @@ async function checkRestartLiveControls(page, width) {
         offRecord: true,
         remembered: false,
         canRestartLive: true,
-        restartState: 'confirmEnd',
+        restartState: 'relaunching',
         restarting: true
       }
     ]);
   });
-  assert.equal(await restartBtn.textContent(), 'End app?');
-  assert.equal(await restartBtn.isDisabled(), false);
-  assert.equal(await chromiumCard.locator('.unpin-btn').getAttribute('data-tooltip'), 'Cancel');
+  assert.equal(await restartBtn.textContent(), '');
+  assert.equal(await restartBtn.isDisabled(), true);
+  assert.equal(await restartBtn.getAttribute('aria-busy'), 'true');
+  assert.equal(await chromiumCard.locator('.unpin-btn').isDisabled(), true);
+  await activate(restartBtn);
+  assert.equal(await page.evaluate(() => window.__PINGLEAM_MOCK__.callLog.filter(c => c.cmd === 'restart_live').length), 1);
 
   const h = await page.evaluate(() => window.__PINGLEAM_MOCK__.height);
   await page.setViewportSize({ width, height: Math.min(560, h) });
@@ -224,15 +227,21 @@ async function checkRestartLiveControls(page, width) {
   });
   assert.equal(overflow, false);
 
-  // Confirming invokes confirm_end_app; cancelling a synthetic card invokes cancel_restart.
-  await activate(restartBtn);
+  // Failure ends the busy state and keeps one short dismissible error on the card.
+  await page.evaluate(() => window.__PINGLEAM_MOCK__.setRows([
+    { hwnd: 501, title: 'ChatGPT', exe: 'ChatGPT.exe', opacity: 80,
+      offRecord: false, canRestartLive: true, restarting: true,
+      restartState: 'failed', restartError: "Couldn't restart app." }
+  ]));
+  assert.equal(await restartBtn.isVisible(), false);
+  assert.equal(await chromiumCard.locator('.off-record').getAttribute('aria-checked'), 'false');
+  assert.equal(await chromiumCard.locator('.restart-error').textContent(), "Couldn't restart app.");
+  assert.equal(await chromiumCard.locator('.unpin-btn').isDisabled(), false);
   await activate(chromiumCard.locator('.unpin-btn'));
   const restartCalls = await page.evaluate(() => window.__PINGLEAM_MOCK__.callLog
-    .filter(({ cmd }) => ['restart_live', 'confirm_end_app', 'cancel_restart'].includes(cmd))
-    .slice(-3));
+    .filter(({ cmd }) => ['restart_live', 'cancel_restart'].includes(cmd)).slice(-2));
   assert.deepEqual(restartCalls, [
     { cmd: 'restart_live', args: { hwnd: 501 } },
-    { cmd: 'confirm_end_app', args: { hwnd: 501 } },
     { cmd: 'cancel_restart', args: { hwnd: 501 } }
   ]);
   await page.evaluate(() => window.__PINGLEAM_MOCK__.setRemembered([]));
