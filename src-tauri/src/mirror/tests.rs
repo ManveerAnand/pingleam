@@ -572,6 +572,9 @@ struct Fake {
     styles: Cell<u32>,
     refuse: Cell<bool>,
     hidden: Cell<bool>,
+    gone: Cell<bool>,
+    vanish_on_move: Cell<bool>,
+    refuse_styles: Cell<bool>,
 }
 
 impl Windows for Fake {
@@ -579,7 +582,7 @@ impl Windows for Fake {
         unreachable!()
     }
     fn matches(&self, s: &Original) -> bool {
-        s.hwnd != 99
+        s.hwnd != 99 && !self.gone.get()
     }
     fn is_hidden(&self, s: &Original) -> bool {
         self.matches(s) && self.hidden.get()
@@ -589,11 +592,18 @@ impl Windows for Fake {
     }
     fn restore(&self, _: &Original) -> Result<()> {
         self.styles.set(self.styles.get() + 1);
-        Ok(())
+        if self.refuse_styles.get() || self.gone.get() {
+            Err("window rejected style repair".into())
+        } else {
+            Ok(())
+        }
     }
     fn restore_placement(&self, _: &Original, p: &Placement) -> Result<()> {
         self.restored.set(Some(*p));
         self.attempts.set(self.attempts.get() + 1);
+        if self.vanish_on_move.get() {
+            self.gone.set(true);
+        }
         if self.refuse.get() {
             Err("window rejected move".into())
         } else {
@@ -2189,6 +2199,7 @@ fn prune_restores_hidden_to_tray_pin_and_clears_journal() {
     assert_eq!(board.journal.load().unwrap().len(), 1);
 
     board.windows.hidden.set(true);
+    board.windows.refuse.set(true);
     assert!(board.prune().unwrap());
     assert!(board.pins().is_empty());
     assert_eq!(board.windows.attempts.get(), 1);
@@ -2196,6 +2207,57 @@ fn prune_restores_hidden_to_tray_pin_and_clears_journal() {
     assert!(board.journal.load().unwrap().is_empty());
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn hidden_unpin_finishes_after_best_effort_restore() {
+    for placement in [false, true] {
+        for active_mirror in [false, true] {
+            if active_mirror && !placement {
+                continue;
+            }
+            for action in ["unpin", "all", "prune", "recovery"] {
+                for refuse_styles in [false, true] {
+                    let mut board = Board::new(
+                        Fake::default(),
+                        Memory::default(),
+                        Settings::default(),
+                        vec![if placement { moved(1) } else { entry(1).into() }],
+                    );
+                    board.pins[0].recovered = action == "recovery";
+                    if active_mirror {
+                        board.pins[0].mirror = Some(fake_mirror());
+                    }
+                    board.windows.hidden.set(true);
+                    board.windows.refuse.set(true);
+                    board.windows.refuse_styles.set(refuse_styles);
+                    match action {
+                        "unpin" => board.unpin(1).unwrap(),
+                        "prune" => assert!(board.prune().unwrap()),
+                        _ => board.unpin_all().unwrap(), // Also used by quit and crash recovery.
+                    }
+                    assert!(board.pins().is_empty());
+                    assert_eq!(board.windows.attempts.get(), u32::from(placement));
+                    assert_eq!(board.windows.styles.get(), 1);
+                    assert!(board.windows.hidden.get());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn source_destroyed_during_restore_does_not_strand_unpin() {
+    let mut board = Board::new(
+        Fake::default(),
+        Memory::default(),
+        Settings::default(),
+        vec![moved(1)],
+    );
+    board.windows.vanish_on_move.set(true);
+    board.windows.refuse.set(true);
+    board.unpin_all().unwrap();
+    assert!(board.pins().is_empty());
 }
 
 #[test]
@@ -2212,6 +2274,14 @@ fn hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_stat
                 let _ = ShowWindow(hwnd, SW_HIDE);
             }
             return LRESULT(0);
+        }
+        if msg == WM_WINDOWPOSCHANGING
+            && unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } == 1
+            && !unsafe { IsWindowVisible(hwnd) }.as_bool()
+        {
+            // A tray app can reject geometry changes while its window is dismissed.
+            let pos = unsafe { &mut *(l.0 as *mut WINDOWPOS) };
+            pos.flags |= SWP_NOMOVE | SWP_NOSIZE;
         }
         unsafe { DefWindowProcW(hwnd, msg, w, l) }
     }
@@ -2396,6 +2466,83 @@ fn hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_stat
             wait("reopened window minimizes", || unsafe {
                 IsIconic(src).as_bool()
             });
+
+            // Regression: hidden windows that reject saved bounds still unpin, with or
+            // without an active mirror. Exercise the shared quit/Unpin all and prune paths.
+            for layered in [false, true] {
+                for off_record in [false, true] {
+                    for action in ["unpin", "all", "prune"] {
+                        unsafe {
+                            SetWindowLongPtrW(src, GWLP_USERDATA, 0);
+                            let _ = ShowWindow(src, SW_RESTORE);
+                            SetWindowPos(
+                                src,
+                                None,
+                                140,
+                                120,
+                                520,
+                                360,
+                                SWP_NOZORDER | SWP_NOACTIVATE,
+                            )
+                            .unwrap();
+                            SetWindowLongW(
+                                src,
+                                GWL_EXSTYLE,
+                                (orig_ex_style | if layered { WS_EX_LAYERED.0 } else { 0 }) as i32,
+                            );
+                            if layered {
+                                SetLayeredWindowAttributes(src, COLORREF(0), 255, LWA_ALPHA)
+                                    .unwrap();
+                            }
+                        }
+                        let expected_ex = unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32;
+                        board.pin(id).unwrap();
+                        if off_record {
+                            board.set_off_record(id, true).unwrap();
+                        }
+                        unsafe {
+                            SendMessageW(src, WM_CLOSE, None, None);
+                            // Change the hidden window's geometry, then refuse all restoration.
+                            SetWindowPos(
+                                src,
+                                None,
+                                37,
+                                41,
+                                333,
+                                222,
+                                SWP_NOZORDER | SWP_NOACTIVATE,
+                            )
+                            .unwrap();
+                            SetWindowLongPtrW(src, GWLP_USERDATA, 1);
+                        }
+                        if off_record {
+                            let saved = &board.pins()[0].saved;
+                            let placement = board.pins()[0].current_placement().unwrap();
+                            let err = restore(saved, &placement).unwrap_err();
+                            assert!(err.contains("Retry Unpin"), "{err}");
+                        }
+                        match action {
+                            "unpin" => board.unpin(id).unwrap(),
+                            "all" => board.unpin_all().unwrap(),
+                            _ => assert!(board.prune().unwrap()),
+                        }
+                        assert!(board.pins().is_empty());
+                        assert!(!unsafe { IsWindowVisible(src) }.as_bool());
+                        assert_eq!(
+                            unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32,
+                            expected_ex
+                        );
+                        if layered {
+                            let mut alpha = 0;
+                            unsafe {
+                                GetLayeredWindowAttributes(src, None, Some(&mut alpha), None)
+                                    .unwrap();
+                            }
+                            assert_eq!(alpha, 255);
+                        }
+                    }
+                }
+            }
         })
         .unwrap()
         .join();

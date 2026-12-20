@@ -636,7 +636,16 @@ impl<W: Windows, J: Journal> Board<W, J> {
                 pin.placement = None;
             }
             // Always attempt style repair even if the app rejected its saved size.
-            geometry.and(self.windows.restore(saved))?;
+            let restored = geometry.and(self.windows.restore(saved));
+            // Tray-dismissed apps may reject placement or style changes. Finish the
+            // best-effort repair and release their pin; retrying cannot fix their
+            // hidden lifecycle. Check again after repair to cover destruction races.
+            // Visible, still-existing windows retain errors and their recovery entry.
+            if !self.windows.is_hidden(saved)
+                && (self.windows.matches(saved) || self.windows.still_exists(saved))
+            {
+                restored?;
+            }
         }
         self.pins.remove(i);
         Ok(())

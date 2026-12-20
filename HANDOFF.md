@@ -1847,3 +1847,61 @@ Owner desktop testing of `1e53cba` confirmed Notepad works end-to-end, while Cha
 
 **Not runtime-verified on live visible desktop**
 - Live DWM mirror repainting of real ChatGPT Desktop and Claude Desktop launched via their MSIX App Execution Aliases (`chatgpt-desktop.exe --disable-backgrounding-occluded-windows`, `claude-desktop.exe --disable-backgrounding-occluded-windows`) after quitting the tray instances, and live interactive VS Code DWM mirror typing without flags. No push or merge performed.
+
+## Hidden-source Unpin cleanup · 2026-12-20
+
+Branch `ManveerAnand/unpin-hidden`, based on `main` `efe9651`.
+
+**Root cause / reproduced.** The previous `1e53cba` fix correctly preserved `SW_HIDE`, but
+`mirror::restore()` still returned a retryable error when a hidden app refused its saved bounds.
+`Board::restore_at()` attempted style repair but propagated that geometry error, retaining the
+card and recovery entry indefinitely. An owned Win32 fixture on a private, never-shown desktop
+reproduced the exact "Windows could not restore the window position and size. Retry Unpin."
+error before this change: `WM_CLOSE` calls `ShowWindow(SW_HIDE)`, then the fixture rejects
+hidden moves/resizes through `WM_WINDOWPOSCHANGING`. Fake-desktop regressions also failed for
+hidden restore rejection and destruction during restoration.
+
+**Changed.** The shared `Board::restore_at()` now attempts both placement and style/opacity/z-order
+restoration, then checks the source lifecycle again. Hidden-to-tray or vanished sources release
+their pin even when those best-effort repairs fail; visible, still-existing sources keep their
+errors and recovery entries for retry. Existing `SW_HIDE` placement behavior is unchanged, so
+cleanup does not re-show tray-dismissed windows. This covers direct Unpin, Unpin all, prune,
+quit/session shutdown, startup recovery, and hidden-source Off-record teardown through prune.
+Reviewed every restore/placement caller in `core.rs`, `mirror.rs`, `win.rs`, and `remember.rs`:
+the latter only filters/pins remembered windows and has no restore implementation. Production
+`mirror.rs` and the panel UI are unchanged to avoid the other worker's feature changes.
+
+The placement error requires saved Off-record placement: a card can show Off-record OFF after
+its mirror stops while still retaining pending placement. A pin with no saved placement does
+not enter that path; the owner's exact Claude mode history was not inspected. Coverage includes
+ordinary pins, inactive mirrors with pending placement, and active Off-record mirrors.
+
+**Verified.** All four failing regressions passed after the shared change. The native hidden-desktop
+fixture checks Unpin, Unpin all (also the quit path), and automatic prune with Off-record on/off,
+both non-layered and Claude-like pre-layered alpha-255 sources: pins disappear, sources stay hidden,
+and saved ex-styles, opacity and z-order return. Fake-desktop coverage includes rejected style repair,
+retained placement, recovery, disappearance during restoration, and journal clearing. Existing
+visible restore-failure/retry and caption-button tests still pass.
+
+- `cargo fmt` and `cargo fmt --check` passed.
+- `cargo clippy --locked --all-targets -- -D warnings` passed, default and `--features store`.
+- `cargo test --locked`: 95 passed, 0 failed, 9 ignored; `--features store`: 89 passed, 0 failed,
+  9 ignored. Both include the native hidden-desktop regression.
+- UI JavaScript syntax checks and all six headless suites passed: panels, accessibility,
+  remembered apps, shortcuts, update card, and flyout shortcuts. Generated screenshot changes
+  were discarded.
+- Attempted `cargo test --locked --test smoke -- --ignored --nocapture --test-threads=1`.
+  All six child-process hidden-desktop smokes safely SKIPPED because the owner's
+  `D:\cargo-target\pingleam-offinput2\release\pingleam.exe` (PID 28392) was running;
+  the opt-in visible test also skipped. These skips are not runtime smoke verification.
+
+**Built but not runtime-verified.** `CARGO_TARGET_DIR=D:\cargo-target\pingleam-unpinfix cargo build
+--release --locked --bin pingleam` produced
+`D:\cargo-target\pingleam-unpinfix\release\pingleam.exe`, 14,277,120 bytes, SHA-256
+`EA32B6FB4AD9B650481AB810B3CF4BB47099494B1BC3742A1BE34903D99B6381`.
+The release executable was not launched or installed.
+
+**Next / limits.** The owned fixture, rather than a real Claude/ChatGPT copy, was used for this reproduction. Live
+Claude/ChatGPT verification and child-process app smokes remain pending; do not bypass their
+running-instance guard. No owner windows or PinGleam processes were changed, no visible desktop
+was driven, and no installer, push, merge or deployment was performed.
