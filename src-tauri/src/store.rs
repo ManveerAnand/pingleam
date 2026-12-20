@@ -159,6 +159,8 @@ mod tests {
             opacity: 65,
             click_through: true,
             off_record: false,
+            chromium: false,
+            aumid: None,
         };
         assert!(loaded.upsert_rule(rule.clone()));
         store.save_settings(&loaded).unwrap();

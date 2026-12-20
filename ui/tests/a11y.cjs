@@ -128,12 +128,22 @@ async function checkAxeMatrix(browser) {
         // Check with remembered active row + dimmed closed remembered row
         await page.evaluate(() => {
           window.__PINGLEAM_MOCK__.setRemembered([
-            { exe: 'Obsidian.exe', name: 'Obsidian', icon: '', opacity: 82, clickThrough: false, offRecord: false },
-            { exe: 'C:\\Windows\\System32\\calc.exe', name: 'Calculator', icon: '', opacity: 70, clickThrough: true, offRecord: false }
+            { exe: 'Obsidian.exe', name: 'Obsidian', icon: '', opacity: 82, clickThrough: false, offRecord: false, chromium: true },
+            { exe: 'C:\\Windows\\System32\\calc.exe', name: 'Calculator', icon: '', opacity: 70, clickThrough: true, offRecord: false, chromium: false }
           ]);
         });
         await page.waitForSelector('.remembered-card');
         await runAxe(page, `${win.label} ${cfg.name} remembered`, { skipColorContrast: isForced });
+
+        // Check with Restart live icon and End app? confirm states
+        await page.evaluate(() => {
+          window.__PINGLEAM_MOCK__.setRows([
+            { hwnd: 701, title: 'ChatGPT', exe: 'ChatGPT.exe', icon: '', opacity: 80, clickThrough: false, offRecord: true, remembered: false, canRestartLive: true },
+            { hwnd: 702, title: 'Claude', exe: 'Claude.exe', icon: '', opacity: 80, clickThrough: false, offRecord: true, remembered: false, canRestartLive: true, restartState: 'confirmEnd', restarting: true }
+          ]);
+        });
+        await page.waitForSelector('.restart-live-btn.confirm-end');
+        await runAxe(page, `${win.label} ${cfg.name} restart-live`, { skipColorContrast: isForced });
 
         // Check empty state (with dimmed remembered row, then completely empty)
         await page.evaluate(() => window.__PINGLEAM_MOCK__.setRows([]));

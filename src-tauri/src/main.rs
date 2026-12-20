@@ -7,6 +7,7 @@ mod diagnostics;
 mod icon;
 mod panel;
 mod picker;
+mod relaunch;
 mod remember;
 mod shell;
 mod store;
@@ -39,8 +40,12 @@ fn main() {
             shell::toggle_click_through,
             shell::set_off_record,
             shell::touch_source,
+            shell::restart_live,
+            shell::confirm_end_app,
+            shell::cancel_restart,
             shell::set_remember,
             shell::forget_app,
+            shell::open_remembered,
             shell::unpin,
             shell::unpin_all,
             shell::pin_foreground,

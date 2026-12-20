@@ -123,9 +123,119 @@ async function checkRememberControls(page, width) {
   });
   assert.equal(overflow, false);
 
+  // Dimmed row includes an Open action that invokes open_remembered.
+  const openBtn = dimmed.locator('.open-app-btn');
+  assert.equal(await openBtn.isVisible(), true);
+  assert.equal(await openBtn.getAttribute('data-tooltip'), 'Open');
+  await activate(openBtn);
+  const openCalls = await page.evaluate(() => window.__PINGLEAM_MOCK__.callLog
+    .filter(({ cmd }) => cmd === 'open_remembered')
+    .slice(-1));
+  assert.deepEqual(openCalls, [{ cmd: 'open_remembered', args: { exe: 'Obsidian.exe' } }]);
+
   // Turning off the dimmed row forgets the rule and returns to the empty state.
   await activate(dimmed.locator('.remember-btn'));
   assert.equal(await page.locator('.remembered-card').count(), 0);
+}
+
+async function checkRestartLiveControls(page, width) {
+  const activate = button => button.evaluate(el => el.click());
+  await page.evaluate(() => {
+    window.__PINGLEAM_MOCK__.setRows([
+      {
+        hwnd: 501,
+        title: 'ChatGPT',
+        exe: 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1215.2850.0_x64__2p2nqsd0c76g0\\app\\ChatGPT.exe',
+        icon: '',
+        opacity: 80,
+        clickThrough: false,
+        offRecord: true,
+        remembered: false,
+        canRestartLive: true
+      },
+      {
+        hwnd: 502,
+        title: 'Notes — Notepad',
+        exe: 'C:\\Windows\\System32\\notepad.exe',
+        icon: '',
+        opacity: 80,
+        clickThrough: false,
+        offRecord: true,
+        remembered: false,
+        canRestartLive: false
+      }
+    ]);
+    window.__PINGLEAM_MOCK__.setRemembered([
+      {
+        exe: 'C:\\Program Files\\WindowsApps\\Claude_19.39161.4.0_x64__pzs8sxrjxfjjc\\app\\Claude.exe',
+        name: 'Claude',
+        icon: '',
+        opacity: 75,
+        clickThrough: false,
+        offRecord: true,
+        chromium: true
+      }
+    ]);
+  });
+
+  const chromiumCard = page.locator('.pinned-card').first();
+  const notepadCard = page.locator('.pinned-card').nth(1);
+  const restartBtn = chromiumCard.locator('.restart-live-btn');
+  assert.equal(await restartBtn.isVisible(), true);
+  assert.equal(await restartBtn.getAttribute('data-tooltip'), 'Restart live');
+  assert.equal(await notepadCard.locator('.restart-live-btn').isVisible(), false);
+
+  // Remembered Chromium Off-record row exposes "Open live" tooltip.
+  const remOpen = page.locator('.remembered-card .open-app-btn');
+  assert.equal(await remOpen.getAttribute('data-tooltip'), 'Open live');
+
+  // Clicking Restart live sends restart_live and enters closing busy state.
+  await activate(restartBtn);
+  assert.equal(await restartBtn.getAttribute('aria-busy'), 'true');
+  assert.equal(await restartBtn.getAttribute('data-tooltip'), 'Restarting…');
+
+  // Close-to-tray transition: synthetic restarting card shows single "End app?" confirm button.
+  await page.evaluate(() => {
+    window.__PINGLEAM_MOCK__.setRows([
+      {
+        hwnd: 501,
+        title: 'ChatGPT',
+        exe: 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1215.2850.0_x64__2p2nqsd0c76g0\\app\\ChatGPT.exe',
+        icon: '',
+        opacity: 80,
+        clickThrough: false,
+        offRecord: true,
+        remembered: false,
+        canRestartLive: true,
+        restartState: 'confirmEnd',
+        restarting: true
+      }
+    ]);
+  });
+  assert.equal(await restartBtn.textContent(), 'End app?');
+  assert.equal(await restartBtn.isDisabled(), false);
+  assert.equal(await chromiumCard.locator('.unpin-btn').getAttribute('data-tooltip'), 'Cancel');
+
+  const h = await page.evaluate(() => window.__PINGLEAM_MOCK__.height);
+  await page.setViewportSize({ width, height: Math.min(560, h) });
+  const overflow = await page.evaluate(() => {
+    const panel = document.querySelector('.panel:not([hidden])');
+    return panel.scrollWidth > innerWidth || panel.scrollHeight > innerHeight;
+  });
+  assert.equal(overflow, false);
+
+  // Confirming invokes confirm_end_app; cancelling a synthetic card invokes cancel_restart.
+  await activate(restartBtn);
+  await activate(chromiumCard.locator('.unpin-btn'));
+  const restartCalls = await page.evaluate(() => window.__PINGLEAM_MOCK__.callLog
+    .filter(({ cmd }) => ['restart_live', 'confirm_end_app', 'cancel_restart'].includes(cmd))
+    .slice(-3));
+  assert.deepEqual(restartCalls, [
+    { cmd: 'restart_live', args: { hwnd: 501 } },
+    { cmd: 'confirm_end_app', args: { hwnd: 501 } },
+    { cmd: 'cancel_restart', args: { hwnd: 501 } }
+  ]);
+  await page.evaluate(() => window.__PINGLEAM_MOCK__.setRemembered([]));
 }
 
 async function check(page, { label, width }, theme) {
@@ -184,6 +294,7 @@ async function check(page, { label, width }, theme) {
     assert(visible, await anchor.getAttribute('data-tooltip'));
   }
   await checkRememberControls(page, width);
+  await checkRestartLiveControls(page, width);
   assert.equal(await size(0), empty);
   console.log(label, theme, { empty, single, triple });
 }

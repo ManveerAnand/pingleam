@@ -173,3 +173,33 @@ Because **no zero-config, zero-leak Win32 trick keeps all parked Chromium/Electr
 2. **Show a short, honest inline hint only while Off-record is active on a `Chrome_WidgetWin_*` pin** (keeping the glass UI nearly wordless), e.g., next to the existing **Touch** button: *"Preview may pause — use Touch to edit."* Keep keyboard/click/scroll forwarding enabled (it works out of the box for Notepad/Win32/RichEdit, and works for Chromium/Electron apps when the user chooses to launch them with `--disable-backgrounding-occluded-windows`).
 3. **Optionally document the user-chosen launch flag tip** (`--disable-backgrounding-occluded-windows`, after fully quitting the app from the tray) in `README.md` / docs once verified live with the MSIX aliases (`claude-desktop.exe` and `chatgpt-desktop.exe`) on a visible desktop.
 4. **Do not implement** the 1 px resize-border overlap or any on-screen `LWA_ALPHA = 0` workaround.
+
+## 8. "Restart live" for Chromium / Electron Apps in Off-record (2026-12-20)
+
+Following owner live confirmation that ChatGPT Desktop started via `chatgpt-desktop.exe --disable-backgrounding-occluded-windows` updates live in Off-record, PinGleam now implements one-click **Restart live** (target 0.1.2) so users never have to type launch flags.
+
+### Implementation Summary (`src-tauri/src/relaunch.rs`, `core.rs`, `shell.rs`, `ui/`)
+1. **Detection (`is_chromium_class`):** Strictly matches `Chrome_WidgetWin_*` on the snapshotted window class (`Original.class_name`). Non-Chromium apps never show the button.
+2. **Process tracking without memory/command-line inspection (`LiveTracker`):** Tracks `(pid, GetProcessTimes creation_time)` for processes PinGleam itself launched with `--disable-backgrounding-occluded-windows` plus short-lived pending-launch matching for newly spawned main windows. Never reads other processes' memory or command lines, and never edits shortcuts, files, or registry keys.
+3. **Two-step safe close (`RestartJob`):**
+   - Clicking the small **Restart live** icon button on an active Off-record Chromium card posts `WM_CLOSE` to all top-level windows owned by `pid` (`request_close_process`).
+   - If the process exits within `CLOSE_GRACE` (3 s), PinGleam relaunches immediately.
+   - If the process stays running after 3 s (close-to-tray apps like ChatGPT Desktop and Claude Desktop, or an app with an unsaved-changes dialog), the button turns into a single confirm (**"End app?"**). PinGleam never terminates an app without that explicit click; if the app hid to tray and `Board::prune()` removed the pin, a synthetic restarting card remains visible with **"End app?"** and a Cancel (`×`) button.
+4. **Relaunch & MSIX argument delivery (`plan_launch`, `find_app_execution_alias`, `execute_launch`):**
+   - **Normal Win32 executables** (Edge, Chrome, VS Code): `CreateProcessW` with `--disable-backgrounding-occluded-windows`.
+   - **MSIX / packaged apps** (`\WindowsApps\` or `GetApplicationUserModelId`): `Windows.FullTrustApplication` MSIX apps (ChatGPT Desktop, Claude Desktop) can ignore raw CLI args under `IApplicationActivationManager::ActivateApplication`, whereas Windows App Execution Aliases (`%LOCALAPPDATA%\Microsoft\WindowsApps\<PFN>\*.exe`, resolved via `FSCTL_GET_REPARSE_POINT` / `IO_REPARSE_TAG_APPEXECLINK` matching AUMID or `(PackageFamilyName, exe_name)`) deliver `--disable-backgrounding-occluded-windows` directly to `WinMain` with full MSIX package identity. `plan_launch` therefore prefers the resolved App Execution Alias when arguments are needed, and falls back to `IApplicationActivationManager::ActivateApplication(aumid, args)` when no alias exists.
+   - After launch, PinGleam discovers the new `Chrome_WidgetWin_*` main window, waits 250 ms (`RELAUNCH_SETTLE`) for initial style setup, records its `(pid, creation_time)` as live, and re-pins it with the same opacity, click-through, and Off-record on.
+5. **Remembered dimmed rows (`open_remembered`):** `RememberRule` now persists `chromium` (and optional `aumid`). Dimmed rows expose one compact open icon button (**"Open live"** when Off-record + Chromium, **"Open"** otherwise) that launches remembered Chromium Off-record apps directly with `--disable-backgrounding-occluded-windows` and marks the resulting window live on auto-pin.
+
+### Real-App Verification (Private `CreateDesktopW` Desktop, Isolated `--user-data-dir`, Owner Windows Untouched)
+
+| App | Launch Route Verified | `WM_CLOSE` Behaviour | Baseline Parked (no flag) | After "Restart live" (parked + Off-record on) |
+|---|---|---|---|---|
+| **Microsoft Edge** | `CreateProcessW` (`msedge.exe --disable-backgrounding-occluded-windows`) | Exited cleanly (no "End app?" needed) | Frozen (`px_changed=false`) | **Live** (`repainted_live=true`, re-pinned with Off-record on) |
+| **VS Code** | `CreateProcessW` (`Code.exe --disable-backgrounding-occluded-windows`) | Exited cleanly (no "End app?" needed) | Live in pixel probe | **Live** (`repainted_live=true`, typed text changed title to `● vscode_probe.txt - Visual Studio Code`) |
+| **ChatGPT Desktop** (`OpenAI.Codex_2p2nqsd0c76g0!App`) | App Execution Alias (`chatgpt-desktop.exe --disable-backgrounding-occluded-windows`, resolved dynamically from `IO_REPARSE_TAG_APPEXECLINK`) | Close-to-tray -> stayed alive past 3 s -> `ConfirmEnd` -> ended cleanly on confirm | Frozen (`px_changed=false`) | **Live** (`repainted_live=true`, re-pinned with Off-record on) |
+| **Claude Desktop** (`Claude_pzs8sxrjxfjjc!Claude`) | App Execution Alias (`claude-desktop.exe --disable-backgrounding-occluded-windows`, resolved dynamically; verified flag delivered to `Claude.exe`) | Close-to-tray -> stayed alive past 3 s -> `ConfirmEnd` -> ended cleanly on confirm | Frozen (`s_after_resize non_bg=0`, `input_chg=false`) | **Live** (`s_after_resize non_bg=35,016`, `input_chg=true` on parked click/typing) |
+
+### Not Verified on Visible Desktop Yet
+- Live visible-desktop DWM thumbnail repainting and interactive clicking of the real board/flyout **Restart live** / **"End app?"** / remembered **Open live** buttons against a running `pingleam.exe` (skipped while the owner's desktop session and `pingleam.exe` PID 28392 are active).
+- `IApplicationActivationManager::ActivateApplication` fallback path against an MSIX Chromium app that has no App Execution Alias (unit-tested in `plan_launch`, not triggered by ChatGPT or Claude because both expose App Execution Aliases).
