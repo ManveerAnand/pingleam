@@ -207,41 +207,225 @@ fn hit_test_covers_all_edges_corners_interior_dpi_maximized_and_click_through() 
             (POINT { x: cx, y: cy }, HTCAPTION),
         ];
         for (pt, expected) in cases {
+            let expected_client = if expected == HTCAPTION {
+                HTCLIENT
+            } else {
+                expected
+            };
             assert_eq!(
-                hit_test(style, r, pt, b, false),
-                LRESULT(expected as isize),
-                "rect={r:?} pt={pt:?}"
+                hit_test(style, r, pt, b, false, false, Some(HTCLIENT as isize), 32),
+                LRESULT(expected_client as isize),
+                "client rect={r:?} pt={pt:?}"
             );
-            // Maximized mirrors drag/restore via caption rather than edge-resizing.
             assert_eq!(
-                hit_test(style, r, pt, b, true),
+                hit_test(style, r, pt, b, false, false, Some(HTCAPTION as isize), 32),
+                LRESULT(expected as isize),
+                "caption rect={r:?} pt={pt:?}"
+            );
+            // Alt+drag turns interior into HTCAPTION while preserving outer resize borders.
+            assert_eq!(
+                hit_test(style, r, pt, b, false, true, Some(HTCLIENT as isize), 32),
+                LRESULT(expected as isize),
+                "alt-drag rect={r:?} pt={pt:?}"
+            );
+            // Maximized mirrors skip edge resizing: caption drags/restores, client stays clickable.
+            assert_eq!(
+                hit_test(style, r, pt, b, true, false, Some(HTCAPTION as isize), 32),
                 LRESULT(HTCAPTION as isize),
-                "maximized rect={r:?} pt={pt:?}"
+                "maximized caption rect={r:?} pt={pt:?}"
+            );
+            assert_eq!(
+                hit_test(style, r, pt, b, true, false, Some(HTCLIENT as isize), 32),
+                LRESULT(HTCLIENT as isize),
+                "maximized client rect={r:?} pt={pt:?}"
             );
             // Click-through always passes input through everywhere.
             assert_eq!(
-                hit_test(style | WS_EX_TRANSPARENT.0, r, pt, b, false),
+                hit_test(
+                    style | WS_EX_TRANSPARENT.0,
+                    r,
+                    pt,
+                    b,
+                    false,
+                    false,
+                    Some(HTCLIENT as isize),
+                    32
+                ),
                 LRESULT(HTTRANSPARENT as isize),
                 "click-through rect={r:?} pt={pt:?}"
             );
             assert_eq!(
-                hit_test(style | WS_EX_TRANSPARENT.0, r, pt, b, true),
+                hit_test(
+                    style | WS_EX_TRANSPARENT.0,
+                    r,
+                    pt,
+                    b,
+                    true,
+                    false,
+                    Some(HTCAPTION as isize),
+                    32
+                ),
                 LRESULT(HTTRANSPARENT as isize),
                 "click-through maximized rect={r:?} pt={pt:?}"
             );
         }
+        // Hung-app fallback (source_ht = None): top fallback strip stays draggable, body stays client.
+        assert_eq!(
+            hit_test(
+                style,
+                r,
+                POINT {
+                    x: cx,
+                    y: r.top + b + 4,
+                },
+                b,
+                false,
+                false,
+                None,
+                caption_fallback_height(144)
+            ),
+            LRESULT(HTCAPTION as isize)
+        );
+        assert_eq!(
+            hit_test(
+                style,
+                r,
+                POINT { x: cx, y: cy },
+                b,
+                false,
+                false,
+                None,
+                caption_fallback_height(144)
+            ),
+            LRESULT(HTCLIENT as isize)
+        );
     }
 
     // Tiny window must leave a valid non-overlapping interior.
     let tiny = rect([10, 10, 20, 20]);
     assert_eq!(
-        hit_test(style, tiny, POINT { x: 15, y: 15 }, 8, false),
-        LRESULT(HTCAPTION as isize)
+        hit_test(
+            style,
+            tiny,
+            POINT { x: 15, y: 15 },
+            8,
+            false,
+            false,
+            Some(HTCLIENT as isize),
+            32
+        ),
+        LRESULT(HTCLIENT as isize)
     );
     assert_eq!(
-        hit_test(style, tiny, POINT { x: 10, y: 15 }, 8, false),
+        hit_test(
+            style,
+            tiny,
+            POINT { x: 10, y: 15 },
+            8,
+            false,
+            false,
+            Some(HTCLIENT as isize),
+            32
+        ),
         LRESULT(HTLEFT as isize)
     );
+}
+
+#[test]
+fn coordinate_mapping_accounts_for_thumbnail_rect_extended_frame_dpi_and_drag_clamp() {
+    // DWM thumbnail renders DWMWA_EXTENDED_FRAME_BOUNDS (excluding the invisible 9px border).
+    let win_rect = rect([2592, 100, 3112, 480]); // 520x380
+    let ext_frame = rect([2601, 100, 3103, 471]); // 502x371
+    assert_eq!(source_visible_rect(win_rect, Some(ext_frame)), ext_frame);
+    // Stale pre-park DWM bounds outside GetWindowRect must fall back to GetWindowRect.
+    let stale_pre_park = rect([109, 100, 611, 471]);
+    assert_eq!(
+        source_visible_rect(win_rect, Some(stale_pre_park)),
+        win_rect
+    );
+    assert_eq!(source_visible_rect(win_rect, None), win_rect);
+
+    // Thumbnail rect smaller than host rect (e.g., mid-resize or clamped source).
+    let host_rect = rect([-1000, -500, -200, 100]); // 800x600 on negative-origin monitor
+    let thumb_screen = thumbnail_screen_rect(host_rect, [0, 0, 600, 400]);
+    assert_eq!(edges(thumb_screen), [-1000, -500, -400, -100]);
+    // Fallback when thumbnail rect is empty.
+    assert_eq!(thumbnail_screen_rect(host_rect, [0, 0, 0, 0]), host_rect);
+
+    // Mixed DPI mapping (600x400 thumbnail @ 150% -> 400x267 source @ 100%)
+    let src_lo = rect([2600, 200, 3000, 467]);
+    assert_eq!(
+        mapped_point(thumb_screen, src_lo, POINT { x: -700, y: -300 }),
+        Some(POINT { x: 2800, y: 333 })
+    );
+    // Outside thumbnail returns None for normal clicks, but clamps cleanly during active drags.
+    assert_eq!(
+        mapped_point(thumb_screen, src_lo, POINT { x: -300, y: -50 }),
+        None
+    );
+    assert_eq!(
+        mapped_point_clamped(thumb_screen, src_lo, POINT { x: -300, y: -50 }),
+        Some(POINT { x: 2999, y: 466 })
+    );
+    assert_eq!(
+        mapped_point_clamped(thumb_screen, src_lo, POINT { x: -1200, y: -700 }),
+        Some(POINT { x: 2600, y: 200 })
+    );
+
+    // Legacy DPI-unaware target client scaling (150% physical 900x600 -> 96-DPI logical 600x400).
+    assert_eq!(
+        scale_client_point(POINT { x: 150, y: 300 }, (900, 600), (600, 400)),
+        POINT { x: 100, y: 200 }
+    );
+    // Per-monitor V2 1:1 fast path leaves coordinates untouched (including negative drag coords).
+    assert_eq!(
+        scale_client_point(POINT { x: -12, y: 45 }, (600, 400), (600, 400)),
+        POINT { x: -12, y: 45 }
+    );
+}
+
+#[test]
+fn focus_activation_and_move_throttling_rules() {
+    assert_eq!(mouse_activate_result(true, true), MA_NOACTIVATE as isize);
+    assert_eq!(mouse_activate_result(false, true), MA_NOACTIVATE as isize);
+    assert_eq!(mouse_activate_result(false, false), MA_ACTIVATE as isize);
+
+    assert!(is_window_chrome_button(HTMINBUTTON as isize));
+    assert!(is_window_chrome_button(HTMAXBUTTON as isize));
+    assert!(is_window_chrome_button(HTCLOSE as isize));
+    assert!(!is_window_chrome_button(HTCLIENT as isize));
+    assert!(!is_window_chrome_button(HTCAPTION as isize));
+
+    let t0 = Instant::now();
+    let p1 = POINT { x: 10, y: 20 };
+    let p2 = POINT { x: 15, y: 25 };
+    assert!(should_forward_move(None, t0, p1, false));
+    // Identical position is always coalesced.
+    assert!(!should_forward_move(
+        Some((t0, p1)),
+        t0 + Duration::from_millis(50),
+        p1,
+        true
+    ));
+    // Hover throttles to 16ms; drag throttles to 8ms.
+    assert!(!should_forward_move(
+        Some((t0, p1)),
+        t0 + Duration::from_millis(10),
+        p2,
+        false
+    ));
+    assert!(should_forward_move(
+        Some((t0, p1)),
+        t0 + Duration::from_millis(10),
+        p2,
+        true
+    ));
+    assert!(should_forward_move(
+        Some((t0, p1)),
+        t0 + Duration::from_millis(16),
+        p2,
+        false
+    ));
 }
 
 #[test]
@@ -861,7 +1045,7 @@ fn mirror_capture() {
     }
     assert_eq!(sample(), white);
     let hit = || unsafe { SendMessageW(host, WM_NCHITTEST, None, Some(LPARAM((176 << 16) | 216))) };
-    assert_eq!(hit(), LRESULT(HTCAPTION as isize));
+    assert_eq!(hit(), LRESULT(HTCLIENT as isize));
     unsafe {
         SetWindowPos(
             host,
@@ -1106,7 +1290,7 @@ fn exercise_hidden_mirror(minimize_during_resize: bool) {
             );
             assert_eq!(
                 nchit((hr.left + hr.right) / 2, (hr.top + hr.bottom) / 2),
-                LRESULT(HTCAPTION as isize)
+                LRESULT(HTCLIENT as isize)
             );
             board.toggle(id).unwrap();
             wait("click-through on host", || {
@@ -1188,7 +1372,14 @@ fn exercise_hidden_mirror(minimize_during_resize: bool) {
             assert!(outside(bounds(src).unwrap(), desktop()));
             assert_eq!(
                 nchit(max_rect.left + 1, max_rect.top + 1),
-                LRESULT(HTCAPTION as isize)
+                LRESULT(HTCLIENT as isize)
+            );
+            assert_eq!(
+                nchit(
+                    (max_rect.left + max_rect.right) / 2,
+                    (max_rect.top + max_rect.bottom) / 2
+                ),
+                LRESULT(HTCLIENT as isize)
             );
 
             // 4. Restore host from maximize -> returns to 640x420 and source follows 1:1.
@@ -1487,6 +1678,415 @@ fn hidden_desktop_peek_real_window_and_off_record_mirror() {
             assert_eq!(style_of(h2), orig2);
             assert!(Store(dir.clone()).load().unwrap().is_empty());
             let _ = std::fs::remove_dir_all(&dir);
+        })
+        .unwrap()
+        .join();
+
+    unsafe {
+        let _ = CloseDesktop(hdesk);
+    }
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[test]
+fn hidden_desktop_off_record_mirror_click_type_and_scroll_keeps_source_parked() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+
+    const BTN_ID: usize = 401;
+    const EDIT_ID: usize = 402;
+    const EM_GETSEL: u32 = 0x00B0;
+    const EM_GETFIRSTVISIBLELINE: u32 = 0x00CE;
+    const MK_LBUTTON_FLAG: usize = 0x0001;
+
+    static BUTTON_CLICKS: AtomicUsize = AtomicUsize::new(0);
+    static TRACKING_PARKED: AtomicBool = AtomicBool::new(false);
+    static SOURCE_ENTERED_DESKTOP: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn notepad_fixture_proc(
+        hwnd: HWND,
+        msg: u32,
+        w: WPARAM,
+        l: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_COMMAND && (w.0 & 0xFFFF) == BTN_ID {
+            BUTTON_CLICKS.fetch_add(1, Ordering::SeqCst);
+        }
+        unsafe { DefWindowProcW(hwnd, msg, w, l) }
+    }
+
+    unsafe extern "system" fn parked_guard_subclass(
+        hwnd: HWND,
+        msg: u32,
+        w: WPARAM,
+        l: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        let res = unsafe { DefSubclassProc(hwnd, msg, w, l) };
+        if msg == WM_WINDOWPOSCHANGED
+            && TRACKING_PARKED.load(Ordering::SeqCst)
+            && !unsafe { IsIconic(hwnd) }.as_bool()
+            && let Ok(r) = bounds(hwnd)
+            && !outside(r, desktop())
+        {
+            SOURCE_ENTERED_DESKTOP.store(true, Ordering::SeqCst);
+        }
+        res
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateDesktopW(
+            lpsz_desktop: *const u16,
+            lpsz_device: *const u16,
+            p_devmode: *const c_void,
+            dw_flags: u32,
+            dw_desired_access: u32,
+            lpsa: *const c_void,
+        ) -> *mut c_void;
+        fn CloseDesktop(h_desktop: *mut c_void) -> i32;
+    }
+
+    const HIDDEN_DESKTOP_ACCESS: u32 = 0x000F_00CF;
+    let name = format!(
+        "PinGleamInputUnit-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    let hdesk = unsafe {
+        CreateDesktopW(
+            wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            HIDDEN_DESKTOP_ACCESS,
+            std::ptr::null(),
+        )
+    };
+    assert!(!hdesk.is_null(), "CreateDesktopW failed: {:?}", unsafe {
+        GetLastError()
+    });
+    let raw_desk = hdesk as usize;
+
+    BUTTON_CLICKS.store(0, Ordering::SeqCst);
+    TRACKING_PARKED.store(false, Ordering::SeqCst);
+    SOURCE_ENTERED_DESKTOP.store(false, Ordering::SeqCst);
+
+    let result = thread::Builder::new()
+        .name("mirror-input-hidden-desktop".into())
+        .spawn(move || {
+            let ok = unsafe { SetThreadDesktop(raw_desk as *mut c_void) };
+            assert!(ok != 0, "SetThreadDesktop failed: {:?}", unsafe {
+                GetLastError()
+            });
+            let _dpi = Physical::enter().unwrap();
+
+            fn pump() {
+                unsafe {
+                    let mut msg = MSG::default();
+                    while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+                thread::sleep(Duration::from_millis(12));
+            }
+            fn wait(label: &str, mut cond: impl FnMut() -> bool) {
+                let start = Instant::now();
+                while !cond() {
+                    assert!(
+                        start.elapsed() < Duration::from_secs(10),
+                        "timed out waiting for {label}"
+                    );
+                    pump();
+                }
+            }
+            fn edit_text(edit: HWND) -> String {
+                unsafe {
+                    let len = GetWindowTextLengthW(edit).max(0) as usize;
+                    let mut buf = vec![0u16; len + 1];
+                    let n = GetWindowTextW(edit, &mut buf).max(0) as usize;
+                    String::from_utf16_lossy(&buf[..n])
+                }
+            }
+
+            let cls = w!("PinGleamInputFixtureWin");
+            unsafe {
+                let wc = WNDCLASSEXW {
+                    cbSize: size_of::<WNDCLASSEXW>() as u32,
+                    lpfnWndProc: Some(notepad_fixture_proc),
+                    lpszClassName: cls,
+                    ..Default::default()
+                };
+                if RegisterClassExW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
+                    panic!("RegisterClassExW failed");
+                }
+            }
+
+            let source = Fixture(unsafe {
+                CreateWindowExW(
+                    WS_EX_APPWINDOW,
+                    cls,
+                    w!("PinGleam Off-record Notepad Fixture"),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    120,
+                    110,
+                    540,
+                    380,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            });
+            let src = source.0;
+            let btn = unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("BUTTON"),
+                    w!("Action"),
+                    WS_CHILD | WS_VISIBLE | WINDOW_STYLE(BS_PUSHBUTTON as u32),
+                    12,
+                    10,
+                    110,
+                    30,
+                    Some(src),
+                    Some(HMENU(BTN_ID as *mut _)),
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let initial_lines = (1..=30)
+                .map(|i| format!("Line {i:02}: sample presenter notes for off-record mirror\r\n"))
+                .collect::<String>();
+            let initial_wide: Vec<u16> = initial_lines.encode_utf16().chain(Some(0)).collect();
+            let edit = unsafe {
+                CreateWindowExW(
+                    WS_EX_CLIENTEDGE,
+                    w!("EDIT"),
+                    PCWSTR(initial_wide.as_ptr()),
+                    WS_CHILD
+                        | WS_VISIBLE
+                        | WS_VSCROLL
+                        | WINDOW_STYLE(ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32),
+                    12,
+                    50,
+                    490,
+                    260,
+                    Some(src),
+                    Some(HMENU(EDIT_ID as *mut _)),
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            pump();
+
+            let orig_style = unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32;
+            let orig_rect = bounds(src).unwrap();
+            let id = src.0 as usize;
+
+            let mut board = Board::new(
+                source,
+                Memory::default(),
+                Settings::default(),
+                Vec::<Original>::new(),
+            );
+            board.pin(id).unwrap();
+            board.set_off_record(id, true).unwrap();
+            assert!(board.pins()[0].off_record());
+
+            let mirror = board.pins()[0].mirror.as_ref().unwrap();
+            let host = handle(mirror.hwnd);
+            protected(host).unwrap();
+            assert_ne!(
+                unsafe { GetWindowLongW(host, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0,
+                0,
+                "mirror host must stay non-activating so typing reaches the parked source"
+            );
+            assert!(outside(bounds(src).unwrap(), desktop()));
+
+            // Install the parked-bounds invariant monitor on the source window.
+            assert!(unsafe { SetWindowSubclass(src, Some(parked_guard_subclass), 7, 0) }.as_bool());
+            TRACKING_PARKED.store(true, Ordering::SeqCst);
+
+            let hr = bounds(host).unwrap();
+            let src_vis = source_visual_bounds(src).unwrap();
+            let to_host_client = |src_screen: POINT| -> POINT {
+                let x = (src_screen.x - src_vis.left) * (hr.right - hr.left)
+                    / (src_vis.right - src_vis.left);
+                let y = (src_screen.y - src_vis.top) * (hr.bottom - hr.top)
+                    / (src_vis.bottom - src_vis.top);
+                POINT { x, y }
+            };
+
+            // 1. Hit-test title bar (HTCAPTION) vs client interior (HTCLIENT).
+            let cap_screen = POINT {
+                x: (hr.left + hr.right) / 2,
+                y: hr.top + resize_border(unsafe { GetDpiForWindow(host) }) + 4,
+            };
+            let cli_screen = POINT {
+                x: (hr.left + hr.right) / 2,
+                y: (hr.top + hr.bottom) / 2,
+            };
+            assert_eq!(
+                unsafe { SendMessageW(host, WM_NCHITTEST, None, pack_point(cap_screen)) },
+                LRESULT(HTCAPTION as isize)
+            );
+            assert_eq!(
+                unsafe { SendMessageW(host, WM_NCHITTEST, None, pack_point(cli_screen)) },
+                LRESULT(HTCLIENT as isize)
+            );
+
+            // 2. Click the BUTTON through the mirror host.
+            let btn_rect = bounds(btn).unwrap();
+            let btn_center_host = to_host_client(POINT {
+                x: (btn_rect.left + btn_rect.right) / 2,
+                y: (btn_rect.top + btn_rect.bottom) / 2,
+            });
+            let btn_lp = pack_point(btn_center_host).unwrap();
+            unsafe {
+                PostMessageW(Some(host), WM_LBUTTONDOWN, WPARAM(MK_LBUTTON_FLAG), btn_lp).unwrap();
+                PostMessageW(Some(host), WM_LBUTTONUP, WPARAM(0), btn_lp).unwrap();
+            }
+            wait("button click delivered through mirror", || {
+                BUTTON_CLICKS.load(Ordering::SeqCst) == 1
+            });
+
+            // 3. Click two positions inside EDIT through the mirror and verify caret moves.
+            let er = bounds(edit).unwrap();
+            let e1_host = to_host_client(POINT {
+                x: er.left + 20,
+                y: er.top + 8,
+            });
+            let e2_host = to_host_client(POINT {
+                x: er.left + 140,
+                y: er.top + 28,
+            });
+            let e1_lp = pack_point(e1_host).unwrap();
+            let e2_lp = pack_point(e2_host).unwrap();
+            unsafe {
+                PostMessageW(Some(host), WM_LBUTTONDOWN, WPARAM(MK_LBUTTON_FLAG), e1_lp).unwrap();
+                PostMessageW(Some(host), WM_LBUTTONUP, WPARAM(0), e1_lp).unwrap();
+            }
+            let mut sel1 = 0isize;
+            wait("first EDIT caret click through mirror", || {
+                sel1 = unsafe { SendMessageW(edit, EM_GETSEL, None, None).0 };
+                sel1 != 0
+            });
+            unsafe {
+                PostMessageW(Some(host), WM_LBUTTONDOWN, WPARAM(MK_LBUTTON_FLAG), e2_lp).unwrap();
+                PostMessageW(Some(host), WM_LBUTTONUP, WPARAM(0), e2_lp).unwrap();
+            }
+            let mut sel2 = sel1;
+            wait("second EDIT caret click moved selection", || {
+                sel2 = unsafe { SendMessageW(edit, EM_GETSEL, None, None).0 };
+                sel2 != sel1
+            });
+
+            // 4. Drag-select across EDIT through the mirror.
+            let drag_start = to_host_client(POINT {
+                x: er.left + 12,
+                y: er.top + 8,
+            });
+            let drag_end = to_host_client(POINT {
+                x: er.left + 120,
+                y: er.top + 8,
+            });
+            unsafe {
+                PostMessageW(
+                    Some(host),
+                    WM_LBUTTONDOWN,
+                    WPARAM(MK_LBUTTON_FLAG),
+                    pack_point(drag_start).unwrap(),
+                )
+                .unwrap();
+                PostMessageW(
+                    Some(host),
+                    WM_MOUSEMOVE,
+                    WPARAM(MK_LBUTTON_FLAG),
+                    pack_point(drag_end).unwrap(),
+                )
+                .unwrap();
+                PostMessageW(
+                    Some(host),
+                    WM_LBUTTONUP,
+                    WPARAM(0),
+                    pack_point(drag_end).unwrap(),
+                )
+                .unwrap();
+            }
+            wait("drag selection produced non-empty range", || {
+                let sel = unsafe { SendMessageW(edit, EM_GETSEL, None, None).0 };
+                (sel & 0xFFFF) != ((sel >> 16) & 0xFFFF)
+            });
+
+            // 5. Type into the parked EDIT window through the mirror host.
+            // Click at the start of line 1 to place caret cleanly, then type.
+            unsafe {
+                PostMessageW(Some(host), WM_LBUTTONDOWN, WPARAM(MK_LBUTTON_FLAG), e1_lp).unwrap();
+                PostMessageW(Some(host), WM_LBUTTONUP, WPARAM(0), e1_lp).unwrap();
+            }
+            pump();
+            let marker = "OFFRECORD_TYPED";
+            for ch in marker.chars() {
+                unsafe {
+                    PostMessageW(Some(host), WM_CHAR, WPARAM(ch as usize), LPARAM(1)).unwrap();
+                }
+            }
+            wait("typed text arrived in parked EDIT fixture", || {
+                edit_text(edit).contains(marker)
+            });
+
+            // 6. Scroll vertically through the mirror host via WM_MOUSEWHEEL.
+            let first_before = unsafe { SendMessageW(edit, EM_GETFIRSTVISIBLELINE, None, None).0 };
+            let edit_center_host_screen = POINT {
+                x: hr.left + e2_host.x,
+                y: hr.top + e2_host.y,
+            };
+            unsafe {
+                PostMessageW(
+                    Some(host),
+                    WM_MOUSEWHEEL,
+                    WPARAM((-360i16 as u16 as usize) << 16),
+                    pack_point(edit_center_host_screen).unwrap(),
+                )
+                .unwrap();
+            }
+            wait("EDIT scrolled via mirror WM_MOUSEWHEEL", || {
+                let first = unsafe { SendMessageW(edit, EM_GETFIRSTVISIBLELINE, None, None).0 };
+                first > first_before
+            });
+
+            // 7. Verify source NEVER entered the captured desktop rect at any point!
+            assert!(outside(bounds(src).unwrap(), desktop()));
+            assert!(
+                !SOURCE_ENTERED_DESKTOP.load(Ordering::SeqCst),
+                "parked source must never enter the captured desktop rect during input"
+            );
+            protected(host).unwrap();
+
+            // 8. Turn Off-record OFF and unpin -> exact restore.
+            TRACKING_PARKED.store(false, Ordering::SeqCst);
+            unsafe {
+                let _ = RemoveWindowSubclass(src, Some(parked_guard_subclass), 7);
+            }
+            board.set_off_record(id, false).unwrap();
+            assert_eq!(bounds(src).unwrap(), orig_rect);
+            board.unpin_all().unwrap();
+            assert_eq!(
+                unsafe { GetWindowLongW(src, GWL_EXSTYLE) } as u32,
+                orig_style
+            );
         })
         .unwrap()
         .join();
