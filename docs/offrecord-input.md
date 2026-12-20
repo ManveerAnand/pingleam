@@ -116,3 +116,60 @@ Two separate causes were identified:
   - `mirror::restore()` now checks `IsWindowVisible(h)` before calling `SetWindowPlacement`. When the source is not visible (`!was_visible`), it restores placement with `SW_HIDE` (never forcibly re-showing a close-to-tray window), restores non-maximized bounds without `SWP_SHOWWINDOW`, and verifies readback directly via `bounds()` / `window_placement()` + `!IsWindowVisible()`.
   - Visible restores and `topmost_raw` now include `SWP_FRAMECHANGED` so DWM and Chromium recalculate non-client frame metrics (`WM_NCCALCSIZE`) cleanly after style/position changes.
   - Regression tests added in `src-tauri/src/mirror/tests.rs`: `hidden_source_detection_and_restore_show_cmd_rules`, `prune_restores_hidden_to_tray_pin_and_clears_journal`, `hidden_desktop_off_record_close_to_tray_closes_mirror_and_restores_exact_state`, and `hidden_desktop_off_record_restore_preserves_exact_styles_and_caption_buttons` (covering both non-layered ChatGPT-like and pre-layered `LWA_ALPHA=255` Claude-like windows).
+
+## 7. Chromium / Electron Off-Screen Occlusion Investigation (2026-12-20)
+
+Owner real-desktop testing of `1e53cba` confirmed:
+- **Windows 11 Notepad** works end-to-end (typing, clicking, scrolling, live mirror updates).
+- **ChatGPT Desktop** and **Claude Desktop** accept keyboard input while Off-record is on, **but the mirror shows no visual change** (typing, Enter) until Off-record is turned off — making Off-record interactive input unusable for stock Chromium/Electron apps.
+
+We investigated all options allowed under `CLAUDE.md` (no DLL injection, no editing other apps' files or memory, source window must never appear in a screen share) across our own freshly launched, isolated copies of **Microsoft Edge** (`159.0.4402.72`), **Google Chrome** (`159.0.8154.112`), **VS Code** (`1.132.0`), **Claude Desktop** (`19.39161.4`, Electron `45.7.0`), and **ChatGPT Desktop** (`159.0.8154.108`, OpenAI Owl Shell / Chromium `159`), all on a private `CreateDesktopW` desktop (`2560×1600`, 150% DPI) without touching the owner's open windows or running PinGleam.
+
+### Calibration
+On Edge and Chrome running a local telemetry page (animated `<canvas>` + `<textarea>` reporting `document.visibilityState` and `requestAnimationFrame`), `PrintWindow(hwnd, dc, PW_RENDERFULLCONTENT)` was verified **not** to wake an occluded compositor: when parked at `x = 2592` (`desktop.right + 32`) with no flags, `visibilityState` became `"hidden"`, `rAF` froze at `delta = 0`, and `PrintWindow` pixel hashes stayed completely frozen (`px_chg = false`). When unoccluded, `rAF` ran at ~164 fps and `PrintWindow` pixel hashes updated continuously (`px_chg = true`).
+
+### Option 1: User-Chosen Chromium Launch Switches (Documented Tip Only)
+Tested each switch on isolated instances parked at `x = 2592` (`desktop.right + 32`). PinGleam would **never** modify shortcuts or inject flags; this would only be an optional tip the user chooses to pass when launching an app.
+
+| App (version / engine) | Baseline (`none`, parked +32 px) | `--disable-features=CalculateNativeWinOcclusion` | `--disable-backgrounding-occluded-windows` | `--disable-renderer-backgrounding` (alone) | All 3 combined |
+|---|---|---|---|---|---|
+| **Microsoft Edge** (`159.0.4402.72`, Chromium 159) | **Frozen** (`vis=hidden`, `rAF=0`, `px_chg=false`) | **Live** (`vis=visible`, `rAF=+164/s`, `px_chg=true`) | **Live** (`vis=visible`, `rAF=+165/s`, `px_chg=true`) | **Frozen** (`vis=hidden`, `rAF=0`, `px_chg=false`) | **Live** (`vis=visible`, `rAF=+164/s`, `px_chg=true`) |
+| **Google Chrome** (`159.0.8154.112`, Chromium 159) | **Frozen** (`vis=hidden`, `rAF=0`, `px_chg=false`) | **Live** (`vis=visible`, `rAF=+165/s`, `px_chg=true`) | **Live** (`vis=visible`, `rAF=+164/s`, `px_chg=true`) | **Frozen** (`vis=hidden`, `rAF=0`) | **Live** (`vis=visible`, `rAF=+165/s`, `px_chg=true`) |
+| **VS Code** (`1.132.0`, Electron) | **Live in pixel probe** (`idle_stable=true`, `parked_px_chg=true`, `unpark_jump=false`) | **Live** (`flag_in_cmdline=true`; `Code.exe` passes it to Electron with a benign warning; also supported via user `argv.json`) | **Live** (`Code.exe` passes it to Electron with a benign warning) | **Live** (same as baseline) | **Live** |
+| **Claude Desktop** (`19.39161.4`, Electron `45.7.0`, MSIX) | **Frozen** (`parked_px_chg=false`, `unpark_jump=true` — reproduced owner bug) | **Live** (`parked_px_chg=true`, `unpark_jump=false`) | **Live** (`parked_px_chg=true`, `unpark_jump=false`) | **Frozen** (`parked_px_chg=false`, `unpark_jump=true`) | **Live** (`parked_px_chg=true`, `unpark_jump=false`) |
+| **ChatGPT Desktop** (`159.0.8154.108`, Owl Shell / Chromium 159, MSIX) | **Frozen** (`parked_px_chg=false`, `unpark_jump=true` — reproduced owner bug) | **Live** (`p_stable=true`, `parked_px_chg=true` in settled Round 2; Round 1 was inconclusive before settle) | **Live** (`parked_px_chg=true` in both rounds) | **Frozen** (`parked_px_chg=false`, `unpark_jump=true`) | **Live** (`p_stable=true`, `parked_px_chg=true`) |
+
+**Key takeaways for Option 1:**
+- **`--disable-backgrounding-occluded-windows`** is the most consistent single switch across all tested apps (Chrome, Edge, Claude Desktop, ChatGPT Desktop) and is Chromium's standard automation switch (`kDisableBackgroundingOccludedWindowsForTesting`). **`--disable-features=CalculateNativeWinOcclusion`** also works today across all tested builds, though Chromium has previously discussed retiring that feature flag. **`--disable-renderer-backgrounding`** alone does **not** prevent occlusion freezing.
+- **Usability friction (why this is only a power-user tip, not a general fix):**
+  1. Single-instance apps (Chrome, Edge, Claude, ChatGPT) ignore flags if an instance is already running — the user must completely quit the app (including system tray) and relaunch with the switch.
+  2. **Claude Desktop** and **ChatGPT Desktop** are MSIX-packaged apps without normal editable Start Menu `.lnk` targets. Both expose Windows App Execution Aliases in `%LOCALAPPDATA%\Microsoft\WindowsApps\` (`claude-desktop.exe`, `chatgpt-desktop.exe`). Direct `app\claude.exe` and `app\ChatGPT.exe` honored the flags in our isolated tests; MSIX alias flag passthrough (`claude-desktop.exe --disable-backgrounding-occluded-windows` / `chatgpt-desktop.exe --disable-backgrounding-occluded-windows`) and live DWM mirror repainting with those flags still require a quick visible-desktop check when the owner's copies are closed.
+
+### Option 2: Parking Position & Geometry Tricks (No CLI Flags)
+Tested on Edge, Chrome, VS Code, Claude Desktop, and ChatGPT Desktop (with zero CLI flags):
+
+1. **Zero-overlap edges outside all monitors — ALL FAIL:**
+   - `far_right_+32` (`left = 2592`), `flush_right_win_0px` (`left = 2560`), `flush_left_win_0px` (`right = 0`), `flush_bottom_0px` (`top = 1600`), `flush_top_0px` (`bottom = 0`), `corner_br_0px` (`2560, 1600`), and `far_negative_-20000`: **all marked `OCCLUDED`** (`vis=hidden`, `rAF=0`, `parked_px_chg=false`) on Edge, Chrome, Claude Desktop, and ChatGPT Desktop.
+2. **1 px non-painted Win32 resize-border overlap (`win.left = desktop.right - 1`, `DWMWA_EXTENDED_FRAME_BOUNDS.left = desktop.right + 8`) — WORKS ON SOME APPS, FAILS ON CHATGPT, RISKY:**
+   - Edge, Chrome, VS Code, and Claude Desktop all have a **9 px non-painted Win32 resize border** at 150% DPI (`insets=(L:9, R:9, B:9)` between `GetWindowRect` and `DWMWA_EXTENDED_FRAME_BOUNDS`).
+   - Because Chromium's `WindowOcclusionCalculator` intersects its own **`GetWindowRect`** (not `DWMWA_EXTENDED_FRAME_BOUNDS`) with the monitor region, placing `win.left = 2559` (so `ext.left = 2568`, 8 px outside the 2560-wide monitor) kept **Edge**, **Chrome**, and **Claude Desktop** unoccluded (`vis=visible`, `rAF=+131..132`, `parked_px_chg=true`, `unpark_jump=false`), even with `WS_EX_TRANSPARENT` set so the mouse cannot hit the 1 px resize edge.
+   - **HOWEVER, this completely fails on ChatGPT Desktop:** ChatGPT Desktop (`OpenAI.Codex`, Owl Shell) has **`insets=(L:0, R:0, B:0)`** (`GetWindowRect == DWMWA_EXTENDED_FRAME_BOUNDS`). At `x = 2560` (0 px inside) ChatGPT is frozen; at `x = 2559`, **`ext.left = 2559`**, placing **1 visible pixel of ChatGPT inside the captured monitor area** (violating the capture-exclusion invariant).
+   - **Recommendation: Do NOT ship the 1 px border overlap.** Even for apps with 9 px insets, it fails on ChatGPT (and any 0-inset borderless Chromium/Electron app), removes PinGleam's 32 px safety margin against DWM drop-shadow pixels or Windows monitor/DPI clamping onto the shared edge, and breaks immediately if Chromium changes its own-window occlusion check to `DWMWA_EXTENDED_FRAME_BOUNDS`.
+3. **Win32 paint / activation messages while parked (`RedrawWindow`, `WM_NCACTIVATE`, `WM_ACTIVATE`):**
+   - **Fails** (`vis=hidden`, `rAF=0`, `px_chg=false` on Edge and Chrome).
+
+### Option 3: Other Allowed Mechanisms Evaluated
+- **On-screen `WS_EX_LAYERED` + `LWA_ALPHA = 0` (0% opacity on monitor):** Chromium stays `vis=visible` (`rAF=+132..165`), **but NOT viable**: (a) `DwmRegisterThumbnail` multiplies by the source window's layered alpha, making the mirror thumbnail blank (which is why `mirror.rs` forces source opacity to 100% while mirroring); (b) placing the real window on-screen at `alpha = 0` risks flashing private content onto a live screen share if the app resets `WS_EX_LAYERED`/`LWA_ALPHA` or on crash.
+- **On-screen empty `SetWindowRgn(0, 0, 0, 0)`:** Chromium stays `vis=visible` (`rAF=+129..132`), **but `px_chg = false`** — clipping the window to an empty region prevents updated pixels from compositing.
+- **`DwmSetWindowAttribute(source, DWMWA_CLOAK, &TRUE)`:** Blocked by Windows on foreign processes (**`HRESULT(0x80070005)` `E_ACCESSDENIED`**), and Chromium treats cloaked windows as `HIDDEN` anyway.
+- **Windows Virtual Desktops (`IVirtualDesktopManager`):** Windows cloaks windows on inactive virtual desktops (`DWM_CLOAKED_SHELL`), which Chromium treats as `HIDDEN`/`OCCLUDED`, and requires a pre-existing second virtual desktop.
+- **User-chosen Windows Registry policy (`WindowOcclusionEnabled = 0` under `HKCU\Software\Policies\Google\Chrome` or `Microsoft\Edge`):** Valid user-chosen setting for **Chrome and Edge only** (never touched by PinGleam), but does **not** apply to Electron apps (Claude Desktop, VS Code) or Owl Shell (ChatGPT Desktop).
+- **External `Windows.Graphics.Capture`:** Chromium's `NativeWindowOcclusionTrackerWin` only exempts windows when Chromium's own internal `WebContents::IncrementCapturerCount()` is active, not when an external app captures the HWND — so WGC receives the same frozen frames from an occluded compositor.
+- **Indirect Display Driver (virtual monitor):** Requires an admin-installed signed kernel/UMDF display driver and adds a phantom monitor; outside PinGleam's zero-driver Store/portable scope.
+
+### Proposed Smallest Honest Product Behaviour (Not Built Yet)
+Because **no zero-config, zero-leak Win32 trick keeps all parked Chromium/Electron windows repainting** (especially ChatGPT Desktop), the smallest honest behaviour is:
+1. **Detect Chromium/Electron windows using data PinGleam already snapshots:** `Original.class_name.starts_with("Chrome_WidgetWin_")` (zero new Win32 calls, zero process or content inspection).
+2. **Show a short, honest inline hint only while Off-record is active on a `Chrome_WidgetWin_*` pin** (keeping the glass UI nearly wordless), e.g., next to the existing **Touch** button: *"Preview may pause — use Touch to edit."* Keep keyboard/click/scroll forwarding enabled (it works out of the box for Notepad/Win32/RichEdit, and works for Chromium/Electron apps when the user chooses to launch them with `--disable-backgrounding-occluded-windows`).
+3. **Optionally document the user-chosen launch flag tip** (`--disable-backgrounding-occluded-windows`, after fully quitting the app from the tray) in `README.md` / docs once verified live with the MSIX aliases (`claude-desktop.exe` and `chatgpt-desktop.exe`) on a visible desktop.
+4. **Do not implement** the 1 px resize-border overlap or any on-screen `LWA_ALPHA = 0` workaround.
