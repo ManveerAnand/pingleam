@@ -745,13 +745,14 @@
     refs.restartError.hidden = !row.restartError;
     const isBusy = restartState === 'closing' || restartState === 'relaunching' || restartState === 'recovering';
     refs.restartBtn.hidden = !(canRestartLive && (offRecord || restarting)) || failed;
-    refs.restartBtn.className = isBusy ? 'icon-btn restart-live-btn is-busy' : 'icon-btn restart-live-btn';
+    refs.restartBtn.className = isBusy ? 'restart-live-btn is-busy' : 'restart-live-btn';
     refs.restartBtn.disabled = isBusy;
     refs.unpinBtn.disabled = isBusy;
     if (isBusy) refs.restartBtn.setAttribute('aria-busy', 'true');
     else refs.restartBtn.removeAttribute('aria-busy');
     refs.restartBtn.dataset.tooltip = isBusy ? 'Restarting…' : 'Restart live';
-    refs.restartBtn.setAttribute('aria-label', isBusy ? `Restarting ${title}` : `Restart ${title} live`);
+    refs.restartBtn.lastChild.textContent = isBusy ? 'Restarting…' : 'Restart live';
+    refs.restartBtn.setAttribute('aria-label', isBusy ? `Restarting… ${title}` : `Restart live, ${title}`);
 
     const labels = getCardTooltipLabels(title, clickThrough);
     refs.ghostBtn.setAttribute('data-tooltip', labels.ghostTip);

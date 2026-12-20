@@ -578,8 +578,10 @@ pub fn terminate_process(pid: u32, expected_creation: Option<u64>) -> Result<()>
             let _ = CloseHandle(process);
             return Ok(());
         }
-        let terminated = TerminateProcess(process, 1);
-        let exited = terminated.is_ok() && WaitForSingleObject(process, 2000) == WAIT_OBJECT_0;
+        // Ending the root makes Electron children exit; TerminateProcess on a process that is
+        // already exiting fails with access denied, so judge success by the exit, not the call.
+        let _ = TerminateProcess(process, 1);
+        let exited = WaitForSingleObject(process, 2000) == WAIT_OBJECT_0;
         let _ = CloseHandle(process);
         if exited {
             Ok(())

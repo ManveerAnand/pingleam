@@ -212,7 +212,7 @@ async function checkRestartLiveControls(page, width) {
       }
     ]);
   });
-  assert.equal(await restartBtn.textContent(), '');
+  assert.equal(await restartBtn.textContent(), 'Restarting…');
   assert.equal(await restartBtn.isDisabled(), true);
   assert.equal(await restartBtn.getAttribute('aria-busy'), 'true');
   assert.equal(await chromiumCard.locator('.unpin-btn').isDisabled(), true);
