@@ -12,9 +12,9 @@ https://github.com/ManveerAnand/pingleam
 
 ## Maker's first comment
 
-I built PinGleam, a free Windows 11 tray app for keeping a notes window above slides or a recording app. It's MIT licensed, written in Rust with Tauri 2, and the installer is about 4 MB.
+I built PinGleam because I wanted to use a familiar notes app as a teleprompter. OBS or a camera app can handle the recording; the script can stay in Notepad, Obsidian, or whatever editor you already know. Moving it into another editor just to read it on camera felt unnecessary.
 
-[YOUR STORY: what made you build this, 1–2 sentences]
+PinGleam keeps that window above your slides or recording app, with opacity and click-through. It's free, MIT licensed, written in Rust with Tauri 2, and the installer is about 4 MB.
 
 Press Ctrl+Alt+Shift+W and click a window to pin it. Fade it with the slider, then turn on click-through to advance slides underneath it. Hold Ctrl+Alt+Shift+Space to Peek behind every pin. Those are the defaults; you can edit them. Remember saves an app's pin settings and re-pins it when it opens.
 

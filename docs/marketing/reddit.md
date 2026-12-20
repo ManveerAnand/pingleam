@@ -10,15 +10,17 @@ Day: Wednesday, US morning, staggered from r/software. Suggested flair: app show
 
 ### Title
 
-I made PinGleam, a free Windows 11 app to keep notes above your slides
+I made PinGleam so your usual notes app can stay above OBS or slides
 
 ### Body
 
-PinGleam lets you pin a window you already have open. Notepad is enough. Press Ctrl+Alt+Shift+W, click your notes, and they'll stay above the presentation.
+I built PinGleam so a familiar notes app can double as a teleprompter. OBS can do the recording; the script can stay in Notepad or Obsidian. PinGleam keeps that window above the recording app or slides.
 
-I'm the developer. It's free, MIT licensed, and the installer is about 4 MB.
+Press Ctrl+Alt+Shift+W and click your notes. No script import. It's free, MIT licensed, and the installer is about 4 MB.
 
 You can lower the opacity and switch on click-through, so clicking over your notes advances the slide underneath. Hold Ctrl+Alt+Shift+Space to Peek behind all pins. Release it and your settings come back. The bookmark remembers an app's settings for next time.
+
+On a one-screen laptop, that means your cues can stay in view when you click the deck. During a stream, the same pinning can keep a separate chat window in view beside your notes.
 
 Off-record uses a live copy of the notes. Windows leaves it out of screen shares and recordings. Cameras and phones still see it. It depends on Windows capture exclusion, so check your recorder or share first. Touch brings the original window back to edit, and it appears in captures while you do that.
 
@@ -38,7 +40,7 @@ PinGleam: using Rust and DWM thumbnails for a Windows notes overlay
 
 ### Body
 
-I built PinGleam, an MIT Windows 11 tray app in Rust + Tauri 2. It pins notes above a presentation, with opacity and click-through. The installer is about 4 MB.
+I built PinGleam to keep a notes window above OBS or slides, so I could use an editor I already knew as a teleprompter. It's an MIT Windows 11 tray app in Rust + Tauri 2, with an installer of about 4 MB.
 
 Off-record uses a native Win32 host, separate from the WebView2 controls. SetWindowDisplayAffinity needs a window owned by the caller. I create a host, set WDA_EXCLUDEFROMCAPTURE on it, check the affinity, and register a DwmRegisterThumbnail relationship to the source. The source stays restored outside the virtual desktop so DWM can keep drawing it.
 
@@ -66,7 +68,9 @@ PinGleam, a Tauri 2 tray app with a native DWM overlay
 
 ### Body
 
-I made a Windows 11 notes-on-top app with Tauri 2. The installer is about 4 MB, with WebView2 providing the controls and Rust handling the Win32 calls. It's called PinGleam, and the source is MIT licensed.
+I wanted my recording app and notes app to keep doing their own jobs. The script could stay in Notepad or Obsidian; I needed a way to keep its window above OBS or slides. I made PinGleam with Tauri 2 for that.
+
+It's a Windows 11 tray app with an installer of about 4 MB. WebView2 provides the controls, Rust handles the Win32 calls, and the source is MIT licensed.
 
 Press Ctrl+Alt+Shift+W, pick Notepad, then use the card to fade it or let clicks pass through to your slides. The board and tray flyout have glass light and dark themes. Shortcuts are editable.
 
@@ -90,11 +94,13 @@ Day: Wednesday only. Flair: the community's current Self-Promotion Wednesday/Sel
 
 ### Body
 
-I'm the maker of PinGleam, a free Windows 11 tray app with an MIT license and an installer of about 4 MB.
+I built PinGleam because I wanted to keep using a familiar notes app while recording. If a script is already in Notepad or Obsidian, I'd rather keep it there than copy it into another editor just to read it above OBS.
+
+PinGleam pins that existing window. It's a free Windows 11 tray app with an MIT license and an installer of about 4 MB. There's no subscription.
 
 It's in the same general category as DeskPins, WindowTop and PowerToys Always On Top: keep an existing window above other apps. PinGleam adds an opacity slider, click-through, and Remember to re-pin an app when it opens. Hold Ctrl+Alt+Shift+Space to temporarily fade all pins and click behind them.
 
-The intended job is keeping a script or speaker notes above slides or a recording app. You use your own notes window, with no account or telemetry.
+You keep your existing outline or demo checklist, including its formatting. PinGleam doesn't import or convert it. There's no account or telemetry. If you need to edit notes or follow a link, turn off click-through first; Off-record editing uses Touch as described below.
 
 Off-record shows a live copy. Windows leaves it out of screen shares and recordings. Cameras and phones still see it. This relies on Windows capture exclusion; test your actual setup. Touch returns the original window for editing, so captures can see it while you type.
 
@@ -116,7 +122,7 @@ Permission to share PinGleam, a free Windows 11 notes-on-top app
 
 Hi mods,
 
-I'm the developer of PinGleam, a free, MIT-licensed Windows 11 tray app. I'd like permission to share a short native video and an explanation of keeping notes above slides, adjusting opacity, and clicking through to the presentation underneath.
+I'm the developer of PinGleam, a free, MIT-licensed Windows 11 tray app. I built it so a script can stay in a familiar notes app while recording or presenting, rather than moving into another teleprompter editor. I'd like permission to share a short native video of picking a notes window, keeping it above slides, and clicking through to the presentation underneath.
 
 It also has Off-record, a Windows capture-exclusion setting applied to a live copy. Windows leaves it out of screen shares and recordings. Cameras and phones still see it. I'd include those limits and explain that editing brings the original back into captures.
 

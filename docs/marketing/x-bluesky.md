@@ -9,9 +9,9 @@ X uses the normal [280-character limit](https://help.x.com/en/using-x/how-to-pos
 ## X launch / thread post 1
 
 ```text
-I built PinGleam, a free Windows 11 tray app for notes on top while recording or presenting.
+I wanted to record in OBS and keep my script in a familiar notes app. I built PinGleam to pin that window above OBS or slides, with opacity and click-through.
 
-Pin your notes, fade them, click through to the slides underneath. About 4 MB, MIT, no account or telemetry.
+Free, Windows 11, about 4 MB. Keep the editor you know.
 
 https://pingleam.manveer.live
 ```
@@ -19,7 +19,7 @@ https://pingleam.manveer.live
 ## X thread post 2
 
 ```text
-Press Ctrl+Alt+Shift+W, then click your notes window. Use the slider to fade it and Ctrl+Alt+Shift+T for click-through. Your next click can advance the slide underneath. You can edit the shortcuts.
+Your outline stays in its editor, with its formatting and checklists. Press Ctrl+Alt+Shift+W and click the notes window. Fade it or use Ctrl+Alt+Shift+T for click-through. On one screen, clicking the next slide won't bury it.
 ```
 
 ## X thread post 3
@@ -43,7 +43,7 @@ v0.1.0 has rough edges: Off-record minimize doesn't work yet in the published bu
 ## X thread post 6
 
 ```text
-Rust + Tauri 2. Off-record uses DwmRegisterThumbnail and SetWindowDisplayAffinity on a window PinGleam owns. No DLL injection.
+MIT, Rust + Tauri 2. No account or telemetry. Off-record uses DwmRegisterThumbnail and SetWindowDisplayAffinity on a window PinGleam owns. No DLL injection.
 
 Source: https://github.com/ManveerAnand/pingleam
 Install: https://apps.microsoft.com/detail/9PF1BBPR810R
@@ -58,9 +58,9 @@ The Store package is signed by Microsoft. The alternate GitHub installer is unsi
 ## Bluesky launch / thread post 1
 
 ```text
-I made PinGleam for notes on top while recording or presenting on Windows 11. Pick a window, fade it, click through to the slides underneath.
+I wanted to keep the notes app I knew when recording in OBS. So I built PinGleam to keep its window on top. Your script stays in Notepad, Obsidian or your usual editor.
 
-Free, MIT, about a 4 MB installer. No account or telemetry. Here's the 30-second demo.
+Free, MIT, Windows 11. About a 4 MB installer. Here's the 30-second demo.
 
 https://pingleam.manveer.live
 ```

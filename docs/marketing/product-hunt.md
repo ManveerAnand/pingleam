@@ -8,11 +8,11 @@ PinGleam
 
 ## Tagline
 
-Keep your notes on top while recording or presenting
+Use your own notes app as a teleprompter on Windows 11
 
 ## Description
 
-PinGleam is a free, MIT Windows 11 tray app. Pin a notes window above slides, fade it, and click through to the app underneath. Hold a shortcut to Peek behind all pins, or Remember an app for next time. Off-record: Windows leaves it out of screen shares and recordings. Cameras and phones still see it. About 4 MB, no account or telemetry. v0.1.0 has an Off-record minimize issue and a rare self-close under investigation.
+Keep your script in Notepad, Obsidian or your usual notes app. PinGleam pins its window above OBS or slides, with opacity and click-through. Free, MIT, Windows 11, about 4 MB. No account or telemetry. Off-record: Windows leaves it out of screen shares and recordings. Cameras and phones still see it. v0.1.0 has an Off-record minimize issue and a rare self-close under investigation.
 
 ## Links
 
@@ -26,7 +26,7 @@ Video: [YOUTUBE_TRAILER_URL: public 60-second trailer after owner upload]
 
 ## Five gallery captions
 
-1. Keep your own notes above the slides. No script import needed.
+1. Your usual notes app, above your slides. Keep the editor you already know.
 2. Press Ctrl+Alt+Shift+W and click the window you want to pin.
 3. Lower the opacity. Turn on click-through to advance the slide underneath.
 4. Off-record: Windows leaves it out of screen shares and recordings. Cameras and phones still see it.
@@ -36,9 +36,9 @@ Image sources, in order: `D:\PinGleamFootage\edit\stills\A2.png`, `media/picker.
 
 ## Maker's first comment
 
-I built PinGleam for notes on top while recording or presenting. It works with a window you already have open, such as Notepad or a PDF reader.
+I wanted to record with OBS or a camera app and read from the notes app I already knew. A separate teleprompter meant another place to put the script. I built PinGleam to keep that existing window on top.
 
-[YOUR STORY: what made you build this, 1–2 sentences]
+Use Notepad for a plain script, or keep a formatted outline and demo checklist in your usual editor. You don't need to import either into PinGleam. It works with the window.
 
 Press Ctrl+Alt+Shift+W, click your notes, and use the opacity slider. Click-through lets you press Record or advance slides through the notes. You can change the shortcuts, and the bookmark remembers an app's settings when you reopen it.
 

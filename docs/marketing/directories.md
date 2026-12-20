@@ -23,11 +23,13 @@ Do not give a guessed checksum. Copy the SHA-256 and exact size from the current
 
 ## Short description
 
-Keep notes above slides or recording apps on Windows 11, with opacity, click-through and Windows capture exclusion. Free, MIT licensed.
+Use the notes app you already know as a teleprompter above OBS or slides. Windows 11 window pinning, opacity and click-through. Free, MIT licensed.
 
 ## Long description
 
-PinGleam is a Windows 11 tray utility for keeping an existing window on top while recording, presenting or teaching. It works with notes and references already open in other apps. The installer is about 4 MB.
+PinGleam lets a familiar notes app serve as a teleprompter while recording, presenting or teaching. Keep a script in Notepad or an outline in Obsidian, then pin that window above OBS or slides. There is no script import or document conversion, so the notes keep their formatting in the original app.
+
+It is a free Windows 11 tray utility with an installer of about 4 MB. On a one-screen laptop, the notes stay in view when the presenter clicks the slide deck. A reference document or demo checklist can be pinned the same way.
 
 The window picker uses Ctrl+Alt+Shift+W. After pinning a window, adjust its opacity or enable click-through to operate the app behind it. Hold Ctrl+Alt+Shift+Space to Peek behind all pins. Remember stores an app's settings and re-pins eligible windows when it opens. The board and tray controls support light and dark themes, and shortcuts are editable.
 
@@ -39,15 +41,15 @@ Requirements and limits: Windows 11 x64 with WebView2. The published v0.1.0 cann
 
 ## MajorGeeks editor note
 
-I'm the developer of PinGleam, a free MIT Windows 11 x64 tray app for notes above slides or recording software. It includes opacity, click-through and a DWM thumbnail mode using Windows capture exclusion. The links above include the source, Microsoft Store package and versioned GitHub installer; the GitHub installer is unsigned, and the description includes the published v0.1.0 issues.
+I built PinGleam so a script could stay in a familiar notes app while recording. It pins that window above OBS or slides, with opacity, click-through and a DWM thumbnail mode using Windows capture exclusion. It's free, MIT licensed and Windows 11 x64 only. The links above include the source, Microsoft Store package and versioned GitHub installer; the GitHub installer is unsigned, and the description includes the published v0.1.0 issues.
 
 ## Softpedia submission note
 
-I'm submitting my app PinGleam v0.1.0 for editorial review. It is an MIT-licensed Windows 11 x64 window-management utility with an installer of about 4 MB. Please use the official versioned release above; Microsoft Store is the Microsoft-signed installation option. Off-record depends on Windows capture exclusion, and its minimize issue and rare self-close are listed in the description.
+I made PinGleam so notes could stay in the editor the presenter already knows. It pins the editor's window above slides or recording software. I'm submitting v0.1.0, an MIT-licensed Windows 11 x64 utility with an installer of about 4 MB, for editorial review. Please use the official versioned release above; Microsoft Store is the Microsoft-signed installation option. Off-record depends on Windows capture exclusion, and its minimize issue and rare self-close are listed in the description.
 
 ## Uptodown-style author note
 
-I'm the maker of PinGleam and am supplying the official release information. It runs on Windows 11 x64 and is free under the MIT license. Please retain the capture-exclusion limits and v0.1.0 known issues in the listing. The GitHub installer is unsigned; the Microsoft Store package is signed by Microsoft.
+I'm the maker of PinGleam. I wanted to keep using a familiar notes app while recording, so PinGleam pins its window above OBS or slides without importing the script. It runs on Windows 11 x64 and is free under the MIT license. Please retain the capture-exclusion limits and v0.1.0 known issues in the listing. The GitHub installer is unsigned; the Microsoft Store package is signed by Microsoft.
 
 ## Alternative-to fields
 

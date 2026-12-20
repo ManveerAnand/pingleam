@@ -4,7 +4,7 @@ Owner notes: upload the 60-second trailer before adding its URL to Product Hunt.
 
 ## 60-second trailer title
 
-PinGleam: keep notes on top while recording or presenting
+Use your own notes app as a teleprompter | PinGleam
 
 ## Alternate titles, choose one
 
@@ -13,7 +13,9 @@ PinGleam: keep notes on top while recording or presenting
 
 ## Trailer description
 
-I built PinGleam, a free, MIT-licensed Windows 11 tray app for keeping notes above slides or a recording app. The installer is about 4 MB. No account or telemetry.
+I built PinGleam so I could record with OBS or a camera app and keep the script in a familiar editor. Use Notepad, Obsidian or your usual notes app. PinGleam pins its window on top, without copying the script into another teleprompter.
+
+It's a free, MIT-licensed Windows 11 tray app. The installer is about 4 MB, with no account or telemetry. Your outline and formatting stay in the source app.
 
 Press Ctrl+Alt+Shift+W and click a window. Fade it with the slider, turn on click-through to reach the app underneath, or hold Ctrl+Alt+Shift+Space to Peek behind all pins. Remember re-pins an app when it opens. You can edit the shortcuts.
 
@@ -41,11 +43,11 @@ YouTube chapters need at least three timestamps, beginning at 00:00, with chapte
 
 ## 30-second Short title
 
-Keep notes above your slides on Windows 11 with PinGleam
+Your notes app can be your teleprompter | PinGleam for Windows 11
 
 ## Shorts caption / description
 
-I made PinGleam to pin a notes window above slides, fade it, and click through to the presentation. Free, MIT, about 4 MB. Windows 11 x64, no account or telemetry.
+I wanted to use a familiar notes app as a teleprompter. PinGleam keeps Notepad or your usual editor above OBS or slides. The script stays where you wrote it. Fade the window and click through to the presentation. Free, MIT, about 4 MB. Windows 11 x64, no account or telemetry.
 
 Off-record: Windows leaves it out of screen shares and recordings. Cameras and phones still see it. This relies on Windows capture exclusion; test your setup. Touch returns the original to captures for editing. The split view here uses Windows desktop capture.
 

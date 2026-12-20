@@ -50,7 +50,7 @@ The stills above are in `D:\PinGleamFootage\edit\stills\`. Prefer the four curre
 
 ## Owner fields and decisions
 
-- `[YOUR STORY: what made you build this, 1–2 sentences]` occurs in Show HN and Product Hunt. Supply a true reason, or delete the paragraph. No invented backstory elsewhere.
+- The maker story is filled throughout: keep a script in a familiar notes app and let OBS or a camera app handle recording. It comes from the owner's explanation, not a borrowed user testimonial. No claim that the maker personally uses a particular editor or paid for a competing app was added.
 - `[ARTICLE_URL: published How Off-record works post]` in the Rust post. Choose the blog/dev.to/Hashnode destination, publish the article, then insert its URL. If cross-posting, set one canonical URL.
 - `[YOUTUBE_TRAILER_URL: public 60-second trailer after owner upload]` in Product Hunt. Upload first, then insert the URL; don't paste the token into the form.
 - Choose the actual launch week and confirm account eligibility, current flairs/topics and moderator replies. These are submission-time choices, not copy placeholders.
@@ -58,7 +58,7 @@ The stills above are in `D:\PinGleamFootage\edit\stills\`. Prefer the four curre
 
 ## Posting checklist
 
-- [ ] Fill or remove every bracketed field; use only a true maker story.
+- [ ] Fill the remaining article and trailer URL fields. Review the supplied maker story in the owner's voice.
 - [ ] Read each post aloud once in the maker's voice. Remove any personal claim the maker doesn't stand behind.
 - [ ] Check Store, site, repo, release and article/video destinations. Store listing availability doesn't prove a fresh installation.
 - [ ] Recheck published-build issues. Keep the minimize and self-close disclosures unless a new release has actually resolved them.
@@ -81,3 +81,15 @@ The stills above are in `D:\PinGleamFootage\edit\stills\`. Prefer the four curre
 On 2026-12-20, the HN guidelines, Product Hunt field limits, Microsoft API docs and YouTube chapter requirements were readable via web checks. Direct HTTP reads returned 200 and the expected PinGleam titles for the Store listing and site; the public GitHub release and article's mirror.rs permalink were readable too. Reddit returned empty rule tables, so this pass didn't verify live rules or flair labels. Directory submission forms still require owner checks. Sources are linked beside the relevant notes; community strategy comes from the supplied launch research.
 
 This is copy and source review, not runtime verification of PinGleam, a new Store installation, a remote share or any published post. No app, UI or site source was edited.
+
+## Narrative source notes
+
+Reviewed 2026-12-20. The owner supplied the reason for building PinGleam: use a familiar notes app while the recorder does its job. The sources below support surrounding use cases, not claims of PinGleam users or verified app compatibility.
+
+- Familiar editor: an [Obsidian teleprompter discussion](https://www.reddit.com/r/ObsidianMD/comments/1794jm8/im_developing_a_teleprompter_plugin_for_obsidian/) includes a creator keeping podcast notes in Obsidian. Used the existing-editor angle; formatting and checklists remain there because PinGleam pins the window, without converting the document. Links still require interaction with the source; Off-record uses Touch for that.
+- Script transfer: [Elgato's Text Mode guide](https://help.elgato.com/hc/en-us/articles/25112273601549-Elgato-Prompter-Text-Mode) documents creating a script and pasting text into its editor. Used “no script import” as a PinGleam benefit, without claiming all teleprompters require manual copying or lose formatting.
+- Cost: a [creator's subscription and file-transfer question](https://www.reddit.com/r/NewTubers/comments/1rth4ao/best_teleprompter_app_free_or_paid/), [Teleprompter.com's free and paid plans](https://www.teleprompter.com/pricing), and [Riverside's teleprompter roundup](https://riverside.com/blog/best-teleprompter-software) show mixed free, one-time and subscription options. Used PinGleam's own free/no-subscription facts; no blanket claim that prompting requires a subscription. The roundup is vendor-authored, not independent testing.
+- One screen: an [OBS presentation-flow request](https://ideas.obsproject.com/posts/848/always-on-top-option-for-multiview-window) describes a window falling behind other apps, while an [OBS chat discussion](https://www.reddit.com/r/obs/comments/1u26e7c/how_do_you_guys_view_chat_with_just_monitor/) describes switching focus on a laptop. Used these for notes above slides and a separate chat window during a stream. They don't verify PinGleam with those setups.
+- Existing alternatives: [Microsoft's Always On Top guide](https://learn.microsoft.com/en-us/windows/powertoys/always-on-top) documents ordinary window pinning. An [HN teleprompter thread](https://news.ycombinator.com/item?id=41904158) values open source and discusses scrolling controls. Kept MIT/source details and scoped comparisons; PinGleam doesn't add automatic script scrolling or replace dedicated prompting controls.
+
+Teacher lesson cues and demo-engineer checklists are proposed recording/presentation workflows from the brief, not customer reports. Keep reference-document examples tied to a lesson or demo. The existing community posting restrictions still apply, including to the forums used for research here.

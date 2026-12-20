@@ -4,9 +4,11 @@ Owner notes: Thursday's presenter/creator slot. Attach the native 30-second vert
 
 ## Post
 
-Put speaker notes in Notepad, click the next slide, and the notes fall behind the deck. On one screen, that gets old quickly.
+I don't want to learn another editor just to read a script on camera. OBS or a camera app can handle the recording, and the notes app I already know can hold the script.
 
-I built PinGleam to keep an existing notes window on top while you record or present. It's free, open source, and runs from the Windows 11 tray. The installer is about 4 MB.
+That's why I built PinGleam. Keep the script in Notepad, or the lesson outline in Obsidian. PinGleam keeps that window above the slides, with its formatting and checklists still there. On a one-screen laptop, clicking the deck doesn't have to bury your cues.
+
+It's free, open source, and runs from the Windows 11 tray. The installer is about 4 MB.
 
 Press Ctrl+Alt+Shift+W and click your notes. Lower the opacity if they're covering the demo. Turn on click-through so a click over the notes reaches the slide or Record button underneath. Teachers can keep lesson cues above their material; demo engineers can leave a checklist beside the product they're showing.
 

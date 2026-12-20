@@ -8,11 +8,13 @@ PinGleam
 
 ## Short description
 
-Free Windows 11 window pinning for notes while recording or presenting, with opacity, click-through and Windows capture exclusion.
+Use your existing notes app as a teleprompter on Windows 11, with window pinning, opacity, click-through and Windows capture exclusion.
 
 ## Long description
 
-PinGleam is a free, MIT-licensed Windows 11 tray app for keeping an existing notes or reference window above slides and recording software. The installer is about 4 MB.
+PinGleam keeps an existing notes window above OBS or slides, so a script can stay in Notepad, Obsidian or another familiar editor. It works with the window, without importing or converting the document. Formatting and checklists remain in the source app.
+
+It is a free, MIT-licensed Windows 11 tray app with an installer of about 4 MB. A teacher can keep a lesson outline above a presentation; a demo engineer can keep a reference document beside the product being demonstrated.
 
 Press Ctrl+Alt+Shift+W and click a window to pin it. A slider adjusts opacity; click-through sends mouse clicks to the app underneath. Hold Ctrl+Alt+Shift+Space to Peek behind all pins, then release to restore their settings. Remember re-pins an app with saved settings when it opens. Shortcuts are editable.
 
@@ -49,7 +51,7 @@ Suggest these only for their overlapping window workflows. Check the existing en
 
 ## Submission note
 
-I'm the maker of PinGleam. This is the official site and source repository. The listing describes v0.1.0, including its known issues; it isn't a review.
+I'm the maker of PinGleam. I wanted to use a familiar notes app as a teleprompter while recording, so I built a way to pin its window above OBS or slides. This is the official site and source repository. The listing describes v0.1.0, including its known issues; it isn't a review.
 
 ## Images
 

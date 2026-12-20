@@ -1,6 +1,8 @@
 # How Off-record works
 
-I built PinGleam, a free Windows 11 tray app for keeping notes above slides or a recording app. Ordinary pinning changes the notes window's z-order and styles. Off-record needs another window entirely.
+I wanted to use a familiar notes app as a teleprompter. OBS or a camera app could handle the recording; the script could stay in Notepad, Obsidian or the editor it was written in. I built PinGleam to keep that window above the recording app or slides.
+
+Using the existing window also keeps a formatted outline or checklist in its original app. PinGleam doesn't need to import the script or reproduce the editor. Ordinary pinning changes the notes window's z-order and styles. Off-record needs another window entirely.
 
 Off-record relies on OS capture exclusion. Windows leaves it out of screen shares and recordings. Cameras and phones still see it. Capture methods outside that mechanism can still include the window.
 
