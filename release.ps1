@@ -99,7 +99,7 @@ try {
         Push-Location -LiteralPath src-tauri
         try {
             Invoke-ReleaseCargo fmt --check
-            Invoke-ReleaseCargo clippy --locked --all-targets -- -D warnings
+            Invoke-ReleaseCargo clippy --locked --all-targets '--' -D warnings  # quoted: PowerShell eats a bare -- when calling a function
             Invoke-ReleaseCargo test --locked
         } finally { Pop-Location }
         if ((Invoke-ReleaseGit rev-parse HEAD) -ne $head -or (Invoke-ReleaseGit branch --show-current) -cne 'main') {
