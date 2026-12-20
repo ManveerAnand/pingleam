@@ -2,6 +2,32 @@
 use super::*;
 use crate::core::{Board, Original, Settings};
 
+#[test]
+fn off_record_restart_decision_uses_class_live_attribution_and_consent() {
+    assert_eq!(
+        off_record_action("Chrome_WidgetWin_1", false, true),
+        OffRecordAction::Restart
+    );
+    assert_eq!(
+        off_record_action("Chrome_WidgetWin_0", false, false),
+        OffRecordAction::Confirm
+    );
+    for consented in [false, true] {
+        assert_eq!(
+            off_record_action("Chrome_WidgetWin_1", true, consented),
+            OffRecordAction::Mirror
+        );
+        assert_eq!(
+            off_record_action("Notepad", false, consented),
+            OffRecordAction::Mirror
+        );
+        assert_eq!(
+            off_record_action("Chrome_WidgetWin", false, consented),
+            OffRecordAction::Mirror
+        );
+    }
+}
+
 #[link(name = "user32")]
 unsafe extern "system" {
     fn CreateDesktopW(
@@ -165,6 +191,12 @@ fn tray_instance_restart_and_recovery_on_private_desktop() {
             Settings::default(), Vec::<Original>::new());
         board.pin_with_effect(old_hwnd, effect).unwrap();
         board.set_off_record(old_hwnd, true).unwrap();
+        assert_eq!(off_record_action("Chrome_WidgetWin_1", false,
+            board.settings.allows_live_restart(&exe)), OffRecordAction::Confirm);
+        board.allow_live_restart(&exe).unwrap();
+        let reloaded = crate::store::Store(test_dir.clone()).settings().unwrap();
+        assert_eq!(off_record_action("Chrome_WidgetWin_1", false,
+            reloaded.allows_live_restart(&exe)), OffRecordAction::Restart);
         let mut job = RestartJob { old_hwnd, pid: source.0, creation_time: Some(source.1),
             instance, title: "Fixture".into(), exe: exe.clone(), icon: String::new(),
             aumid: None, package_family: None, effect, remembered: false,
@@ -208,6 +240,10 @@ fn tray_instance_restart_and_recovery_on_private_desktop() {
         assert_eq!(board.pins()[0].effect, effect);
         assert!(board.pins()[0].off_record());
         assert!(state.join("live-flag").exists());
+        let mut live = LiveTracker::default();
+        live.record_pid(restarted.0, Some(restarted.1));
+        assert_eq!(off_record_action("Chrome_WidgetWin_1",
+            live.is_live(restarted.0, Some(restarted.1)), true), OffRecordAction::Mirror);
         // New-launch failures have no stale pin; surviving originals can always be shown again.
         assert!(execute_launch(&LaunchPlan::Process { executable: "Z:\\missing-oneclick.exe".into(),
             command_line: "Z:\\missing-oneclick.exe".into() }).is_err());

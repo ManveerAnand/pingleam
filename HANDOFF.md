@@ -1,5 +1,59 @@
 # Handoff: PinGleam development log
 
+## Off-record automatic live restart consent - 2026-12-20
+
+Branch `feat/offrecord-auto-live`, based on `main` `7cf3460` (including the owner's verified
+Electron exit handling fix and labelled Restart live control). This section supersedes the older
+Off-record restart instructions below.
+
+**Changed.** Turning Off-record on for a `Chrome_WidgetWin_*` source uses PinGleam's live-launch
+attribution and per-executable consent. Sources already launched live just turn Off-record on.
+Other Chromium sources show a compact glass **Restarts <app> / Restart / Cancel** row the first
+time; Restart saves the normalized executable path in `settings.json` `liveApps` before starting
+the existing close/end/relaunch/re-pin flow. Future toggles for that executable start it immediately.
+Cancel leaves the current Off-record mirror on, without saving consent, and exposes Restart live.
+Clicking that manual pill also saves consent. Confirmation state comes from the backend and is
+shared by the board and flyout. Non-Chromium sources and remembered **Open live** launches retain
+their existing behavior. Consent compares full paths case-insensitively with slash normalization;
+a changed installation path can require consent again.
+
+The same serialized restart pipeline still releases/restores the old source before closing,
+waits for actual process exit, adds the live flag, discovers the stable replacement window, and
+restores opacity, click-through and Off-record. Existing app-owned normal-launch recovery,
+creation-time guards, lifecycle logs and auto-pin suppression are retained. Added consent-needed,
+saved, reused and declined log events. The busy card's Unpin button and Delete now use the existing
+backend cancellation/recovery route instead of disabling Unpin. The pill has a real text span so
+updating its label preserves its SVG icon.
+
+**Verified:** all seven UI suites from `%TEMP%\pingleam-autolive-ui`, using
+`NODE_PATH=%TEMP%\pw\node_modules`; the new suite covers confirm, cancel, saved-consent reuse,
+already-live/non-Chromium behavior and Unpin while restarting in board/flyout and dark/light.
+The consent controls also pass axe, forced-colors and 150% text checks. Screenshots were generated
+in that disposable test root and inspected at board and flyout widths. Default and Store clippy
+with `--all-targets -- -D warnings` passed. `cargo fmt --check`, JavaScript syntax checks and
+`git diff --check` passed. `cargo test --locked` passed **108 tests, 0 failures, 10 ignored**
+(103 bin + 4 smoke helpers + 1 updater); `cargo test --locked --features store` passed
+**102 tests, 0 failures, 10 ignored** (97 bin + 4 smoke helpers + 1 updater).
+
+The opt-in `tray_instance_restart_and_recovery_on_private_desktop` passed with the built
+`restart_fixture.exe`. It additionally checks first-use consent, persisted-consent restart
+decisions and the already-live decision against the real fixture and live tracker, alongside
+normal app-owned reopening, close-to-tray, whole-instance termination, independent-instance
+survival, live-flag delivery and re-pin at 73% with click-through and Off-record. This tests
+production components, not the full Tauri command/watcher UI. The explicit ignored app-smoke
+run returned successfully but **all six hidden-desktop entries skipped** because PID 48704
+was running; the visible entry also skipped without opt-in. Those skips are not app-smoke
+verification.
+
+**Release built, not launched:** `D:\cargo-target\pingleam-autolive\release\pingleam.exe`,
+14,537,216 bytes; SHA-256 `76F584F71135E0A29B0F0422FE38371CD591A7E79F714EEAAE13A0A0444077FB`.
+
+**Built but not verified live:** the new automatic flow has not been exercised on the owner's
+real ChatGPT Desktop. Running PinGleam PID 48704 and Claude Desktop are untouched; no owner windows,
+shortcuts, app data or browser profiles were controlled. The normal app-smoke guard remains in
+place, so a running PinGleam must not be bypassed for a full Tauri smoke. The private fixture uses
+only its own app instance and a never-shown desktop. No push, merge, installation or deployment.
+
 Current public documentation is in [README.md](README.md); the [launch audit](docs/LAUNCH-AUDIT.md) records publication checks and remaining owner tasks. Older sections below preserve the design and verification history; dated preview references link to the current website.
 
 [PinGleam is live on Microsoft Store](https://apps.microsoft.com/detail/9PF1BBPR810R), verified 2026-12-19. See [Microsoft Store launch](#microsoft-store-launch) for badge changes, release-body text, screenshots and validation. winget PR #511494 remains open.

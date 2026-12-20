@@ -136,6 +136,43 @@ mod tests {
     }
 
     #[test]
+    fn live_app_consent_defaults_empty_and_roundtrips_without_losing_rules() {
+        let dir = temp_dir("live-consent");
+        let store = Store(dir.clone());
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("liveApps");
+        fs::write(
+            dir.join("settings.json"),
+            serde_json::to_vec(&legacy).unwrap(),
+        )
+        .unwrap();
+        let mut settings = store.settings().unwrap();
+        assert!(settings.live_apps.is_empty());
+        assert!(!settings.allows_live_restart(r"C:\Apps\ChatGPT.exe"));
+        settings.live_apps.push(r"C:\Apps\ChatGPT.exe".into());
+        settings.upsert_rule(crate::core::RememberRule {
+            exe: r"C:\Apps\ChatGPT.exe".into(),
+            opacity: 73,
+            click_through: true,
+            off_record: true,
+            chromium: true,
+            aumid: None,
+        });
+        settings.hotkeys.pin = "Ctrl+Alt+P".into();
+        store.save_settings(&settings).unwrap();
+        let loaded = store.settings().unwrap();
+        assert_eq!(loaded.live_apps, settings.live_apps);
+        assert!(loaded.allows_live_restart(" c:/apps/CHATGPT.exe "));
+        assert!(!loaded.allows_live_restart(r"C:\Other\ChatGPT.exe"));
+        assert!(!loaded.allows_live_restart("ChatGPT.exe"));
+        assert!(!loaded.allows_live_restart(""));
+        assert_eq!(loaded.hotkeys.pin, settings.hotkeys.pin);
+        assert_eq!(loaded.remembered, settings.remembered);
+        assert!(!dir.join("settings.tmp").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn settings_loads_legacy_file_without_remembered_and_persists_rules() {
         use crate::core::RememberRule;
 
