@@ -2066,5 +2066,11 @@ verification remains for an owner-controlled session.
 
 - **Verified:** Submission 2 holds `PinGleam_0.1.1_x64.msixupload` (MSIX 1.1.1.0, SHA-256 `dec45ed06d5d94c1c1ea4f44604b628114e7d50b33787b1f8d859bc7f0a04bc3`), validated by Partner Center and replacing 0.1.0. The file is the one from `D:\PinGleamStore\0.1.1`; CI run 50666339017 built v0.1.1 at `4eac8e8`. Release notes and the 0.1.1 notes for certification were reloaded and are saved.
 - **Not verified:** the 0.1.1 package was not installed, and the App Certification Kit was not run on it (only on 0.1.0).
-- **Next:** the owner clicks **Submit for certification**.
+- **Submitted:** Partner Center showed "In certification" on 2026-12-22. It publishes automatically if it passes.
 - **Gotchas:** the SHA-256 `bc153813…` in TODO.md belongs to a 0.1.0 build. The listing's search keywords were empty; the seven from `brand/seo/microsoft-store.md` were entered. Partner Center drops keywords unless you click out of the box before Save.
+
+## WinGet 0.1.1 manifests prepared (2026-12-22)
+
+- **Verified:** `packaging/winget/manifests/m/ManveerAnand/PinGleam/0.1.1/` passes `winget validate`. The SHA-256 was computed from the public v0.1.1 installer.
+- **Not verified:** installing or upgrading through winget with these manifests.
+- **Next:** after microsoft/winget-pkgs#511494 (0.1.0, awaiting a moderator) merges, open a new PR with the 0.1.1 folder. Do not change the open PR.
