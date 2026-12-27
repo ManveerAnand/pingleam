@@ -14,9 +14,9 @@
 
 - **Always on top (Pick and Pin):** Click any window on any monitor (`Ctrl+Alt+Shift+W`) or pin the active front window (`Ctrl+Alt+Shift+P`). Works with existing apps like Notepad, Obsidian, Notion, PDF readers, and browsers—no script import required.
 - **Adjustable opacity & click-through:** Fade any pinned window from 100% down to 15% and toggle click-through (`Ctrl+Alt+Shift+T`) so mouse clicks pass straight through to PowerPoint, Google Slides, OBS, or meeting controls underneath.
-- **Off-record (Windows capture exclusion):** Displays a live DWM thumbnail copy of the pinned window with Windows capture exclusion enabled so Windows leaves it out of supported screen shares and desktop recordings (such as OBS, Zoom, Microsoft Teams, or Google Meet). Cameras, phones, and capture methods outside Windows' exclusion mechanism still see it. Use **Touch** when an app's menus or pop-ups need direct interaction with the source window (which brings the source back into captures while editing).
+- **Off-record (Windows capture exclusion):** Displays a live DWM thumbnail copy of the pinned window with Windows capture exclusion enabled so Windows leaves it out of supported screen shares and desktop recordings (test your intended capture setup; the published comparison uses Windows desktop capture and a local browser receiver, not a remote call). Cameras, phones, and capture methods outside Windows' exclusion mechanism still see it. Use **Touch** when an app's menus or pop-ups need direct interaction with the source window (which brings the source back into captures while editing).
 - **Peek & Remember:** Hold `Ctrl+Alt+Shift+Space` to temporarily fade all pinned windows to ~10% opacity with click-through; release to restore. Bookmark an app to remember its opacity, click-through, and Off-record settings and auto-pin it when reopened.
-- **Crash-safe restore:** Saves original window styles before modifying them and restores every window on unpin, quit, or next launch after a crash.
+- **Crash-safe restore:** Saves original window styles before modifying them and restores saved settings on unpin or quit and retries recovery of surviving windows on next launch after a crash.
 
 ## Technical details & privacy
 
@@ -25,3 +25,9 @@
 - **License & pricing:** Free forever, MIT license, open source.
 - **Privacy:** Local-only. No account, no telemetry, no analytics, no AI, no reading of other apps' contents or memory, and no DLL injection. Microsoft Store builds update through Microsoft Store; GitHub builds optionally check GitHub Releases for updates.
 - **Author:** Manveer Anand (https://github.com/ManveerAnand)
+
+## Practical guides
+
+- [How to make a window transparent and click-through on Windows 11](https://pingleam.manveer.live/transparent-window-windows-11) — Use a free, open-source Windows 11 utility to adjust window opacity, keep a window above other apps, and click through to the controls underneath.
+- [Use your own notes app as a floating teleprompter on Windows 11](https://pingleam.manveer.live/notes-teleprompter-windows-11) — Keep scripts or speaker notes in Notepad, Obsidian or a PDF reader and float them over your slides or recording controls with a free Windows 11 app.
+- [Compare Windows window pinning tools](https://pingleam.manveer.live/compare-window-pinning-tools) — Compare three window utilities by workflow: basic window pinning, cropped live replicas, or transparent click-through speaker notes and reference windows.

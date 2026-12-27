@@ -8,3 +8,12 @@
 .prose a { color: var(--orchid); text-decoration: underline; text-underline-offset: .22em; }
 .lost { min-height: 50vh; align-content: center; }
 .mini { display: flex; justify-content: space-between; gap: 16px; padding-block: 24px 36px; border-top: 1px solid var(--rule); color: var(--ink2); font-size: .9375rem; }
+
+/* Reference guides use the same typography and colors as privacy. */
+.prose.guide { width: min(820px, 100% - 2 * var(--gutter)); }
+.guide figure { margin: 1.75rem 0; }
+.guide figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 12px; }
+.guide figcaption { color: var(--ink2); font-size: .9rem; margin-top: .6rem; }
+.guide ol, .guide ul { padding-inline-start: 1.5rem; margin-block: 1rem; }
+.guide li { margin-block: .65rem; }
+.guide li kbd { font-size: .85em; overflow-wrap: anywhere; }

@@ -682,3 +682,7 @@ footer h2 { max-width: 14em; font-size: clamp(2rem, 5vw, 4.25rem); margin-bottom
   .coffee:hover, .toggle:hover, .icon-btn:hover, .icon-btn:active { transform: none; }
   .opacity-slider:hover::-webkit-slider-thumb { transform: none; transition: none; }
 }
+
+/* Crawlable practical guide links, kept visually consistent with FAQ. */
+.guide-links p { padding-block: 1.1rem; border-top: 1px solid var(--rule); }
+.guide-links a { color: var(--orchid); font-weight: 650; text-decoration: underline; text-underline-offset: .2em; }

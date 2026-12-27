@@ -40,6 +40,12 @@ PinGleam is a free, open-source Windows 11 always-on-top tray app built with Rus
 
 No account, telemetry, AI or transcription. Visit [pingleam.manveer.live](https://pingleam.manveer.live/) to [watch the trailer](https://pingleam.manveer.live/#trailer) and try the interactive demo, or see the real Windows recordings below.
 
+## Practical guides
+
+- [Make a window transparent and click-through on Windows 11](https://pingleam.manveer.live/transparent-window-windows-11)
+- [Use your notes app as a floating teleprompter](https://pingleam.manveer.live/notes-teleprompter-windows-11)
+- [Compare Windows window pinning tools](https://pingleam.manveer.live/compare-window-pinning-tools)
+
 ## What it does
 
 ### Pick and pin

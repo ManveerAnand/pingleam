@@ -155,7 +155,7 @@
         "name": "What do I need?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Windows 11, 64-bit. The installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11."
+          "text": "Windows 11, 64-bit. The standalone GitHub installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11."
         }
       },
       {
@@ -179,7 +179,7 @@
         "name": "Which windows can I pin?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed games work."
+          "text": "Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed mode may work; behavior varies by app."
         }
       },
       {
@@ -187,7 +187,7 @@
         "name": "Does Off-record hide a window from everyone?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Windows leaves this out of screen shares and recordings. Cameras and phones still see it."
+          "text": "No. Windows leaves the Off-record copy out of supported screen shares and recordings. Cameras, phones and capture methods outside Windows’ exclusion mechanism can still see it. Test your setup."
         }
       },
       {
@@ -211,7 +211,7 @@
         "name": "What if I quit or the app crashes?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows."
+          "text": "PinGleam restores saved window settings on unpin or quit. After a crash, reopen it to retry recovery for surviving windows."
         }
       },
       {
@@ -219,7 +219,7 @@
         "name": "How do I uninstall it?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Quit PinGleam from the tray icon, which puts every window back, then open Settings, Apps, Installed apps and remove PinGleam."
+          "text": "Quit PinGleam from the tray icon to restore saved window settings, then open Settings, Apps, Installed apps and remove PinGleam."
         }
       }
     ]
@@ -257,7 +257,7 @@
   </script>
   <link rel="stylesheet" href="tokens.css?v=9">
   <link rel="stylesheet" href="controls.css?v=9">
-  <link rel="stylesheet" href="site.css?v=9">
+  <link rel="stylesheet" href="site.css?v=10">
   <script defer src="demo.js?v=9"></script>
 </head>
 <body id="top">
@@ -280,9 +280,9 @@
   <main id="main">
     <section class="hero" aria-labelledby="tagline">
       <div class="wrap hero-copy">
-        <h1 id="tagline">Read the next line.<br>Click right through.</h1>
+        <h1 id="tagline">Keep any window on top.<br>Click right through.</h1>
         <div class="hero-aside">
-          <p><strong>PinGleam</strong> is a free, open-source Windows 11 tray app that pins any window on top, fades it, clicks through it, and keeps it out of screen shares.</p>
+          <p><strong>PinGleam</strong> is a free, open-source Windows 11 tray app that pins desktop windows always on top, adjusts opacity, and lets clicks pass through. Use your own notes, browser window, or reference app as a transparent overlay.</p>
           <div class="install-options">
             <a class="store-badge" href="https://apps.microsoft.com/detail/9PF1BBPR810R">
               <img class="badge-dark" src="assets/microsoft-store-dark.svg" alt="Get it from Microsoft Store" width="161" height="44">
@@ -419,7 +419,7 @@
         </figure>
         <div class="off-text">
           <p class="lead">Windows leaves this out of screen shares and recordings. Cameras and phones still see it.</p>
-          <p>PinGleam shows a live copy of your window in its own window, which Windows excludes from capture. The real window waits off-screen. To type in your notes, press Touch. The real window comes back, and shares show it until you turn Off-record on again.</p>
+          <p>PinGleam shows a live copy of your window in its own window, which Windows excludes from capture. The real window waits off-screen. In v0.1.1, the copy accepts typing, clicks, selection and scrolling in supported apps. Some menus, tabs and pop-ups need Touch, which brings the original window back into captures while editing. Capture behavior varies by setup; test your intended recording or share.</p>
         </div>
       </div>
     </section>
@@ -439,6 +439,17 @@
             <div class="wide"><dt>Hold to peek</dt><dd><kbd>Space</kbd></dd></div>
             <div class="wide"><dt>Unpin all</dt><dd><kbd>Backspace</kbd></dd></div>
           </dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="guides" class="faq" aria-labelledby="guide-heading">
+      <div class="wrap">
+        <h2 id="guide-heading">Practical Windows guides</h2>
+        <div class="answers guide-links">
+          <p><a href="/transparent-window-windows-11">Make a window transparent and click-through on Windows 11</a><br>Keep browser windows, PDFs and reference apps visible while clicking through to your workspace.</p>
+          <p><a href="/notes-teleprompter-windows-11">Use your own notes app as a floating teleprompter</a><br>Keep speaker cues over a presentation or recording controls without importing a script.</p>
+          <p><a href="/compare-window-pinning-tools">Compare Windows window pinning tools</a><br>Choose between PinGleam, PowerToys Always On Top and OnTopReplica for your workflow.</p>
         </div>
       </div>
     </section>
@@ -473,7 +484,7 @@
           </details>
           <details>
             <summary>What do I need?</summary>
-            <p>Windows 11, 64-bit. The installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11.</p>
+            <p>Windows 11, 64-bit. The standalone GitHub installer is about 4 MB. The interface uses WebView2, which is already part of Windows 11.</p>
           </details>
           <details>
             <summary>Why does Windows say “Windows protected your PC”?</summary>
@@ -492,11 +503,11 @@
           </details>
           <details>
             <summary>Which windows can I pin?</summary>
-            <p>Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed games work.</p>
+            <p>Most desktop apps, such as browsers, editors, PDF readers and Notepad. Not apps running as administrator, and not games in exclusive full-screen. Borderless windowed mode may work; behavior varies by app.</p>
           </details>
           <details>
             <summary>Does Off-record hide a window from everyone?</summary>
-            <p>No. Windows leaves this out of screen shares and recordings. Cameras and phones still see it.</p>
+            <p>No. Windows leaves the Off-record copy out of supported screen shares and recordings. Cameras, phones and capture methods outside Windows’ exclusion mechanism can still see it. Test your setup.</p>
           </details>
           <details>
             <summary>Do my notes leave my computer?</summary>
@@ -508,11 +519,11 @@
           </details>
           <details>
             <summary>What if I quit or the app crashes?</summary>
-            <p>Every window comes back exactly as it was. After a crash, reopen PinGleam to restore your windows.</p>
+            <p>PinGleam restores saved window settings on unpin or quit. After a crash, reopen it to retry recovery for surviving windows.</p>
           </details>
           <details>
             <summary>How do I uninstall it?</summary>
-            <p>Quit PinGleam from the tray icon, which puts every window back. Then open <b>Settings</b>, <b>Apps</b>, <b>Installed apps</b> and remove PinGleam.</p>
+            <p>Quit PinGleam from the tray icon to restore saved window settings. Then open <b>Settings</b>, <b>Apps</b>, <b>Installed apps</b> and remove PinGleam.</p>
           </details>
         </div>
       </div>
@@ -543,6 +554,7 @@
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/CHANGELOG.md">Changelog</a>
           <a href="https://github.com/ManveerAnand/pingleam/issues/new/choose">Report a bug</a>
           <a href="https://buymeacoffee.com/manveeranand">Support</a>
+          <a href="/#guides">Guides</a>
           <a href="/privacy">Privacy</a>
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/SECURITY.md">Security</a>
           <a href="https://github.com/ManveerAnand/pingleam/blob/main/LICENSE">MIT licence</a>

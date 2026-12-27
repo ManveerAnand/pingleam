@@ -20,7 +20,7 @@ function serve() {
   const server = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]);
     if (p === '/') p = '/index.html';
-    else if (p === '/privacy') p = '/privacy.html';
+    else if (['/privacy', '/transparent-window-windows-11', '/notes-teleprompter-windows-11', '/compare-window-pinning-tools'].includes(p)) p += '.html';
     let file = path.join(root, p);
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory() || /shots|output|dist|README|\.ps1|\.cjs/.test(p)) {
       file = path.join(root, '404.html');
@@ -79,7 +79,7 @@ async function test(base) {
   let failures = 0;
   const fail = (where, what) => { failures++; console.log('FAIL', where, what); };
   let cases = 0;
-  for (const pagePath of ['/', '/privacy', '/nope']) {
+  for (const pagePath of ['/', '/privacy', '/transparent-window-windows-11', '/notes-teleprompter-windows-11', '/compare-window-pinning-tools', '/nope']) {
     for (const width of [360, 390, 768, 1440, 1920]) {
       for (const dark of [true, false]) {
         for (const reduce of [false, true]) {
