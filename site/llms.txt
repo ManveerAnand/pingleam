@@ -1,0 +1,27 @@
+# PinGleam
+
+> PinGleam (also written "Pin Gleam") is a free, MIT-licensed, open-source Windows 11 tray utility that pins any desktop window always on top with adjustable opacity (15%–100%), click-through mode, Peek, per-app Remember rules, and Off-record Windows capture exclusion for screen shares and recordings.
+
+## Official links
+
+- Website: https://pingleam.manveer.live/
+- GitHub repository: https://github.com/ManveerAnand/pingleam
+- Microsoft Store: https://apps.microsoft.com/detail/9PF1BBPR810R
+- Latest GitHub releases: https://github.com/ManveerAnand/pingleam/releases/latest
+- Privacy policy: https://pingleam.manveer.live/privacy
+
+## What PinGleam does
+
+- **Always on top (Pick and Pin):** Click any window on any monitor (`Ctrl+Alt+Shift+W`) or pin the active front window (`Ctrl+Alt+Shift+P`). Works with existing apps like Notepad, Obsidian, Notion, PDF readers, and browsers—no script import required.
+- **Adjustable opacity & click-through:** Fade any pinned window from 100% down to 15% and toggle click-through (`Ctrl+Alt+Shift+T`) so mouse clicks pass straight through to PowerPoint, Google Slides, OBS, or meeting controls underneath.
+- **Off-record (Windows capture exclusion):** Displays a live DWM thumbnail copy of the pinned window with Windows capture exclusion enabled so Windows leaves it out of supported screen shares and desktop recordings (such as OBS, Zoom, Microsoft Teams, or Google Meet). Cameras, phones, and capture methods outside Windows' exclusion mechanism still see it. Use **Touch** when an app's menus or pop-ups need direct interaction with the source window (which brings the source back into captures while editing).
+- **Peek & Remember:** Hold `Ctrl+Alt+Shift+Space` to temporarily fade all pinned windows to ~10% opacity with click-through; release to restore. Bookmark an app to remember its opacity, click-through, and Off-record settings and auto-pin it when reopened.
+- **Crash-safe restore:** Saves original window styles before modifying them and restores every window on unpin, quit, or next launch after a crash.
+
+## Technical details & privacy
+
+- **Platform:** Windows 11 (64-bit) with WebView2 (built into Windows 11).
+- **Stack:** Rust + Tauri 2 + native Win32 / DWM APIs.
+- **License & pricing:** Free forever, MIT license, open source.
+- **Privacy:** Local-only. No account, no telemetry, no analytics, no AI, no reading of other apps' contents or memory, and no DLL injection. Microsoft Store builds update through Microsoft Store; GitHub builds optionally check GitHub Releases for updates.
+- **Author:** Manveer Anand (https://github.com/ManveerAnand)

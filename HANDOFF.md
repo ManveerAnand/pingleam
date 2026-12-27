@@ -1,5 +1,21 @@
 # Handoff: PinGleam development log
 
+## SEO & AI-discovery pass (website + GitHub) - 2026-12-27
+
+Branch `main`. Addressed on-page, technical, and structured-data SEO gaps across the landing site and GitHub repository.
+
+**Changed:**
+- `site/index.html`: improved `<title>`, `<meta name="description">`, added `robots`/`author`/`application-name`, fixed Open Graph property ordering (`og:image:*` before `og:video*`), added `WebSite` JSON-LD with `name` + `alternateName` (`"Pin Gleam"`, `"PinGleam App"`), upgraded `SoftwareApplication` JSON-LD (`codeRepository`, array `sameAs` linking GitHub + Microsoft Store, `softwareVersion: "0.1.1"`, `keywords`, `screenshot`, `softwareRequirements`), fixed `VideoObject` `uploadDate` to ISO-8601 UTC (`2026-12-19T00:00:00Z`) + `embedUrl`, updated canonical internal links from `privacy.html` to `/privacy`, added 4 visible + JSON-LD synced FAQs covering what PinGleam is, Peek & Remember, PowerToys/OnTopReplica comparison, and the GitHub repo, and sharpened hero aside copy while keeping zero banned words and respecting `DESIGN-v3.md`.
+- `site/privacy.html`: added `robots`, Open Graph, and Twitter Card metadata.
+- `site/_headers`: added `https://pingleam.pages.dev/*` `X-Robots-Tag: noindex` to stop the production `pages.dev` host from competing with `pingleam.manveer.live`, plus `/llms.txt` cache rule.
+- `site/sitemap.xml`: bumped `lastmod` to `2026-12-27`.
+- `site/llms.txt`: created concise, factual AI-crawler summary with canonical website, GitHub, Microsoft Store, and release links.
+- `README.md` & live GitHub repo metadata (`gh repo edit`): put `PinGleam` at the front of the GitHub About description, updated installer filename to `PinGleam_0.1.1_x64-setup.exe`, and strengthened the intro paragraph and official website anchor text.
+
+**Verified:** Node validation passed for all 4 JSON-LD blocks, 15/15 HTML↔JSON-LD FAQ parity, CSP inline script SHA-256 hash across all 3 HTML pages, zero banned words, Open Graph property ordering, canonical links, and `_headers`. Live Cloudflare Pages production deploy and live HTTP header/body checks run in the same session.
+
+**Not verified / next:** Playwright (`site/check.cjs`) was not re-run because `%TEMP%\pw` was not present; off-page indexing/authority tasks remain for the owner (Google Search Console + Bing Webmaster Tools verification & sitemap submission, publishing YouTube trailer + dev.to/launch posts + AlternativeTo/download directories, and getting external backlinks).
+
 ## Off-record automatic live restart consent - 2026-12-20
 
 Branch `feat/offrecord-auto-live`, based on `main` `7cf3460` (including the owner's verified

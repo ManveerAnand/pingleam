@@ -10,6 +10,8 @@
   Cache-Control: public, max-age=0, must-revalidate
 /privacy.html
   Cache-Control: public, max-age=0, must-revalidate
+/llms.txt
+  Cache-Control: public, max-age=0, must-revalidate
 
 /*.css
   Cache-Control: public, max-age=86400
@@ -22,3 +24,6 @@
   Cache-Control: public, max-age=2592000
 /assets/*
   Cache-Control: public, max-age=2592000
+
+https://pingleam.pages.dev/*
+  X-Robots-Tag: noindex

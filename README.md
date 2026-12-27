@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pingleam.manveer.live">Website</a> ·
+  <a href="https://pingleam.manveer.live/">Official Website</a> ·
   <a href="#install">Install</a> ·
   <a href="#hotkeys">Hotkeys</a> ·
   <a href="#faq">FAQ</a>
@@ -36,9 +36,9 @@
 
 [![Watch the 60-second PinGleam trailer](media/trailer-poster.png)](https://pingleam.manveer.live/#trailer)
 
-PinGleam is a free Windows 11 tray app. Pick a window you already use, such as Notepad, a PDF reader or speaker notes, and keep it on top with adjustable opacity and click-through. **Off-record** uses a live copy that Windows leaves out of screen shares and recordings. Cameras and phones still see it.
+PinGleam is a free, open-source Windows 11 always-on-top tray app built with Rust and Tauri. Pick any window you already use—such as Notepad, Obsidian, Notion, a PDF reader, or speaker notes—and keep it floating above OBS, PowerPoint, Google Slides, Zoom, Microsoft Teams, or Google Meet with adjustable opacity, click-through, Peek, and per-app Remember rules. **Off-record** uses a live copy that Windows leaves out of screen shares and recordings. Cameras and phones still see it.
 
-No account, telemetry, AI or transcription. [Watch the trailer](https://pingleam.manveer.live/#trailer) or see the real Windows recordings below.
+No account, telemetry, AI or transcription. Visit [pingleam.manveer.live](https://pingleam.manveer.live/) to [watch the trailer](https://pingleam.manveer.live/#trailer) and try the interactive demo, or see the real Windows recordings below.
 
 ## What it does
 
@@ -84,7 +84,7 @@ Choose shortcuts during onboarding or open the **keyboard icon** on the board or
 Windows 11 x64 and WebView2 (included with Windows 11) are required.
 
 1. **Microsoft Store (recommended):** [get PinGleam](https://apps.microsoft.com/detail/9PF1BBPR810R). The package is signed by Microsoft and updates through the Store.
-2. **GitHub Releases:** Or [download the installer from GitHub](https://github.com/ManveerAnand/pingleam/releases/latest), `PinGleam_0.1.0_x64-setup.exe`. It installs for your user without administrator rights. The GitHub installer is not code-signed, so Windows may show a SmartScreen warning. Check the source and release before deciding to run it.
+2. **GitHub Releases:** Or [download the installer from GitHub](https://github.com/ManveerAnand/pingleam/releases/latest), `PinGleam_0.1.1_x64-setup.exe`. It installs for your user without administrator rights. The GitHub installer is not code-signed, so Windows may show a SmartScreen warning. Check the source and release before deciding to run it.
 3. **winget (pending):** `winget install ManveerAnand.PinGleam` will be available after [microsoft/winget-pkgs#511494](https://github.com/microsoft/winget-pkgs/pull/511494) merges and the package reaches the winget index. The PR was still open on 2026-12-19.
 
 The GitHub build checks for updates at startup and about every 12 hours when enabled. It offers **Update and restart** for a newer signed update and restores pins before installing. Store builds leave updates to Microsoft Store.
